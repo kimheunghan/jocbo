@@ -1830,15 +1830,12 @@ function hanjaMeaning(hanja,syllable){
 }
 
 function finishHanjaField(){
- const {target,chosen,chars,rest,keep}=hanjaState;
- // A field that keeps its hangul (기록 / 생애) gets back every syllable, those not
- // picked as they were. Any other takes what was picked from the first syllable
- // on, up to the first one left open.
- let picked=[];
- if(keep)picked=chars.map((ch,i)=>chosen[i]||ch);
- else for(let i=0;i<chars.length&&chosen[i];i++)picked.push(chosen[i]);
+ const {target,chosen,chars,rest}=hanjaState;
+ // Every syllable comes back, those not picked as hangul, so a syllable with
+ // no hanja (a native Korean name) is skipped by simply not picking it.
+ const picked=chars.map((ch,i)=>chosen[i]||ch);
  // Closing before picking anything leaves the field as it was.
- if(keep?picked.some((h,i)=>h!==chars[i]):picked.length){
+ if(picked.some((h,i)=>h!==chars[i])){
   target.value=picked.join('')+rest;
   target.dispatchEvent(new Event('input',{bubbles:true}));
  }
@@ -1890,13 +1887,10 @@ function renderHanjaStep(){
  $('#hanjaCount').innerHTML=`<b>'${esc(syllable)}'</b> 음의 한자 ${common.length+rare.length}자`;
  $('#hanjaSearch').value='';
  $('#hanjaBack').disabled=index===0;
- $('#hanjaKeep').textContent=`'${syllable}' 한글 그대로`;
  $('#hanjaDone').textContent=hanjaState.keep?'반영':'고른 한자 넣기';
- // Where an unpicked syllable stays hangul anyway, there is nothing to skip.
- $('#hanjaKeep').hidden=hanjaState.keep;
  $('#hanjaFoot').textContent=hanjaState.keep
   ?'바꿀 글자 칸을 누르고 한자를 고른 뒤 [반영]을 누릅니다. 고른 한자를 한 번 더 누르면 취소되고, ×를 누르면 아무것도 바뀌지 않습니다.'
-  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. [고른 한자 넣기]를 누르면 앞에서부터 고른 글자까지 들어갑니다.';
+  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. 고르지 않은 글자는 한글로 남습니다.';
  paintHanjaCandidates();
  // A mouse user starts on the list; the box is a keystroke away for anyone who types.
  if(!matchMedia('(pointer: coarse)').matches)$('#hanjaSearch').focus();
@@ -1913,9 +1907,7 @@ function paintHanjaCandidates(){
  if(!html&&!rareShown.length)
   html=query
    ?`<p class="hanja-none">'${esc(query)}' 뜻의 '${esc(syllable)}' 한자가 없습니다. 다른 말로 찾아보세요.</p>`
-   :hanjaState.keep
-    ?`<p class="hanja-none">'${esc(syllable)}' 음의 한자가 없습니다. 이 글자는 한글로 남습니다.</p>`
-    :`<p class="hanja-none">'${esc(syllable)}' 음의 한자가 없습니다. 아래 [한글 그대로]를 누르면 다음 글자로 넘어갑니다.</p>`;
+   :`<p class="hanja-none">'${esc(syllable)}' 음의 한자가 없습니다. 이 글자는 한글로 남습니다.</p>`;
  if(rareShown.length)
   html+=`<details class="hanja-rare"${query||!shown.length?' open':''}><summary>잘 쓰지 않는 한자 ${rareShown.length}자 더 보기</summary>`
    +`<div>${rareShown.map(hanja=>`<button type="button" class="hanja-rare-one${chosen[index]===hanja?' chosen':''}" data-hanja="${esc(hanja)}">${esc(hanja)}</button>`).join('')}</div></details>`;
@@ -1965,7 +1957,6 @@ $('#hanjaSearch').onkeydown=event=>{
  if(first)pickHanja(first.dataset.hanja);
 };
 $('#hanjaBack').onclick=()=>{if(hanjaState?.chars&&hanjaState.index>0){hanjaState.index--;renderHanjaStep();}};
-$('#hanjaKeep').onclick=()=>{if(hanjaState?.chars)pickHanja(hanjaState.chars[hanjaState.index]);};
 $('#hanjaDone').onclick=()=>{if(hanjaState?.chars)finishHanjaField();};
 async function openHanjaPicker(fields,busyButton){
  const queue=fields.filter(field=>field&&field.value.trim());
