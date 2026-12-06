@@ -1887,10 +1887,9 @@ function renderHanjaStep(){
  $('#hanjaCount').innerHTML=`<b>'${esc(syllable)}'</b> 음의 한자 ${common.length+rare.length}자`;
  $('#hanjaSearch').value='';
  $('#hanjaBack').disabled=index===0;
- $('#hanjaDone').textContent=hanjaState.keep?'반영':'고른 한자 넣기';
  $('#hanjaFoot').textContent=hanjaState.keep
   ?'바꿀 글자 칸을 누르고 한자를 고른 뒤 [반영]을 누릅니다. 고른 한자를 한 번 더 누르면 취소되고, ×를 누르면 아무것도 바뀌지 않습니다.'
-  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. 고르지 않은 글자는 한글로 남습니다.';
+  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. [반영]을 누르면 들어가고, 고르지 않은 글자는 한글로 남습니다.';
  paintHanjaCandidates();
  // A mouse user starts on the list; the box is a keystroke away for anyone who types.
  if(!matchMedia('(pointer: coarse)').matches)$('#hanjaSearch').focus();
