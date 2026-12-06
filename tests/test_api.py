@@ -220,6 +220,10 @@ def test_static_frontend_and_validation(client):
     assert client.get('/style.css').status_code == 200
     assert client.get('/ux.css').status_code == 200
     assert client.get('/hanjaeum.json').status_code == 200
+    # The picker's meanings: per reading, most used first, each with its 訓.
+    meanings = client.get('/hanjahun.json').json()
+    assert meanings['천'][:3] == [['天', '하늘 천'], ['千', '일천 천'], ['川', '내 천']]
+    assert ['金', '사람의 성 김, 쇠 김'] in meanings['김']
     assert client.post('/api/register', json={'email': 'invalid', 'password': 'short'}).status_code == 422
     account(client)
     assert client.post('/api/books', json={'title': '   '}).status_code == 422

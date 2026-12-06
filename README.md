@@ -261,6 +261,7 @@ frontend/style.css     색·글꼴·여백 규칙 (한지/먹 기준)
 frontend/ux.css        가계도·족보책·대화상자 세부 규칙
 frontend/app.js        화면 동작, 가계도 배치, 족보책 조판
 frontend/hanjaeum.json 한글 음 → 한자 후보 사전
+frontend/hanjahun.json 한자 고르기 창의 뜻(훈) 사전, 음마다 자주 쓰는 순 (tools/build_hanjahun.py 로 만듦)
 db/schema.sql          PostgreSQL DDL
 db/seed.sql            가상 데이터
 db/seed.py             선택적 seed 실행기

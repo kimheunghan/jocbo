@@ -26,8 +26,17 @@
 .share-mode #workspace > aside,
 .share-mode #sideResizer,
 .share-mode [data-clear-date],
-.share-mode #attachments > label {
+.share-mode #attachments > label,
+.share-mode #noteHanja,
+.share-mode .note-hint,
+.share-mode #pendingFile,
+.share-mode .person-files-list .field-hint {
   display: none !important;
+}
+
+/* 보기 전용 기록 칸에는 입력 예시를 띄우지 않습니다. */
+.share-mode #personNote::placeholder {
+  color: transparent;
 }
 
 /* 족보가 하나뿐이라 왼쪽 칸(족보 선택)을 빼고 가계도를 넓게 씁니다. */

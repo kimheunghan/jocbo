@@ -766,9 +766,13 @@ dialog {
   padding-bottom: 0;
 }
 
-#personDialog > :last-child,
 #scanDialog > :last-child {
   margin-bottom: 28px;
+}
+
+/* The person window ends on its row of buttons, which sits on the bottom edge. */
+#personDialog > #personForm {
+  margin-bottom: 0;
 }
 
 dialog::backdrop {
@@ -811,7 +815,7 @@ dialog h2 {
 }
 
 #hanjaDialog {
-  width: min(430px, 94vw);
+  width: min(640px, 94vw);
 }
 
 #hanjaDialog h2 {
@@ -839,15 +843,6 @@ dialog h2 {
   gap: 0 18px;
 }
 
-#attachments {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid var(--line-soft);
-}
-
-#attachments h3 {
-  margin-bottom: 12px;
-}
 
 /* ── 꼬리말 ─────────────────────────────────────────── */
 footer {

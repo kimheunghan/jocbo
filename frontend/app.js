@@ -1564,6 +1564,7 @@ function setRelativeMode(pick){
  $('#relativeLink').hidden=!pick;
  $('#personForm').querySelector('.form-grid').hidden=pick;
  $('#personNoteField').hidden=pick;
+ $('#attachments').hidden=pick;
  $('#savePerson').hidden=pick;
  $('#relativeNew').setAttribute('aria-pressed',String(!pick));
  $('#relativePickMode').setAttribute('aria-pressed',String(pick));
@@ -1603,9 +1604,9 @@ function editPerson(id){
  $('#personHeading').textContent=p?'인물 수정':'인물 등록';
  $('#deletePerson').hidden=!p;
  $('#addFamily').hidden=!p;
- $('#attachments').hidden=!p;
  $('#fileInput').value='';
- $('#fileList').innerHTML=p?fileListHTML(id):'';
+ pendingFile=null;
+ paintPersonFiles(p?id:null);
  setPersonScriptFields(p||{bon_gwan:book.bon_gwan||'',note:''});
  paintDateBoxes(f);
  // The relation window reopens this one in place, so it may already be up.
@@ -1779,16 +1780,26 @@ for(const button of document.querySelectorAll('[data-clear-date]')){
 }
 $('#personForm').elements.gender.onchange=paintGenderScript;
 $('#newPerson').onclick=()=>editPerson();$('#cancelPerson').onclick=()=>$('#personDialog').close();$('#closePersonDialog').onclick=()=>$('#personDialog').close();
-async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전을 불러오지 못했습니다.');return r.json();});hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}return hanjaIndex;}
+async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전을 불러오지 못했습니다.');return r.json();});hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}
+ // 訓, the word a character is taught by (天 하늘 천), per reading from the most
+ // used character down (tools/build_hanjahun.py). Without it the picker still
+ // works, as it did before, on readings alone.
+ // The same dictionary reads a field already in hanja back to hangul.
+ if(!hanjaReadings)hanjaReadings=data;
+ hanjaMeanings=await fetch('/hanjahun.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+ return hanjaIndex;}
+let hanjaMeanings=null;
 // The picker walks a queue of fields, one syllable at a time, writing each
 // finished field back where it came from. A person's name is a queue of one.
-const HANJA_FIELD_LABELS={title:'족보명',clan_name:'성씨 / 가문',bon_gwan:'본관',branch_name:'파명',founder:'시조',hanja_name:'한자명'};
+const HANJA_FIELD_LABELS={note:'기록 / 생애',title:'족보명',clan_name:'성씨 / 가문',bon_gwan:'본관',branch_name:'파명',founder:'시조',hanja_name:'한자명'};
 // 金 is filed in the dictionary under 금; 김 is how it is read as a surname. The
 // surname sits at the head of a person's name but in the middle of a book's —
 // 청도김씨대동보 — so the reading is tried wherever the syllable stands, with the
 // plain reading's characters first and the surname's own put at the front.
 const SURNAME_READINGS={김:'금',이:'리',임:'림',유:'류',나:'라',노:'로',여:'려',양:'량',륙:'유',령:'영'};
 const SURNAME_HANJA={김:'金',이:'李',박:'朴',최:'崔',정:'鄭',강:'姜',조:'趙',윤:'尹',장:'張',임:'林',한:'韓',오:'吳',서:'徐',신:'申',권:'權',황:'黃',안:'安',송:'宋',전:'全',홍:'洪',유:'柳',고:'高',문:'文',양:'梁',손:'孫',배:'裴',백:'白',허:'許',남:'南',심:'沈',노:'盧',추:'秋',우:'禹',구:'具',류:'柳'};
+// The characters a syllable may be written with: those with a meaning first, in
+// the order they are most used, then the rare rest, which the picker folds away.
 function hanjaCandidates(syllable){
  const byStroke=(a,b)=>{
   const common=ch=>{const at=ch.codePointAt(0);return at>=0x4e00&&at<=0x9fff?0:1;};
@@ -1796,19 +1807,41 @@ function hanjaCandidates(syllable){
  };
  const readings=[syllable];
  if(SURNAME_READINGS[syllable])readings.push(SURNAME_READINGS[syllable]);
- const seen=new Set(),result=[];
+ const seen=new Set(),common=[],rare=[];
+ for(const reading of readings)
+  for(const [hanja,meaning] of (hanjaMeanings?.[reading]||[]))
+   if(!seen.has(hanja)){seen.add(hanja);common.push({hanja,meaning});}
  for(const reading of readings)
   for(const hanja of (hanjaIndex[reading]||[]).slice().sort(byStroke))
-   if(!seen.has(hanja)){seen.add(hanja);result.push(hanja);}
+   if(!seen.has(hanja)){seen.add(hanja);rare.push(hanja);}
  const first=SURNAME_HANJA[syllable];
- if(first&&result.includes(first))return [first,...result.filter(one=>one!==first)];
- return result;
+ const at=common.findIndex(one=>one.hanja===first);
+ if(at>0)common.unshift(...common.splice(at,1));
+ else if(at<0&&rare.includes(first)){rare.splice(rare.indexOf(first),1);common.unshift({hanja:first,meaning:''});}
+ return {common,rare};
+}
+// 金 under 김: "사람의 성 김", the first of the meanings given for that reading.
+function hanjaMeaning(hanja,syllable){
+ for(const reading of [syllable,SURNAME_READINGS[syllable]]){
+  const found=(hanjaMeanings?.[reading]||[]).find(([one])=>one===hanja);
+  if(found)return found[1].split(',')[0].trim();
+ }
+ return '';
 }
 
 function finishHanjaField(){
- const {target,chosen,rest}=hanjaState;
- target.value=chosen.join('')+rest;
- target.dispatchEvent(new Event('input',{bubbles:true}));
+ const {target,chosen,chars,rest,keep}=hanjaState;
+ // A field that keeps its hangul (기록 / 생애) gets back every syllable, those not
+ // picked as they were. Any other takes what was picked from the first syllable
+ // on, up to the first one left open.
+ let picked=[];
+ if(keep)picked=chars.map((ch,i)=>chosen[i]||ch);
+ else for(let i=0;i<chars.length&&chosen[i];i++)picked.push(chosen[i]);
+ // Closing before picking anything leaves the field as it was.
+ if(keep?picked.some((h,i)=>h!==chars[i]):picked.length){
+  target.value=picked.join('')+rest;
+  target.dispatchEvent(new Event('input',{bubbles:true}));
+ }
  startHanjaField();
 }
 function startHanjaField(){
@@ -1816,28 +1849,124 @@ function startHanjaField(){
  const next=queue.shift();
  if(!next){$('#hanjaDialog').close();hanjaState=null;return;}
  // Only hangul syllables are picked; anything else rides along untouched.
- const text=next.value.trim(),chars=Array.from(text).filter(ch=>/[가-힣]/.test(ch));
+ let text=next.value.trim(),written=null;
+ // A field already in hanja (本관 金海) is read back to hangul (김해) and opens
+ // with its characters in their boxes, so one of them can be picked again.
+ if(/^[一-鿿]+$/.test(text)){
+  const read=readingOf(text);
+  if(/^[가-힣]+$/.test(read)&&read.length===Array.from(text).length){written=Array.from(text);text=read;}
+ }
+ const chars=Array.from(text).filter(ch=>/[가-힣]/.test(ch));
  const rest=Array.from(text).filter(ch=>!/[가-힣]/.test(ch)).join('');
  if(!chars.length){hanjaState.queue=queue;startHanjaField();return;}
- hanjaState={chars,chosen:[],index:0,target:next,rest,queue,label:HANJA_FIELD_LABELS[next.name]||''};
+ const keep=next.dataset.keep==='1';
+ hanjaState={chars,chosen:written||[],index:0,target:next,rest,queue,label:HANJA_FIELD_LABELS[next.name]||'',keep};
  if(!$('#hanjaDialog').open)$('#hanjaDialog').showModal();
  renderHanjaStep();
 }
+// The word stands at the top, one box per syllable, the character picked so far
+// above its reading; any box can be gone back to. Below are the characters for
+// the syllable in hand, each with its meaning, and a box to find one by meaning.
 function renderHanjaStep(){
  const {chars,chosen,index,label}=hanjaState;
  if(index>=chars.length){finishHanjaField();return;}
  const syllable=chars[index];
- const candidates=hanjaCandidates(syllable);
- $('#hanjaStep').textContent=`${label?label+' — ':''}'${syllable}'의 한자를 고르세요`;
- $('#hanjaPreview').textContent=`${chars.join('')} · 고른 글자: ${chosen.join('')||'아직 없음'}`;
- $('#hanjaCandidates').innerHTML=candidates.length
-  ?candidates.map(h=>`<button type="button" data-hanja="${h}" title="${syllable}">${h}</button>`).join('')
-  :`<p class="hanja-none">'${esc(syllable)}' 음의 한자 없음 · 한글 그대로 두고 다음 글자로</p>`
-   +`<button type="button" class="secondary" data-hanja="${esc(syllable)}">'${esc(syllable)}' 그대로 두기</button>`;
- document.querySelectorAll('[data-hanja]').forEach(button=>button.onclick=()=>{
-  chosen.push(button.dataset.hanja);hanjaState.index++;renderHanjaStep();
- });
+ hanjaState.candidates=hanjaCandidates(syllable);
+ const {common,rare}=hanjaState.candidates;
+ $('#hanjaStep').textContent=`${label||'한자'} 고르기`;
+ $('#hanjaSyllables').innerHTML=chars.map((ch,i)=>{
+  // A syllable left in hangul shows as itself.
+  const picked=chosen[i]||'';
+  return `<button type="button" class="hanja-syllable${i===index?' current':''}${picked?' picked':''}" data-syllable="${i}"${i===index?' aria-current="step"':''} title="'${esc(ch)}' 다시 고르기">`
+   +`<b>${esc(picked||'?')}</b><span>${esc(ch)}</span></button>`;
+ }).join('');
+ const meanings=chars.map((ch,i)=>{
+  const picked=chosen[i];
+  if(!picked||picked===ch)return '';
+  const meaning=hanjaMeaning(picked,ch);
+  return `<span><b>${esc(picked)}</b> ${esc(meaning||ch)}</span>`;
+ }).filter(Boolean);
+ $('#hanjaMeaning').innerHTML=meanings.length?meanings.join('<i>·</i>'):'고른 한자의 뜻이 여기에 이어서 나옵니다';
+ $('#hanjaCount').innerHTML=`<b>'${esc(syllable)}'</b> 음의 한자 ${common.length+rare.length}자`;
+ $('#hanjaSearch').value='';
+ $('#hanjaBack').disabled=index===0;
+ $('#hanjaKeep').textContent=`'${syllable}' 한글 그대로`;
+ $('#hanjaDone').textContent=hanjaState.keep?'반영':'고른 한자 넣기';
+ // Where an unpicked syllable stays hangul anyway, there is nothing to skip.
+ $('#hanjaKeep').hidden=hanjaState.keep;
+ $('#hanjaFoot').textContent=hanjaState.keep
+  ?'바꿀 글자 칸을 누르고 한자를 고른 뒤 [반영]을 누릅니다. 고른 한자를 한 번 더 누르면 취소되고, ×를 누르면 아무것도 바뀌지 않습니다.'
+  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. [고른 한자 넣기]를 누르면 앞에서부터 고른 글자까지 들어갑니다.';
+ paintHanjaCandidates();
+ // A mouse user starts on the list; the box is a keystroke away for anyone who types.
+ if(!matchMedia('(pointer: coarse)').matches)$('#hanjaSearch').focus();
 }
+function paintHanjaCandidates(){
+ const {chars,chosen,index,candidates:{common,rare}}=hanjaState;
+ const syllable=chars[index],query=$('#hanjaSearch').value.trim();
+ const matches=one=>!query||one.hanja===query||one.meaning.includes(query);
+ const shown=common.filter(matches);
+ const rareShown=query?rare.filter(one=>one===query):rare;
+ const card=(hanja,meaning)=>`<button type="button" class="hanja-card${chosen[index]===hanja?' chosen':''}" data-hanja="${esc(hanja)}"${meaning?` title="${esc(meaning)}"`:''}>`
+  +`<span class="hanja-glyph">${esc(hanja)}</span><span class="hanja-hun">${esc(meaning||syllable)}</span></button>`;
+ let html=shown.map(one=>card(one.hanja,one.meaning)).join('');
+ if(!html&&!rareShown.length)
+  html=query
+   ?`<p class="hanja-none">'${esc(query)}' 뜻의 '${esc(syllable)}' 한자가 없습니다. 다른 말로 찾아보세요.</p>`
+   :hanjaState.keep
+    ?`<p class="hanja-none">'${esc(syllable)}' 음의 한자가 없습니다. 이 글자는 한글로 남습니다.</p>`
+    :`<p class="hanja-none">'${esc(syllable)}' 음의 한자가 없습니다. 아래 [한글 그대로]를 누르면 다음 글자로 넘어갑니다.</p>`;
+ if(rareShown.length)
+  html+=`<details class="hanja-rare"${query||!shown.length?' open':''}><summary>잘 쓰지 않는 한자 ${rareShown.length}자 더 보기</summary>`
+   +`<div>${rareShown.map(hanja=>`<button type="button" class="hanja-rare-one${chosen[index]===hanja?' chosen':''}" data-hanja="${esc(hanja)}">${esc(hanja)}</button>`).join('')}</div></details>`;
+ const list=$('#hanjaCandidates');
+ list.innerHTML=html;
+ list.scrollTop=0;
+ list.querySelectorAll('[data-hanja]').forEach(button=>button.onclick=()=>pickHanja(button.dataset.hanja));
+}
+// Puts the character in the syllable's box and moves to the next box still
+// open, after this one if there is one; the field is written once none is.
+function pickHanja(hanja){
+ const state=hanjaState;
+ // In 기록 / 생애 the picker stays on the syllable just picked; another is
+ // picked by its box, and nothing goes in until [반영]. The character picked,
+ // pressed again, is taken back and the syllable is hangul once more.
+ if(state.keep){
+  state.chosen[state.index]=state.chosen[state.index]===hanja?undefined:hanja;
+  renderHanjaStep();
+  return;
+ }
+ state.chosen[state.index]=hanja;
+ let next=state.chars.findIndex((_,i)=>i>state.index&&!state.chosen[i]);
+ if(next<0)next=state.chars.findIndex((_,i)=>!state.chosen[i]);
+ state.index=next<0?state.chars.length:next;
+ renderHanjaStep();
+}
+// A name already in hanja, one character to each syllable, opens with its
+// characters in their boxes, so one wrong character is all that is picked again.
+function prefillHanja(value){
+ const state=hanjaState,have=Array.from((value||'').trim());
+ if(!state?.chars||have.length!==state.chars.length)return;
+ state.chosen=have;
+ state.index=0;
+ renderHanjaStep();
+}
+$('#hanjaSyllables').onclick=event=>{
+ const box=event.target.closest('[data-syllable]');
+ if(!box||!hanjaState?.chars)return;
+ hanjaState.index=Number(box.dataset.syllable);
+ renderHanjaStep();
+};
+$('#hanjaSearch').oninput=()=>{if(hanjaState?.chars)paintHanjaCandidates();};
+$('#hanjaSearch').onkeydown=event=>{
+ if(event.key!=='Enter'||!hanjaState?.chars)return;
+ event.preventDefault();
+ const first=$('#hanjaCandidates [data-hanja]');
+ if(first)pickHanja(first.dataset.hanja);
+};
+$('#hanjaBack').onclick=()=>{if(hanjaState?.chars&&hanjaState.index>0){hanjaState.index--;renderHanjaStep();}};
+$('#hanjaKeep').onclick=()=>{if(hanjaState?.chars)pickHanja(hanjaState.chars[hanjaState.index]);};
+$('#hanjaDone').onclick=()=>{if(hanjaState?.chars)finishHanjaField();};
 async function openHanjaPicker(fields,busyButton){
  const queue=fields.filter(field=>field&&field.value.trim());
  if(!queue.length)return '한글로 적은 칸이 없습니다.';
@@ -1846,8 +1975,10 @@ async function openHanjaPicker(fields,busyButton){
  startHanjaField();
  return '';
 }
+// × keeps what was picked in a field filled syllable by syllable, as it always
+// has. In 기록 / 생애, where [반영] puts the picks in, × puts nothing in.
 $('#closeHanja').onclick=()=>{
- if(hanjaState&&hanjaState.target)finishHanjaField();
+ if(hanjaState&&hanjaState.target&&!hanjaState.keep)finishHanjaField();
  else{$('#hanjaDialog').close();hanjaState=null;}
 };
 $('#convertHanja').onclick=async()=>{
@@ -1860,8 +1991,43 @@ $('#convertHanja').onclick=async()=>{
  const source=Object.assign(document.createElement('input'),{name:'hanja_name',value:name});
  try{
   await openHanjaPicker([source],$('#convertHanja'));
-  if(hanjaState)hanjaState.target=form.elements.hanja_name;
+  if(hanjaState){hanjaState.target=form.elements.hanja_name;prefillHanja(form.elements.hanja_name.value);}
  }catch(err){dialogError(err.message);}
+};
+// 기록 / 생애 mixes hangul and hanja. The hangul word that is selected, or that
+// ends where the cursor stands, goes through the same picker and comes back in
+// hanja where hanja was picked.
+// Pressing the button must not take the focus, and the selection with it, off the box.
+$('#noteHanja').onmousedown=event=>event.preventDefault();
+$('#noteHanja').onclick=async event=>{
+ event.preventDefault();
+ const note=$('#personForm').elements.note,text=note.value;
+ // What is selected is what changes: one syllable, two or more, spaces and
+ // marks between them left where they are. With nothing selected, the word the
+ // cursor follows.
+ let start=note.selectionStart,end=note.selectionEnd;
+ if(start===end)while(start>0&&/[가-힣]/.test(text[start-1]))start--;
+ const span=Array.from(text.slice(start,end));
+ const syllables=span.filter(ch=>/[가-힣]/.test(ch));
+ if(!syllables.length){
+  dialogError('한자로 바꿀 글자를 마우스로 선택하거나, 낱말 바로 뒤에 커서를 두고 [한자 넣기]를 누르세요.',note);
+  return;
+ }
+ dialogError();
+ const source=Object.assign(document.createElement('input'),{name:'note',value:syllables.join('')});
+ // Syllables not picked stay hangul. Picking goes from the first syllable on,
+ // in the order they were written.
+ source.dataset.keep='1';
+ source.addEventListener('input',()=>{
+  // Only the characters change; a reading in brackets is the writer's to add.
+  const picked=Array.from(source.value);
+  let at=0;
+  const put=span.map(ch=>/[가-힣]/.test(ch)?picked[at++]??ch:ch).join('');
+  note.setRangeText(put,start,end,'end');
+  note.dispatchEvent(new Event('input',{bubbles:true}));
+  note.focus();
+ });
+ try{await openHanjaPicker([source],$('#noteHanja'));}catch(err){dialogError(err.message);}
 };
 // One button per field, beside the box it fills.
 document.querySelectorAll('[data-hanja-field]').forEach(button=>{
@@ -1887,10 +2053,47 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
  const dates=[birth.value?`출생 ${plainDate(birth.value)}`:'',
   death.value?`사망 ${plainDate(death.value)}`:''].filter(Boolean).join('  ·  ');
  if(!await ask(dates?`${question}\n\n${dates}`:question,'저장'))return;
- try{const saved=await busy($('#savePerson'),'저장 중…',()=>api(id?'/persons/'+id:'/books/'+book.id+'/persons',id?'PUT':'POST',data));if(!id&&relative){pendingRelative=relative;await linkRelative(saved.id);pendingRelative=null;}$('#personDialog').close();
-  const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();message(id?`${who} — 저장 완료`:relative?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록 완료${alsoTook}`:`${who} — 등록 완료 · 검색어 해제됨`);}catch(err){dialogError(err.message);}};
+ try{const saved=await busy($('#savePerson'),'저장 중…',()=>api(id?'/persons/'+id:'/books/'+book.id+'/persons',id?'PUT':'POST',data));if(!id&&relative){pendingRelative=relative;await linkRelative(saved.id);pendingRelative=null;}
+  // A photo picked before the person existed goes up now they do.
+  let fileNote='';
+  if(!id&&pendingFile){try{await sendPersonFile(saved.id,pendingFile);fileNote=' · 첨부파일 저장';}catch(err){fileNote=` · 첨부파일은 올리지 못함(${err.message})`;}pendingFile=null;}
+  $('#personDialog').close();
+  const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();message((id?`${who} — 저장 완료`:relative?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록 완료${alsoTook}`:`${who} — 등록 완료 · 검색어 해제됨`)+fileNote);}catch(err){dialogError(err.message);}};
 $('#deletePerson').onclick=async()=>{if(!await ask(`${$('#personForm').elements.korean_name.value} — 연결된 관계와 첨부파일까지 모두 삭제 · 되돌릴 수 없음`,'삭제'))return;dialogError();try{await busy($('#deletePerson'),'삭제 중…',()=>api('/persons/'+$('#personForm').elements.id.value,'DELETE'));$('#personDialog').close();await refresh();message('삭제 완료');}catch(err){dialogError(err.message);}};
-$('#upload').onclick=async()=>{dialogError();const file=$('#fileInput').files[0];if(!file){dialogError('업로드할 파일을 먼저 선택하세요.',$('#fileInput'));return;}if(file.size>5*1024*1024){dialogError('파일은 5MB 이하만 업로드할 수 있습니다.',$('#fileInput'));return;}const id=Number($('#personForm').elements.id.value),data=new FormData();data.append('file',file);try{await busy($('#upload'),'업로드 중…',()=>api('/persons/'+id+'/files','POST',data));await refresh();$('#fileList').innerHTML=fileListHTML(id);$('#fileInput').value='';const el=$('#personError');el.textContent='첨부파일을 저장했습니다.';el.hidden=false;el.classList.add('success');}catch(err){dialogError(err.message);}};
+// Photos and scanned records sit at the top of the window, beside the fields,
+// rather than under the buttons where nobody scrolled to them. Picking a file
+// sends it at once; for someone not yet saved it waits and goes with 저장.
+let pendingFile=null;
+function paintPersonFiles(id){
+ const files=id?book.files.filter(x=>x.person_id===id):[];
+ const photo=files.find(x=>/\.(png|jpe?g)$/i.test(x.name));
+ $('#personPortrait').innerHTML=photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:'<span>사진 없음</span>';
+ $('#fileList').innerHTML=id?fileListHTML(id):'';
+ const waiting=$('#pendingFile');
+ waiting.hidden=!pendingFile;
+ waiting.textContent=pendingFile?`${pendingFile.name} — 저장하면 함께 올라갑니다`:'';
+}
+async function sendPersonFile(id,file){
+ const data=new FormData();
+ data.append('file',file);
+ await api('/persons/'+id+'/files','POST',data);
+}
+$('#upload').onclick=()=>$('#fileInput').click();
+$('#fileInput').onchange=async()=>{
+ dialogError();
+ const file=$('#fileInput').files[0];
+ $('#fileInput').value='';
+ if(!file)return;
+ if(file.size>5*1024*1024){dialogError('파일은 5MB 이하만 올릴 수 있습니다.');return;}
+ const id=Number($('#personForm').elements.id.value);
+ if(!id){pendingFile=file;paintPersonFiles(null);return;}
+ try{
+  await busy($('#upload'),'올리는 중…',()=>sendPersonFile(id,file));
+  await refresh();
+  paintPersonFiles(id);
+  const el=$('#personError');el.textContent='첨부파일을 저장했습니다.';el.hidden=false;el.classList.add('success');
+ }catch(err){dialogError(err.message);}
+};
 // Each attachment with a 삭제 beside it; a wrong photo is taken off again.
 function fileListHTML(id){
  return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="/api/files/${x.id}">${esc(x.name)}</a>`
@@ -1905,7 +2108,7 @@ $('#fileList').onclick=async event=>{
  try{
   await busy(button,'삭제 중…',()=>api('/files/'+file.id,'DELETE'));
   await refresh();
-  $('#fileList').innerHTML=fileListHTML(file.person_id);
+  paintPersonFiles(file.person_id);
   const el=$('#personError');el.textContent='첨부파일을 삭제했습니다.';el.hidden=false;el.classList.add('success');
  }catch(err){dialogError(err.message);}
 };
@@ -2556,6 +2759,7 @@ function bindScanRow(row){
    const note=await openHanjaPicker([source],hanja);
    if(note){scanError(note);return;}
    hanjaState.target=scanRowFields(row)('hanja_name');
+   prefillHanja(hanjaState.target.value);
   }catch(err){scanError(err.message);}
  };
  for(const name of ['korean_name','hanja_name','generation'])
