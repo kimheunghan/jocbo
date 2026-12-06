@@ -318,6 +318,44 @@ async function api(path, method='GET', data) {
 // The installed launcher stops the server once this window goes quiet.
 const alive=()=>fetch('/api/alive').catch(()=>{});
 alive();setInterval(alive,20000);
+// 판 번호를 화면 아래에 적고, 설치 파일판이면 새 버전이 있는지 묻습니다(backend/update.py).
+// 켤 때 느려지지 않도록 조금 뒤에 묻고, 서버가 하루에 한 번만 홈페이지에 물어봅니다.
+let appVersion='';
+api('/app').then(info=>{
+ appVersion=info.version||'';
+ if(info.version)$('#appVersion').textContent=` · 버전 ${info.version}`;
+ // 설치 파일판은 홈페이지에, Store 판은 Microsoft Store 에 묻습니다.
+ if(info.channel==='exe'||info.channel==='store')setTimeout(checkUpdate,3000);
+}).catch(()=>{});
+// 새 버전이 있으면 확인 창(팝업)으로 묻습니다. [지금 업데이트] 또는 [나중에].
+async function checkUpdate(){
+ let u;
+ try{u=await api('/update');}catch{return;}
+ if(!u.available)return;
+ // FindInside 의 업데이트 창과 같은 모양으로 씁니다.
+ $('#confirmHeading').textContent='우리의 족보 업데이트';
+ $('#confirmCancel').textContent='나중에';
+ const ok=await ask(`새 버전(${u.version})이 출시되었습니다.`
+  +(u.notes?`\n\n변경 사항: ${u.notes}`:'')
+  +(appVersion?`\n\n현재 버전: ${appVersion}`:'')
+  +'\n\n[지금 업데이트]를 선택하면 새 버전을 내려받아 설치한 후 우리의 족보를 다시 실행합니다.'
+  +' 족보 자료와 정식판 정보는 그대로 유지됩니다.','지금 업데이트');
+ $('#confirmHeading').textContent='확인';
+ $('#confirmCancel').textContent='취소';
+ if(!ok){api('/update/later','POST',{}).catch(()=>{});return;}
+ // 받는 동안에는 안내가 저절로 사라지지 않게 둡니다.
+ clearTimeout(messageTimer);
+ $('#message').classList.remove('error');
+ $('#message').textContent='새 버전을 받는 중입니다. 잠시 기다려 주십시오.';
+ try{
+  const done=await api('/update/install','POST',{});
+  $('#message').textContent=done.store
+   ?'새 버전을 설치했습니다. 프로그램이 닫혔다가 다시 켜집니다. 켜지지 않으면 바탕화면 아이콘으로 다시 열어 주십시오.'
+   :'새 버전을 설치합니다. 프로그램이 닫혔다가 잠시 뒤 다시 켜집니다.';
+ }catch(error){
+  message(error.message,'error');
+ }
+}
 // 무료 인원을 넘으면 그렇다고 알리고, [정식판 안내]로 구매·키 입력 창을 엽니다.
 function paywall(text){
  $('#confirmHeading').textContent='정식판으로 전환';
@@ -493,6 +531,7 @@ for(const type of ['pointerdown','focus'])$('#search').addEventListener(type,()=
 $('#search').addEventListener('blur',()=>{if(!$('#search').value)$('#search').setAttribute('readonly','');});
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render();});
 function personName(id){return book.persons.find(p=>p.id===id)?.korean_name||'';}
+function relationName(id){const p=book.persons.find(person=>person.id===id);return p?bothNames(p):'';}
 function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||n>99)return String(value||'');const digits='零一二三四五六七八九';if(n<10)return digits[n];if(n===10)return '十';const tens=n>19?digits[Math.floor(n/10)]+'十':'十';return tens+(n%10?digits[n%10]:'');}
 // A child stands a generation below its parent, and husband and wife in one:
 // someone who married in, entered at 1, takes the generation of the one married.
@@ -706,6 +745,12 @@ function displayName(person,mode=scriptMode){
   ?{primary:korean,other:hanja}
   :{primary:hanja||korean,other:hanja?korean:''};
 }
+// 고르는 목록과 관계 줄에는 한자를 모르는 사람도 알아보도록 두 이름을 함께 적습니다:
+// 한자 보기에서는 金永祖(김영조), 한글 보기에서는 김영조(金永祖).
+function bothNames(person,mode=scriptMode){
+ const {primary,other}=displayName(person,mode);
+ return other&&other!==primary?`${primary}(${other})`:primary;
+}
 // The list card carries the portrait and the same facts the tree card shows, so
 // browsing the list feels like reading the book rather than a bare index.
 // A person was once called by more than one name: 字, given on coming of age,
@@ -741,7 +786,7 @@ function searchMatches(person,query){
 function personCard(person){
  const photo=book.files.find(file=>file.person_id===person.id&&/\.(png|jpe?g)$/i.test(file.name));
  const tone=person.gender==='남'?' male':person.gender==='여'?' female':'';
- const dates=[person.birth_date?shownDate(person.birth_date):'출생일 미상',person.death_date?'— '+shownDate(person.death_date):''].filter(Boolean).join(' ');
+ const dates=[person.birth_date?shownDate(person.birth_date):'출생일 미상',person.death_date?'~ '+shownDate(person.death_date):''].filter(Boolean).join(' ');
  return `<button type="button" class="person-card${tone}" data-person="${person.id}">`
   +`<span class="person-portrait">${photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:esc(person.korean_name.slice(0,1))}</span>`
   +'<span class="person-body">'
@@ -955,7 +1000,7 @@ function treeDetails(person,outside){
   rows.push([treeOptions.generation?(outside?'外家':person.generation+'세대'):'',treeOptions.hanja?displayName(person).other:''].filter(Boolean).join(' · '));
  if(treeOptions.bon_gwan)rows.push(person.bon_gwan?'본관 '+scriptText(person.bon_gwan):'');
  if(treeOptions.birth||treeOptions.death)
-  rows.push([treeOptions.birth&&person.birth_date?shownDate(person.birth_date):'',treeOptions.death&&person.death_date?'— '+shownDate(person.death_date):''].filter(Boolean).join(' '));
+  rows.push([treeOptions.birth&&person.birth_date?shownDate(person.birth_date):'',treeOptions.death&&person.death_date?'~ '+shownDate(person.death_date):''].filter(Boolean).join(' '));
  if(treeOptions.age)rows.push(ageText(person));
  return rows;
 }
@@ -1467,7 +1512,7 @@ function relativeGeneration(kind,anchor){
  if(kind==='child')return anchor.generation+1;
  return anchor.generation;
 }
-function addRelative(kind,personId){
+function addRelative(kind,personId,pickFirst=false){
  const anchor=book.persons.find(p=>p.id===personId);
  if(!anchor)return;
  if(kind==='sibling'&&!parentsOfPerson(anchor.id).length){
@@ -1486,13 +1531,14 @@ function addRelative(kind,personId){
  form.elements.generation.value=relativeGeneration(kind,anchor);
  if(kind!=='spouse')setPersonScriptField('bon_gwan',anchor.bon_gwan||book.bon_gwan||'');
  $('#relativePickMode').hidden=book.persons.length<2;
- setRelativeMode(false);
+ // 이어지지 않은 사람 목록에서 왔으면 이을 사람이 이미 족보에 있으므로 "기존 인물에서 고르기"로 엽니다.
+ setRelativeMode(pickFirst&&book.persons.length>=2);
 }
 // The banner and both pickers name people, so they are written in the window's
 // own script and repainted whenever its switch is thrown.
 function paintRelativeBanner(){
  if(!pendingRelative)return;
- const {kind,anchor}=pendingRelative,name=p=>esc(displayName(p,dialogScriptMode).primary);
+ const {kind,anchor}=pendingRelative,name=p=>esc(bothNames(p,dialogScriptMode));
  $('#relativeText').innerHTML=kind==='sibling'
   ? `<strong>${name(anchor)}</strong>의 형제자매로 등록 · 부모 ${parentsOfPerson(anchor.id).map(name).join('·')}에 함께 연결`
   : `<strong>${name(anchor)}</strong>의 ${RELATIVE_LABELS[kind]}로 등록`;
@@ -1503,9 +1549,13 @@ function paintRelativeBanner(){
   +'<option value="">배우자 없이 (이 사람만)</option>';
  mate.value=chosenMate;
  const pick=$('#relativePick'),chosenPick=pick.value;
+ // 고를 사람은 그 관계에 맞는 세대(부모는 한 세대 위, 배우자는 같은 세대, 자녀는 한 세대 아래)를 앞에 둡니다.
+ const fitting={parent:anchor.generation-1,spouse:anchor.generation,child:anchor.generation+1,sibling:anchor.generation}[kind];
  pick.innerHTML=book.persons.filter(p=>p.id!==anchor.id)
-  .map(p=>`<option value="${p.id}">${name(p)} (${p.generation}세대)</option>`).join('');
+  .map((p,index)=>({p,index})).sort((a,b)=>(a.p.generation!==fitting)-(b.p.generation!==fitting)||a.index-b.index).map(({p})=>p)
+  .map(p=>`<option value="${p.id}">${esc(bothNames(p,dialogScriptMode))} (${p.generation}세대)</option>`).join('');
  pick.value=chosenPick;
+ if(pick.selectedIndex<0&&pick.options.length)pick.selectedIndex=0;
 }
 // Registering someone new and picking someone already recorded are both offered
 // at once; a single toggle kept whichever one it was not showing out of sight.
@@ -1514,6 +1564,7 @@ function setRelativeMode(pick){
  $('#relativeLink').hidden=!pick;
  $('#personForm').querySelector('.form-grid').hidden=pick;
  $('#personNoteField').hidden=pick;
+ $('#attachments').hidden=pick;
  $('#savePerson').hidden=pick;
  $('#relativeNew').setAttribute('aria-pressed',String(!pick));
  $('#relativePickMode').setAttribute('aria-pressed',String(pick));
@@ -1553,9 +1604,9 @@ function editPerson(id){
  $('#personHeading').textContent=p?'인물 수정':'인물 등록';
  $('#deletePerson').hidden=!p;
  $('#addFamily').hidden=!p;
- $('#attachments').hidden=!p;
  $('#fileInput').value='';
- $('#fileList').innerHTML=p?fileListHTML(id):'';
+ pendingFile=null;
+ paintPersonFiles(p?id:null);
  setPersonScriptFields(p||{bon_gwan:book.bon_gwan||'',note:''});
  paintDateBoxes(f);
  // The relation window reopens this one in place, so it may already be up.
@@ -1729,16 +1780,26 @@ for(const button of document.querySelectorAll('[data-clear-date]')){
 }
 $('#personForm').elements.gender.onchange=paintGenderScript;
 $('#newPerson').onclick=()=>editPerson();$('#cancelPerson').onclick=()=>$('#personDialog').close();$('#closePersonDialog').onclick=()=>$('#personDialog').close();
-async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전을 불러오지 못했습니다.');return r.json();});hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}return hanjaIndex;}
+async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전을 불러오지 못했습니다.');return r.json();});hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}
+ // 訓, the word a character is taught by (天 하늘 천), per reading from the most
+ // used character down (tools/build_hanjahun.py). Without it the picker still
+ // works, as it did before, on readings alone.
+ // The same dictionary reads a field already in hanja back to hangul.
+ if(!hanjaReadings)hanjaReadings=data;
+ hanjaMeanings=await fetch('/hanjahun.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+ return hanjaIndex;}
+let hanjaMeanings=null;
 // The picker walks a queue of fields, one syllable at a time, writing each
 // finished field back where it came from. A person's name is a queue of one.
-const HANJA_FIELD_LABELS={title:'족보명',clan_name:'성씨 / 가문',bon_gwan:'본관',branch_name:'파명',founder:'시조',hanja_name:'한자명'};
+const HANJA_FIELD_LABELS={note:'기록 / 생애',title:'족보명',clan_name:'성씨 / 가문',bon_gwan:'본관',branch_name:'파명',founder:'시조',hanja_name:'한자명'};
 // 金 is filed in the dictionary under 금; 김 is how it is read as a surname. The
 // surname sits at the head of a person's name but in the middle of a book's —
 // 청도김씨대동보 — so the reading is tried wherever the syllable stands, with the
 // plain reading's characters first and the surname's own put at the front.
 const SURNAME_READINGS={김:'금',이:'리',임:'림',유:'류',나:'라',노:'로',여:'려',양:'량',륙:'유',령:'영'};
 const SURNAME_HANJA={김:'金',이:'李',박:'朴',최:'崔',정:'鄭',강:'姜',조:'趙',윤:'尹',장:'張',임:'林',한:'韓',오:'吳',서:'徐',신:'申',권:'權',황:'黃',안:'安',송:'宋',전:'全',홍:'洪',유:'柳',고:'高',문:'文',양:'梁',손:'孫',배:'裴',백:'白',허:'許',남:'南',심:'沈',노:'盧',추:'秋',우:'禹',구:'具',류:'柳'};
+// The characters a syllable may be written with: those with a meaning first, in
+// the order they are most used, then the rare rest, which the picker folds away.
 function hanjaCandidates(syllable){
  const byStroke=(a,b)=>{
   const common=ch=>{const at=ch.codePointAt(0);return at>=0x4e00&&at<=0x9fff?0:1;};
@@ -1746,19 +1807,41 @@ function hanjaCandidates(syllable){
  };
  const readings=[syllable];
  if(SURNAME_READINGS[syllable])readings.push(SURNAME_READINGS[syllable]);
- const seen=new Set(),result=[];
+ const seen=new Set(),common=[],rare=[];
+ for(const reading of readings)
+  for(const [hanja,meaning] of (hanjaMeanings?.[reading]||[]))
+   if(!seen.has(hanja)){seen.add(hanja);common.push({hanja,meaning});}
  for(const reading of readings)
   for(const hanja of (hanjaIndex[reading]||[]).slice().sort(byStroke))
-   if(!seen.has(hanja)){seen.add(hanja);result.push(hanja);}
+   if(!seen.has(hanja)){seen.add(hanja);rare.push(hanja);}
  const first=SURNAME_HANJA[syllable];
- if(first&&result.includes(first))return [first,...result.filter(one=>one!==first)];
- return result;
+ const at=common.findIndex(one=>one.hanja===first);
+ if(at>0)common.unshift(...common.splice(at,1));
+ else if(at<0&&rare.includes(first)){rare.splice(rare.indexOf(first),1);common.unshift({hanja:first,meaning:''});}
+ return {common,rare};
+}
+// 金 under 김: "사람의 성 김", the first of the meanings given for that reading.
+function hanjaMeaning(hanja,syllable){
+ for(const reading of [syllable,SURNAME_READINGS[syllable]]){
+  const found=(hanjaMeanings?.[reading]||[]).find(([one])=>one===hanja);
+  if(found)return found[1].split(',')[0].trim();
+ }
+ return '';
 }
 
 function finishHanjaField(){
- const {target,chosen,rest}=hanjaState;
- target.value=chosen.join('')+rest;
- target.dispatchEvent(new Event('input',{bubbles:true}));
+ const {target,chosen,chars,rest,keep}=hanjaState;
+ // A field that keeps its hangul (기록 / 생애) gets back every syllable, those not
+ // picked as they were. Any other takes what was picked from the first syllable
+ // on, up to the first one left open.
+ let picked=[];
+ if(keep)picked=chars.map((ch,i)=>chosen[i]||ch);
+ else for(let i=0;i<chars.length&&chosen[i];i++)picked.push(chosen[i]);
+ // Closing before picking anything leaves the field as it was.
+ if(keep?picked.some((h,i)=>h!==chars[i]):picked.length){
+  target.value=picked.join('')+rest;
+  target.dispatchEvent(new Event('input',{bubbles:true}));
+ }
  startHanjaField();
 }
 function startHanjaField(){
@@ -1766,28 +1849,124 @@ function startHanjaField(){
  const next=queue.shift();
  if(!next){$('#hanjaDialog').close();hanjaState=null;return;}
  // Only hangul syllables are picked; anything else rides along untouched.
- const text=next.value.trim(),chars=Array.from(text).filter(ch=>/[가-힣]/.test(ch));
+ let text=next.value.trim(),written=null;
+ // A field already in hanja (本관 金海) is read back to hangul (김해) and opens
+ // with its characters in their boxes, so one of them can be picked again.
+ if(/^[一-鿿]+$/.test(text)){
+  const read=readingOf(text);
+  if(/^[가-힣]+$/.test(read)&&read.length===Array.from(text).length){written=Array.from(text);text=read;}
+ }
+ const chars=Array.from(text).filter(ch=>/[가-힣]/.test(ch));
  const rest=Array.from(text).filter(ch=>!/[가-힣]/.test(ch)).join('');
  if(!chars.length){hanjaState.queue=queue;startHanjaField();return;}
- hanjaState={chars,chosen:[],index:0,target:next,rest,queue,label:HANJA_FIELD_LABELS[next.name]||''};
+ const keep=next.dataset.keep==='1';
+ hanjaState={chars,chosen:written||[],index:0,target:next,rest,queue,label:HANJA_FIELD_LABELS[next.name]||'',keep};
  if(!$('#hanjaDialog').open)$('#hanjaDialog').showModal();
  renderHanjaStep();
 }
+// The word stands at the top, one box per syllable, the character picked so far
+// above its reading; any box can be gone back to. Below are the characters for
+// the syllable in hand, each with its meaning, and a box to find one by meaning.
 function renderHanjaStep(){
  const {chars,chosen,index,label}=hanjaState;
  if(index>=chars.length){finishHanjaField();return;}
  const syllable=chars[index];
- const candidates=hanjaCandidates(syllable);
- $('#hanjaStep').textContent=`${label?label+' — ':''}'${syllable}'의 한자를 고르세요`;
- $('#hanjaPreview').textContent=`${chars.join('')} · 고른 글자: ${chosen.join('')||'아직 없음'}`;
- $('#hanjaCandidates').innerHTML=candidates.length
-  ?candidates.map(h=>`<button type="button" data-hanja="${h}" title="${syllable}">${h}</button>`).join('')
-  :`<p class="hanja-none">'${esc(syllable)}' 음의 한자 없음 · 한글 그대로 두고 다음 글자로</p>`
-   +`<button type="button" class="secondary" data-hanja="${esc(syllable)}">'${esc(syllable)}' 그대로 두기</button>`;
- document.querySelectorAll('[data-hanja]').forEach(button=>button.onclick=()=>{
-  chosen.push(button.dataset.hanja);hanjaState.index++;renderHanjaStep();
- });
+ hanjaState.candidates=hanjaCandidates(syllable);
+ const {common,rare}=hanjaState.candidates;
+ $('#hanjaStep').textContent=`${label||'한자'} 고르기`;
+ $('#hanjaSyllables').innerHTML=chars.map((ch,i)=>{
+  // A syllable left in hangul shows as itself.
+  const picked=chosen[i]||'';
+  return `<button type="button" class="hanja-syllable${i===index?' current':''}${picked?' picked':''}" data-syllable="${i}"${i===index?' aria-current="step"':''} title="'${esc(ch)}' 다시 고르기">`
+   +`<b>${esc(picked||'?')}</b><span>${esc(ch)}</span></button>`;
+ }).join('');
+ const meanings=chars.map((ch,i)=>{
+  const picked=chosen[i];
+  if(!picked||picked===ch)return '';
+  const meaning=hanjaMeaning(picked,ch);
+  return `<span><b>${esc(picked)}</b> ${esc(meaning||ch)}</span>`;
+ }).filter(Boolean);
+ $('#hanjaMeaning').innerHTML=meanings.length?meanings.join('<i>·</i>'):'고른 한자의 뜻이 여기에 이어서 나옵니다';
+ $('#hanjaCount').innerHTML=`<b>'${esc(syllable)}'</b> 음의 한자 ${common.length+rare.length}자`;
+ $('#hanjaSearch').value='';
+ $('#hanjaBack').disabled=index===0;
+ $('#hanjaKeep').textContent=`'${syllable}' 한글 그대로`;
+ $('#hanjaDone').textContent=hanjaState.keep?'반영':'고른 한자 넣기';
+ // Where an unpicked syllable stays hangul anyway, there is nothing to skip.
+ $('#hanjaKeep').hidden=hanjaState.keep;
+ $('#hanjaFoot').textContent=hanjaState.keep
+  ?'바꿀 글자 칸을 누르고 한자를 고른 뒤 [반영]을 누릅니다. 고른 한자를 한 번 더 누르면 취소되고, ×를 누르면 아무것도 바뀌지 않습니다.'
+  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. [고른 한자 넣기]를 누르면 앞에서부터 고른 글자까지 들어갑니다.';
+ paintHanjaCandidates();
+ // A mouse user starts on the list; the box is a keystroke away for anyone who types.
+ if(!matchMedia('(pointer: coarse)').matches)$('#hanjaSearch').focus();
 }
+function paintHanjaCandidates(){
+ const {chars,chosen,index,candidates:{common,rare}}=hanjaState;
+ const syllable=chars[index],query=$('#hanjaSearch').value.trim();
+ const matches=one=>!query||one.hanja===query||one.meaning.includes(query);
+ const shown=common.filter(matches);
+ const rareShown=query?rare.filter(one=>one===query):rare;
+ const card=(hanja,meaning)=>`<button type="button" class="hanja-card${chosen[index]===hanja?' chosen':''}" data-hanja="${esc(hanja)}"${meaning?` title="${esc(meaning)}"`:''}>`
+  +`<span class="hanja-glyph">${esc(hanja)}</span><span class="hanja-hun">${esc(meaning||syllable)}</span></button>`;
+ let html=shown.map(one=>card(one.hanja,one.meaning)).join('');
+ if(!html&&!rareShown.length)
+  html=query
+   ?`<p class="hanja-none">'${esc(query)}' 뜻의 '${esc(syllable)}' 한자가 없습니다. 다른 말로 찾아보세요.</p>`
+   :hanjaState.keep
+    ?`<p class="hanja-none">'${esc(syllable)}' 음의 한자가 없습니다. 이 글자는 한글로 남습니다.</p>`
+    :`<p class="hanja-none">'${esc(syllable)}' 음의 한자가 없습니다. 아래 [한글 그대로]를 누르면 다음 글자로 넘어갑니다.</p>`;
+ if(rareShown.length)
+  html+=`<details class="hanja-rare"${query||!shown.length?' open':''}><summary>잘 쓰지 않는 한자 ${rareShown.length}자 더 보기</summary>`
+   +`<div>${rareShown.map(hanja=>`<button type="button" class="hanja-rare-one${chosen[index]===hanja?' chosen':''}" data-hanja="${esc(hanja)}">${esc(hanja)}</button>`).join('')}</div></details>`;
+ const list=$('#hanjaCandidates');
+ list.innerHTML=html;
+ list.scrollTop=0;
+ list.querySelectorAll('[data-hanja]').forEach(button=>button.onclick=()=>pickHanja(button.dataset.hanja));
+}
+// Puts the character in the syllable's box and moves to the next box still
+// open, after this one if there is one; the field is written once none is.
+function pickHanja(hanja){
+ const state=hanjaState;
+ // In 기록 / 생애 the picker stays on the syllable just picked; another is
+ // picked by its box, and nothing goes in until [반영]. The character picked,
+ // pressed again, is taken back and the syllable is hangul once more.
+ if(state.keep){
+  state.chosen[state.index]=state.chosen[state.index]===hanja?undefined:hanja;
+  renderHanjaStep();
+  return;
+ }
+ state.chosen[state.index]=hanja;
+ let next=state.chars.findIndex((_,i)=>i>state.index&&!state.chosen[i]);
+ if(next<0)next=state.chars.findIndex((_,i)=>!state.chosen[i]);
+ state.index=next<0?state.chars.length:next;
+ renderHanjaStep();
+}
+// A name already in hanja, one character to each syllable, opens with its
+// characters in their boxes, so one wrong character is all that is picked again.
+function prefillHanja(value){
+ const state=hanjaState,have=Array.from((value||'').trim());
+ if(!state?.chars||have.length!==state.chars.length)return;
+ state.chosen=have;
+ state.index=0;
+ renderHanjaStep();
+}
+$('#hanjaSyllables').onclick=event=>{
+ const box=event.target.closest('[data-syllable]');
+ if(!box||!hanjaState?.chars)return;
+ hanjaState.index=Number(box.dataset.syllable);
+ renderHanjaStep();
+};
+$('#hanjaSearch').oninput=()=>{if(hanjaState?.chars)paintHanjaCandidates();};
+$('#hanjaSearch').onkeydown=event=>{
+ if(event.key!=='Enter'||!hanjaState?.chars)return;
+ event.preventDefault();
+ const first=$('#hanjaCandidates [data-hanja]');
+ if(first)pickHanja(first.dataset.hanja);
+};
+$('#hanjaBack').onclick=()=>{if(hanjaState?.chars&&hanjaState.index>0){hanjaState.index--;renderHanjaStep();}};
+$('#hanjaKeep').onclick=()=>{if(hanjaState?.chars)pickHanja(hanjaState.chars[hanjaState.index]);};
+$('#hanjaDone').onclick=()=>{if(hanjaState?.chars)finishHanjaField();};
 async function openHanjaPicker(fields,busyButton){
  const queue=fields.filter(field=>field&&field.value.trim());
  if(!queue.length)return '한글로 적은 칸이 없습니다.';
@@ -1796,8 +1975,10 @@ async function openHanjaPicker(fields,busyButton){
  startHanjaField();
  return '';
 }
+// × keeps what was picked in a field filled syllable by syllable, as it always
+// has. In 기록 / 생애, where [반영] puts the picks in, × puts nothing in.
 $('#closeHanja').onclick=()=>{
- if(hanjaState&&hanjaState.target)finishHanjaField();
+ if(hanjaState&&hanjaState.target&&!hanjaState.keep)finishHanjaField();
  else{$('#hanjaDialog').close();hanjaState=null;}
 };
 $('#convertHanja').onclick=async()=>{
@@ -1810,8 +1991,43 @@ $('#convertHanja').onclick=async()=>{
  const source=Object.assign(document.createElement('input'),{name:'hanja_name',value:name});
  try{
   await openHanjaPicker([source],$('#convertHanja'));
-  if(hanjaState)hanjaState.target=form.elements.hanja_name;
+  if(hanjaState){hanjaState.target=form.elements.hanja_name;prefillHanja(form.elements.hanja_name.value);}
  }catch(err){dialogError(err.message);}
+};
+// 기록 / 생애 mixes hangul and hanja. The hangul word that is selected, or that
+// ends where the cursor stands, goes through the same picker and comes back in
+// hanja where hanja was picked.
+// Pressing the button must not take the focus, and the selection with it, off the box.
+$('#noteHanja').onmousedown=event=>event.preventDefault();
+$('#noteHanja').onclick=async event=>{
+ event.preventDefault();
+ const note=$('#personForm').elements.note,text=note.value;
+ // What is selected is what changes: one syllable, two or more, spaces and
+ // marks between them left where they are. With nothing selected, the word the
+ // cursor follows.
+ let start=note.selectionStart,end=note.selectionEnd;
+ if(start===end)while(start>0&&/[가-힣]/.test(text[start-1]))start--;
+ const span=Array.from(text.slice(start,end));
+ const syllables=span.filter(ch=>/[가-힣]/.test(ch));
+ if(!syllables.length){
+  dialogError('한자로 바꿀 글자를 마우스로 선택하거나, 낱말 바로 뒤에 커서를 두고 [한자 넣기]를 누르세요.',note);
+  return;
+ }
+ dialogError();
+ const source=Object.assign(document.createElement('input'),{name:'note',value:syllables.join('')});
+ // Syllables not picked stay hangul. Picking goes from the first syllable on,
+ // in the order they were written.
+ source.dataset.keep='1';
+ source.addEventListener('input',()=>{
+  // Only the characters change; a reading in brackets is the writer's to add.
+  const picked=Array.from(source.value);
+  let at=0;
+  const put=span.map(ch=>/[가-힣]/.test(ch)?picked[at++]??ch:ch).join('');
+  note.setRangeText(put,start,end,'end');
+  note.dispatchEvent(new Event('input',{bubbles:true}));
+  note.focus();
+ });
+ try{await openHanjaPicker([source],$('#noteHanja'));}catch(err){dialogError(err.message);}
 };
 // One button per field, beside the box it fills.
 document.querySelectorAll('[data-hanja-field]').forEach(button=>{
@@ -1837,10 +2053,47 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
  const dates=[birth.value?`출생 ${plainDate(birth.value)}`:'',
   death.value?`사망 ${plainDate(death.value)}`:''].filter(Boolean).join('  ·  ');
  if(!await ask(dates?`${question}\n\n${dates}`:question,'저장'))return;
- try{const saved=await busy($('#savePerson'),'저장 중…',()=>api(id?'/persons/'+id:'/books/'+book.id+'/persons',id?'PUT':'POST',data));if(!id&&relative){pendingRelative=relative;await linkRelative(saved.id);pendingRelative=null;}$('#personDialog').close();
-  const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();message(id?`${who} — 저장 완료`:relative?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록 완료${alsoTook}`:`${who} — 등록 완료 · 검색어 해제됨`);}catch(err){dialogError(err.message);}};
+ try{const saved=await busy($('#savePerson'),'저장 중…',()=>api(id?'/persons/'+id:'/books/'+book.id+'/persons',id?'PUT':'POST',data));if(!id&&relative){pendingRelative=relative;await linkRelative(saved.id);pendingRelative=null;}
+  // A photo picked before the person existed goes up now they do.
+  let fileNote='';
+  if(!id&&pendingFile){try{await sendPersonFile(saved.id,pendingFile);fileNote=' · 첨부파일 저장';}catch(err){fileNote=` · 첨부파일은 올리지 못함(${err.message})`;}pendingFile=null;}
+  $('#personDialog').close();
+  const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();message((id?`${who} — 저장 완료`:relative?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록 완료${alsoTook}`:`${who} — 등록 완료 · 검색어 해제됨`)+fileNote);}catch(err){dialogError(err.message);}};
 $('#deletePerson').onclick=async()=>{if(!await ask(`${$('#personForm').elements.korean_name.value} — 연결된 관계와 첨부파일까지 모두 삭제 · 되돌릴 수 없음`,'삭제'))return;dialogError();try{await busy($('#deletePerson'),'삭제 중…',()=>api('/persons/'+$('#personForm').elements.id.value,'DELETE'));$('#personDialog').close();await refresh();message('삭제 완료');}catch(err){dialogError(err.message);}};
-$('#upload').onclick=async()=>{dialogError();const file=$('#fileInput').files[0];if(!file){dialogError('업로드할 파일을 먼저 선택하세요.',$('#fileInput'));return;}if(file.size>5*1024*1024){dialogError('파일은 5MB 이하만 업로드할 수 있습니다.',$('#fileInput'));return;}const id=Number($('#personForm').elements.id.value),data=new FormData();data.append('file',file);try{await busy($('#upload'),'업로드 중…',()=>api('/persons/'+id+'/files','POST',data));await refresh();$('#fileList').innerHTML=fileListHTML(id);$('#fileInput').value='';const el=$('#personError');el.textContent='첨부파일을 저장했습니다.';el.hidden=false;el.classList.add('success');}catch(err){dialogError(err.message);}};
+// Photos and scanned records sit at the top of the window, beside the fields,
+// rather than under the buttons where nobody scrolled to them. Picking a file
+// sends it at once; for someone not yet saved it waits and goes with 저장.
+let pendingFile=null;
+function paintPersonFiles(id){
+ const files=id?book.files.filter(x=>x.person_id===id):[];
+ const photo=files.find(x=>/\.(png|jpe?g)$/i.test(x.name));
+ $('#personPortrait').innerHTML=photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:'<span>사진 없음</span>';
+ $('#fileList').innerHTML=id?fileListHTML(id):'';
+ const waiting=$('#pendingFile');
+ waiting.hidden=!pendingFile;
+ waiting.textContent=pendingFile?`${pendingFile.name} — 저장하면 함께 올라갑니다`:'';
+}
+async function sendPersonFile(id,file){
+ const data=new FormData();
+ data.append('file',file);
+ await api('/persons/'+id+'/files','POST',data);
+}
+$('#upload').onclick=()=>$('#fileInput').click();
+$('#fileInput').onchange=async()=>{
+ dialogError();
+ const file=$('#fileInput').files[0];
+ $('#fileInput').value='';
+ if(!file)return;
+ if(file.size>5*1024*1024){dialogError('파일은 5MB 이하만 올릴 수 있습니다.');return;}
+ const id=Number($('#personForm').elements.id.value);
+ if(!id){pendingFile=file;paintPersonFiles(null);return;}
+ try{
+  await busy($('#upload'),'올리는 중…',()=>sendPersonFile(id,file));
+  await refresh();
+  paintPersonFiles(id);
+  const el=$('#personError');el.textContent='첨부파일을 저장했습니다.';el.hidden=false;el.classList.add('success');
+ }catch(err){dialogError(err.message);}
+};
 // Each attachment with a 삭제 beside it; a wrong photo is taken off again.
 function fileListHTML(id){
  return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="/api/files/${x.id}">${esc(x.name)}</a>`
@@ -1855,11 +2108,12 @@ $('#fileList').onclick=async event=>{
  try{
   await busy(button,'삭제 중…',()=>api('/files/'+file.id,'DELETE'));
   await refresh();
-  $('#fileList').innerHTML=fileListHTML(file.person_id);
+  paintPersonFiles(file.person_id);
   const el=$('#personError');el.textContent='첨부파일을 삭제했습니다.';el.hidden=false;el.classList.add('success');
  }catch(err){dialogError(err.message);}
 };
-function renderRelations(){if(!book)return;const options='<option value="">인물 선택</option>'+book.persons.map(p=>`<option value="${p.id}">${esc(displayName(p).primary)} (${p.generation}세대)</option>`).join('');const anchor=$('#relationForm').elements.source_id;const kept=anchor.value;anchor.innerHTML=options;
+const openRelationRows=new Set();
+function renderRelations(){if(!book)return;const options='<option value="">인물 선택</option>'+book.persons.map(p=>`<option value="${p.id}">${esc(bothNames(p))} (${p.generation}세대)</option>`).join('');const anchor=$('#relationForm').elements.source_id;const kept=anchor.value;anchor.innerHTML=options;
  // Whoever was searched for is the one the reader has in mind, so the form
  // starts from them rather than from the first name in the book.
  const q=$('#search').value.toLowerCase().trim();
@@ -1888,15 +2142,140 @@ function renderRelations(){if(!book)return;const options='<option value="">인�
   return 0;
  });
  $('#relationScope').hidden=!chosen;
- if(chosen)$('#relationScope').textContent=`${displayName(chosen).primary} 직계 · 관계 ${shown.length}건 (전체 ${book.relations.length}건)`;
+ if(chosen)$('#relationScope').textContent=`${bothNames(chosen)} 직계 · 관계 ${shown.length}건 (전체 ${book.relations.length}건)`;
  // 배우자 관계에는 혼인 순서(본처·후처)를, 부모-자녀 관계에는 입양 여부를 정하는 칸을 둡니다.
- const ORDER_WORDS=['등록한 순서','첫째(본처)','둘째(후처)','셋째(후처)','넷째(후처)'];
+ // 본처·후처는 양자처럼 체크 하나로 정합니다. 체크하지 않으면 본처, 체크하면 후처이고,
+ // 후처가 여럿이면 등록한 순서대로 섭니다. 예전에 둘째·셋째로 정한 기록은 후처로 읽힙니다.
  const detail=r=>r.kind==='spouse'
-  ?`<label class="relation-detail">혼인 순서<select data-order="${r.id}">${ORDER_WORDS.map((word,n)=>`<option value="${n}"${(r.marriage_order||0)===n?' selected':''}>${word}</option>`).join('')}</select></label>`
-  :`<label class="relation-detail"><input type="checkbox" data-adopted="${r.id}"${r.adopted?' checked':''}> 양자·양녀(입양)</label>`;
- $('#relationList').innerHTML=shown.map(r=>`<div class="relation-row"><span>${esc(personName(r.source_id))} ${r.kind==='parent'?'→ 자녀':'↔ 배우자'} ${esc(personName(r.target_id))}</span>${detail(r)}<button class="secondary" data-relation="${r.id}">관계 삭제</button></div>`).join('')||(book.persons.length<2?'<p class="muted">인물 2명 이상 등록 후 관계 지정 가능</p>':'<p class="muted">등록된 관계 없음</p>');document.querySelectorAll('[data-relation]').forEach(b=>b.onclick=run(async()=>{if(!await ask('가족 관계만 삭제 · 인물 기록은 유지','삭제'))return;await api('/relations/'+b.dataset.relation,'DELETE');await refresh();message('관계 삭제 완료');}));
- document.querySelectorAll('[data-order]').forEach(select=>select.onchange=run(async()=>{await api('/relations/'+select.dataset.order,'PUT',{marriage_order:Number(select.value)});await refresh();message('혼인 순서를 고쳤습니다.');}));
- document.querySelectorAll('[data-adopted]').forEach(box=>box.onchange=run(async()=>{await api('/relations/'+box.dataset.adopted,'PUT',{adopted:box.checked});await refresh();message(box.checked?'입양으로 표시했습니다.':'입양 표시를 없앴습니다.');}));}
+  ?`<label class="relation-detail" title="첫 부인과 사별·이혼한 뒤 다시 혼인한 배우자이면 체크합니다. 족보책과 가계도에서 본처 다음 자리에 섭니다."><input type="checkbox" data-later="${r.id}"${(r.marriage_order||0)>=2?' checked':''}> 후처(재혼)</label>`
+  :`<label class="relation-detail" title="친자식이 아니라 대를 잇기 위해 양자·양녀로 들인 경우에만 체크합니다. 체크하면 가계도와 족보책에 양자로 표시됩니다."><input type="checkbox" data-adopted="${r.id}"${r.adopted?' checked':''}> 양자·양녀(입양)</label>`;
+ // 두 칸은 특별한 경우에만 쓰므로 평소에는 접어 두고, 정해 둔 것만 작은 표시로 보여 줍니다.
+ // [자세히]를 누른 줄만 펼치며, 펼친 줄은 다시 그려도 펼친 채로 둡니다.
+ const badge=r=>r.kind==='spouse'
+  ?((r.marriage_order||0)>=2?'<em class="relation-badge">후처</em>':'')
+  :(r.adopted?'<em class="relation-badge">양자·양녀</em>':'');
+ // 후처 표시는 한 사람이 배우자를 둘 이상 두었을 때(또는 이미 후처로 적혀 있을 때)만 보입니다.
+ const spouseCount=new Map();
+ for(const r of book.relations)if(r.kind==='spouse')for(const id of [r.source_id,r.target_id])spouseCount.set(id,(spouseCount.get(id)||0)+1);
+ const hasDetail=r=>r.kind!=='spouse'||(spouseCount.get(r.source_id)||0)>1||(spouseCount.get(r.target_id)||0)>1||(r.marriage_order||0)>=2;
+ $('#relationList').innerHTML=shown.map(r=>{
+  const open=openRelationRows.has(r.id)&&hasDetail(r);
+  return `<div class="relation-row"><span>${esc(relationName(r.source_id))} ${r.kind==='parent'?'→ 자녀':'↔ 배우자'} ${esc(relationName(r.target_id))}${badge(r)}</span>`
+   +(open?detail(r):'')
+   +`<span class="relation-actions">`+(hasDetail(r)?`<button type="button" class="secondary" data-relation-more="${r.id}" aria-expanded="${open}" title="${r.kind==='spouse'?'후처(재혼) 표시하기':'양자·양녀(입양) 표시하기'}">${open?'접기':'자세히'}</button>`:'')
+   +`<button class="secondary" data-relation="${r.id}">관계 삭제</button></span></div>`;
+ }).join('')||(book.persons.length<2?'<p class="muted">인물 2명 이상 등록 후 관계 지정 가능</p>':'<p class="muted">등록된 관계 없음</p>');document.querySelectorAll('[data-relation]').forEach(b=>b.onclick=run(async()=>{if(!await ask('가족 관계만 삭제 · 인물 기록은 유지','삭제'))return;await api('/relations/'+b.dataset.relation,'DELETE');await refresh();message('관계 삭제 완료');}));
+ document.querySelectorAll('[data-relation-more]').forEach(b=>b.onclick=()=>{
+  const id=Number(b.dataset.relationMore);
+  if(openRelationRows.has(id))openRelationRows.delete(id);else openRelationRows.add(id);
+  renderRelations();
+ });
+ document.querySelectorAll('[data-later]').forEach(box=>box.onchange=run(async()=>{
+  const r=book.relations.find(x=>x.id===Number(box.dataset.later));
+  // 후처의 자리: 배우자가 더 많은 쪽(남편)의 다른 후처들 다음. 본처로 되돌리면 1.
+  const host=(spouseCount.get(r.source_id)||0)>=(spouseCount.get(r.target_id)||0)?r.source_id:r.target_id;
+  const later=book.relations.filter(x=>x.kind==='spouse'&&x.id!==r.id&&(x.source_id===host||x.target_id===host)&&(x.marriage_order||0)>=2);
+  const order=box.checked?2+later.length:1;
+  await api('/relations/'+r.id,'PUT',{marriage_order:order});await refresh();
+  message(box.checked?'후처로 표시했습니다.':'본처로 표시했습니다.');
+ }));
+ document.querySelectorAll('[data-adopted]').forEach(box=>box.onchange=run(async()=>{await api('/relations/'+box.dataset.adopted,'PUT',{adopted:box.checked});await refresh();message(box.checked?'입양으로 표시했습니다.':'입양 표시를 없앴습니다.');}));
+ renderLoose();}
+// 이어지지 않은 사람: 옛 족보는 빠진 쪽, 잘못 옮긴 곳이 흔해서, 사진 판독·불러오기·직접 입력
+// 어느 길로 들어와도 부모와 끊겨 가계도에서 따로 떨어진 사람이 생깁니다. 그런 사람을 모아
+// 보여 주고, 기존 "가족 관계" 등록 창(addRelative)으로 바로 잇게 합니다.
+const SET_ASIDE='[불러올 때 뺀 관계]';
+function hiddenLooseKey(){return 'jocbo.loose.hidden.'+(book?book.id:'');}
+function hiddenLoose(){try{return new Set(JSON.parse(localStorage.getItem(hiddenLooseKey())||'[]'));}catch{return new Set();}}
+function saveHiddenLoose(ids){try{localStorage.setItem(hiddenLooseKey(),JSON.stringify([...ids]));}catch{}}
+function loosePeople(){
+ const persons=book.persons,byId=new Map(persons.map(p=>[p.id,p]));
+ const parents=new Map(),children=new Map(),mates=new Map();
+ const push=(map,key,value)=>{if(!map.has(key))map.set(key,[]);map.get(key).push(value);};
+ for(const r of book.relations){
+  if(!byId.has(r.source_id)||!byId.has(r.target_id))continue;
+  if(r.kind==='parent'){push(parents,r.target_id,r.source_id);push(children,r.source_id,r.target_id);}
+  else{push(mates,r.source_id,r.target_id);push(mates,r.target_id,r.source_id);}
+ }
+ const order=new Map(persons.map((p,i)=>[p.id,i]));
+ const orphan=persons.filter(p=>!parents.has(p.id));
+ // 시집·장가온 사람: 배우자가 부모 있는 사람이거나, 둘 다 부모가 없으면 여자 쪽(같으면 나중에 적힌 쪽).
+ const guest=p=>(mates.get(p.id)||[]).some(id=>{
+  const m=byId.get(id);
+  if(parents.has(id))return true;
+  if(p.gender==='여'&&m.gender!=='여')return true;
+  if(p.gender===m.gender)return order.get(p.id)>order.get(id);
+  return false;
+ });
+ const heads=orphan.filter(p=>!guest(p));
+ // 맨 윗대 조상: 자손이 가장 많은 줄기의 맨 위 사람(같으면 세가 높고 먼저 적힌 사람).
+ const issue=p=>{
+  const seen=new Set([p.id]),todo=[p.id,...(mates.get(p.id)||[])];
+  while(todo.length){const id=todo.pop();for(const c of children.get(id)||[])if(!seen.has(c)){seen.add(c);todo.push(c,...(mates.get(c)||[]));}}
+  return seen.size;
+ };
+ const counted=heads.map(p=>({p,n:issue(p)}));
+ counted.sort((a,b)=>b.n-a.n||a.p.generation-b.p.generation||order.get(a.p.id)-order.get(b.p.id));
+ const top=counted.length?counted[0].p.id:null;
+ const list=[];
+ for(const {p} of counted){
+  if(p.id===top)continue;
+  const alone=!(mates.get(p.id)||[]).length&&!(children.get(p.id)||[]).length;
+  // 혼자 떨어진 "○씨" 부인은 남편과 이어야 하므로 배우자 잇기를 권합니다.
+  const wife=alone&&p.gender!=='남'&&/[씨氏]$/.test(p.korean_name||'');
+  list.push({person:p,why:alone?'관계 없음':'부모 없음',kind:wife?'spouse':'parent'});
+ }
+ // 불러올 때 뺀 관계가 기록 칸에 남은 사람.
+ for(const p of persons){
+  const lines=(p.note||'').split('\n').filter(line=>line.startsWith(SET_ASIDE));
+  for(const line of lines){
+   const rest=line.slice(SET_ASIDE.length).trim();
+   const kind=rest.startsWith('배우자')?'spouse':rest.startsWith('자녀')?'child':'parent';
+   list.push({person:p,why:'불러올 때 뺀 관계: '+rest,kind,line});
+  }
+ }
+ return list;
+}
+function renderLoose(){
+ const box=$('#looseBox');
+ if(!book||book.persons.length<2){box.hidden=true;box.innerHTML='';return;}
+ const hidden=hiddenLoose();
+ const all=loosePeople();
+ const items=all.filter(item=>!hidden.has(item.line?`${item.person.id}:${item.line}`:String(item.person.id)));
+ const tucked=all.length-items.length;
+ if(!items.length&&!tucked){box.hidden=true;box.innerHTML='';return;}
+ const closed=box.dataset.closed==='1';
+ const WORD={parent:'부모 잇기',spouse:'배우자 잇기',child:'자녀 잇기'};
+ box.hidden=false;
+ box.innerHTML=`<div class="loose-head"><strong>${items.length?`⚠ 이어지지 않은 사람 ${items.length}명`:'이어지지 않은 사람 없음'}</strong>`
+  +`<button type="button" class="secondary" data-loose-toggle>${closed?'펼치기':'접기'}</button></div>`
+  +(closed?'':`<p class="muted">부모나 배우자와 이어지지 않아 가계도에서 따로 떨어진 사람입니다. 족보 원본과 맞춰 이어 주십시오.</p>`
+  +items.map((item,i)=>`<div class="loose-row"><span><b>${esc(bothNames(item.person))}</b> · ${item.person.generation}세대 · ${esc(item.why)}</span>`
+   +`<span class="loose-actions"><button type="button" data-loose-link="${i}">${WORD[item.kind]}</button>`
+   +(item.line?`<button type="button" class="secondary" data-loose-done="${i}" title="기록 칸에서 이 표시를 지웁니다">고쳤음</button>`
+     :`<button type="button" class="secondary" data-loose-hide="${i}" title="일부러 따로 둔 사람이면 이 PC의 목록에서 숨깁니다">목록에서 숨기기</button>`)
+   +'</span></div>').join('')
+  +(tucked?`<p class="muted">목록에서 숨긴 사람 ${tucked}명 · <button type="button" class="link-button" data-loose-unhide>다시 보이기</button></p>`:''));
+ box.querySelector('[data-loose-toggle]').onclick=()=>{box.dataset.closed=closed?'':'1';renderLoose();};
+ box.querySelectorAll('[data-loose-link]').forEach(b=>b.onclick=()=>{
+  const item=items[Number(b.dataset.looseLink)];
+  $('#relationForm').elements.source_id.value=String(item.person.id);
+  $('#relationForm').elements.kind.value=item.kind;
+  addRelative(item.kind,item.person.id,true);
+ });
+ box.querySelectorAll('[data-loose-hide]').forEach(b=>b.onclick=()=>{
+  const ids=hiddenLoose();ids.add(String(items[Number(b.dataset.looseHide)].person.id));saveHiddenLoose(ids);renderLoose();
+ });
+ box.querySelectorAll('[data-loose-done]').forEach(b=>b.onclick=run(async()=>{
+  const item=items[Number(b.dataset.looseDone)],p=item.person;
+  const note=(p.note||'').split('\n').filter(line=>line!==item.line).join('\n');
+  const fields=['korean_name','hanja_name','bon_gwan','generation','gender','birth_date','death_date'];
+  await api('/persons/'+p.id,'PUT',{...Object.fromEntries(fields.map(f=>[f,p[f]])),note});
+  await refresh();message(`${p.korean_name} — 뺀 관계 표시를 지웠습니다.`);
+ }));
+ const unhide=box.querySelector('[data-loose-unhide]');
+ if(unhide)unhide.onclick=()=>{saveHiddenLoose(new Set());renderLoose();};
+}
 // 한 사람의 배우자 관계들을 혼인 순서대로 세웁니다(backend/exchange.py in_marriage_order와 같은 규칙).
 // 혼인 순서를 정한 관계는 그 순서를, 정하지 않은 관계(0)는 그 사람의 배우자 가운데 등록한 순서를 씁니다.
 function inMarriageOrder(links){
@@ -2380,6 +2759,7 @@ function bindScanRow(row){
    const note=await openHanjaPicker([source],hanja);
    if(note){scanError(note);return;}
    hanjaState.target=scanRowFields(row)('hanja_name');
+   prefillHanja(hanjaState.target.value);
   }catch(err){scanError(err.message);}
  };
  for(const name of ['korean_name','hanja_name','generation'])
