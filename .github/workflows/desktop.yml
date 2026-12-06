@@ -71,4 +71,9 @@ jobs:
         if: github.ref_type == 'tag' && env.STORE == 'true' && env.MSIX != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "${{ github.ref_name }}" build/jocbo-setup.exe --latest=false --title "우리의 족보 Microsoft Store 판 ${{ github.ref_name }}" --notes "Microsoft Store 제출용 설치 파일입니다. 데모 계정(demo@example.test)과 가상 인물 예제만 들어 있습니다. Store 패키지 URL에는 이 판의 주소를 넣습니다."
+        shell: pwsh
+        # 같은 판 번호로 다시 만들면(태그를 옮겨 다시 올리면) 그 릴리스의 파일만 바꿉니다.
+        run: |
+          gh release view "${{ github.ref_name }}" *> $null
+          if ($LASTEXITCODE -eq 0) { gh release upload "${{ github.ref_name }}" build/jocbo-setup.exe --clobber; exit $LASTEXITCODE }
+          gh release create "${{ github.ref_name }}" build/jocbo-setup.exe --latest=false --title "우리의 족보 Microsoft Store 판 ${{ github.ref_name }}" --notes "Microsoft Store 제출용 설치 파일입니다. 데모 계정(demo@example.test)과 가상 인물 예제만 들어 있습니다. Store 패키지 URL에는 이 판의 주소를 넣습니다."
