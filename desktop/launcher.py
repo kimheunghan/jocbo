@@ -370,6 +370,8 @@ def main():
     os.environ['JOCBO_DATA_DIR'] = str(DATA)
     # 새 판 알림은 설치 파일판만 합니다. Store 판은 Store 가 업데이트합니다.
     os.environ['JOCBO_CHANNEL'] = 'store' if package_family() else 'exe'
+    # Store 판 업데이트 뒤 다시 열기(backend/update.py schedule_store_relaunch)가 씁니다.
+    os.environ['JOCBO_PACKAGE_FAMILY'] = package_family() or ''
     # 지난번 업데이트로 받아 둔 설치 파일은 이제 필요 없습니다.
     for old in (DATA / 'update').glob('*.exe'):
         try:

@@ -344,7 +344,7 @@ async function checkUpdate(){
   +(u.notes?`\n\n변경 사항: ${u.notes}`:'')
   +(appVersion?`\n\n현재 버전: ${appVersion}`:'')
   +(store
-   ?'\n\n[지금 업데이트]를 선택하면 Microsoft Store에서 새 버전을 받아 설치합니다. 설치가 끝나면 프로그램이 저절로 닫히니, 다시 열어 주십시오.'
+   ?'\n\n[지금 업데이트]를 선택하면 Microsoft Store에서 새 버전을 받아 설치한 후 우리의 족보를 다시 실행합니다.'
    :'\n\n[지금 업데이트]를 선택하면 새 버전을 내려받아 설치한 후 우리의 족보를 다시 실행합니다.')
   +' 족보 자료와 정식판 정보는 그대로 유지됩니다.','지금 업데이트');
  $('#confirmHeading').textContent='확인';
@@ -370,7 +370,7 @@ function updateView(stage,note,percent,closable){
 async function runUpdate(store){
  const box=$('#updateDialog');
  updateView(store?UPDATE_STAGES.store:UPDATE_STAGES.download,
-  store?'설치가 끝나면 프로그램이 저절로 닫힙니다. 그때 시작 메뉴나 바탕화면의 우리의 족보 아이콘으로 다시 열어 주십시오.'
+  store?'설치가 끝나면 프로그램이 닫혔다가 새 버전으로 다시 켜집니다.'
    :'받기가 끝나면 프로그램이 닫히고, 새 버전을 설치한 뒤 다시 켜집니다.',null,false);
  if(!box.open)box.showModal();
  let misses=0;
@@ -380,14 +380,14 @@ async function runUpdate(store){
    if(UPDATE_STAGES[p.stage])updateView(UPDATE_STAGES[p.stage],undefined,p.percent,false);
   }catch{
    // Store 가 설치하며 프로그램을 닫으면 더 묻지 못합니다.
-   if(++misses>=3&&store){clearInterval(timer);updateView('설치를 마치고 프로그램을 닫았습니다.','시작 메뉴나 바탕화면의 우리의 족보 아이콘으로 다시 열어 주십시오.',100,false);}
+   if(++misses>=3&&store){clearInterval(timer);updateView('새 버전을 설치했습니다.','프로그램이 닫혔다가 새 버전으로 다시 켜집니다. 1분이 지나도 켜지지 않으면 바탕화면의 우리의 족보 아이콘으로 열어 주십시오.',100,false);}
   }
  },500);
  try{
   const done=await api('/update/install','POST',{});
   clearInterval(timer);
   if(done.opened)updateView('Microsoft Store 화면을 열었습니다.','Store에서 [업데이트]를 누르고, 설치가 끝나면 우리의 족보를 다시 열어 주십시오.',null,true);
-  else if(done.store)updateView('새 버전을 설치했습니다.','프로그램이 곧 저절로 닫힙니다. 시작 메뉴나 바탕화면의 우리의 족보 아이콘으로 다시 열어 주십시오.',100,true);
+  else if(done.store)updateView('새 버전을 설치했습니다.','프로그램이 닫혔다가 새 버전으로 다시 켜집니다. 1분이 지나도 켜지지 않으면 바탕화면의 우리의 족보 아이콘으로 열어 주십시오.',100,false);
   else updateView('새 버전을 설치합니다.','프로그램이 닫혔다가 1~2분 뒤 다시 켜집니다. 그동안 기다려 주십시오.',100,false);
  }catch(error){
   clearInterval(timer);

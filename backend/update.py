@@ -136,6 +136,8 @@ def store_install():
         if updates.size == 0 or not context.can_silently_download_store_package_updates:
             return None
         set_progress('store', 0)
+        # 설치가 끝나 Windows 가 앱을 닫으면, 작업 스케줄러가 새 버전을 다시 엽니다.
+        schedule_store_relaunch()
         operation = context.try_silent_download_and_install_store_package_updates_async(updates)
         try:
             operation.progress = lambda _, status: report_store_progress(status)
@@ -155,6 +157,62 @@ def store_install():
     # 열어 [업데이트]를 바로 누를 수 있게 합니다.
     open_store_page()
     return None
+
+
+RELAUNCH_TASK = 'JocboRelaunchAfterUpdate'
+
+
+def relaunch_script(family, old_version, app_id='Jocbo', minutes=10):
+    """Store 판 업데이트 뒤 앱을 다시 여는 PowerShell 스크립트.
+
+    Store 가 새 버전을 설치하면 Windows 가 이 앱과 앱이 띄운 프로그램을 모두 닫아,
+    앱 스스로는 다시 켤 수 없습니다(2026-12-08·09 확인). 그래서 앱 밖에서 도는 작업
+    스케줄러에 맡깁니다. 설치된 버전이 바뀌고 옛 버전 프로그램이 모두 꺼지면 시작 메뉴와
+    같은 방식으로 앱을 엽니다. 정한 시간이 지나도 바뀌지 않으면 아무것도 하지 않습니다.
+    끝나면 작업을 지웁니다.
+    """
+    return (
+        f"$pfn='{family}'; $old='{old_version}'; $deadline=(Get-Date).AddMinutes({minutes})\n"
+        "while((Get-Date) -lt $deadline){\n"
+        "  Start-Sleep -Seconds 3\n"
+        "  $p = Get-AppxPackage | Where-Object PackageFamilyName -eq $pfn\n"
+        "  if(-not $p -or $p.Version -eq $old){ continue }\n"
+        "  $still = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like \"*_${old}_*\" }\n"
+        "  if($still){ continue }\n"
+        "  Start-Sleep -Seconds 2\n"
+        f"  Start-Process explorer.exe \"shell:AppsFolder\\$pfn!{app_id}\"\n"
+        "  break\n"
+        "}\n"
+        f"schtasks.exe /Delete /TN {RELAUNCH_TASK} /F | Out-Null\n"
+    )
+
+
+def schedule_store_relaunch():
+    """작업 스케줄러에 "업데이트가 끝나면 다시 열기"를 맡깁니다. 실패해도 업데이트는 계속합니다."""
+    import subprocess
+    family = os.getenv('JOCBO_PACKAGE_FAMILY', '')
+    current = version()
+    if not family or not parse(current):
+        return False
+    old = current + '.0' * (4 - len(current.split('.')))
+    # 스크립트는 이 앱 전용 폴더(LocalState)에 둡니다. 판이 바뀌어도 남고, 앱 밖에서도 읽힙니다.
+    folder = Path(os.environ.get('LOCALAPPDATA', Path.home())) / 'Packages' / family / 'LocalState'
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        script = folder / 'relaunch-after-update.ps1'
+        script.write_text(relaunch_script(family, old), encoding='utf-8-sig')
+        command = f'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{script}"'
+        quiet = {'capture_output': True, 'timeout': 30, 'creationflags': 0x08000000}
+        made = subprocess.run(['schtasks.exe', '/Create', '/TN', RELAUNCH_TASK, '/TR', command,
+                               '/SC', 'ONCE', '/ST', '23:59', '/F'], **quiet)
+        ran = subprocess.run(['schtasks.exe', '/Run', '/TN', RELAUNCH_TASK], **quiet)
+        ok = made.returncode == 0 and ran.returncode == 0
+        print(time.strftime('%Y-%m-%d %H:%M:%S'), '업데이트 뒤 다시 열기 예약:', '됨' if ok else '실패',
+              (made.stderr + ran.stderr).decode('cp949', 'replace').strip())
+        return ok
+    except Exception as error:
+        print('업데이트 뒤 다시 열기 예약 실패:', error)
+        return False
 
 
 def report_store_progress(status):
