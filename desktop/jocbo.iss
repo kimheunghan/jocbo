@@ -81,3 +81,20 @@ function Relaunch(): Boolean;
 begin
   Result := ExpandConstant('{param:RELAUNCH|0}') = '1';
 end;
+
+// 프로그램 안의 [지금 업데이트]로 깔 때(/RELAUNCH=1)는 [취소]를 막습니다. 설치 중에 취소하면
+// 옛 파일은 이미 지워지고 새 파일은 덜 깔린 채 끝나 프로그램이 열리지 않을 수 있습니다.
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if Relaunch() then
+    WizardForm.CancelButton.Enabled := False;
+end;
+
+procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
+begin
+  if Relaunch() then
+  begin
+    Cancel := False;
+    Confirm := False;
+  end;
+end;

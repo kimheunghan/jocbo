@@ -371,7 +371,7 @@ async function runUpdate(store){
  const box=$('#updateDialog');
  updateView(store?UPDATE_STAGES.store:UPDATE_STAGES.download,
   store?'설치가 끝나면 프로그램이 닫혔다가 새 버전으로 다시 켜집니다.'
-   :'받기가 끝나면 프로그램이 닫히고, 새 버전을 설치한 뒤 다시 켜집니다.',null,false);
+   :'받기가 끝나면 프로그램이 닫히고 설치 창이 뜹니다. 설치가 끝나면(1~2분) 새 버전으로 다시 켜집니다.',null,false);
  if(!box.open)box.showModal();
  let misses=0;
  const timer=setInterval(async()=>{
@@ -388,7 +388,7 @@ async function runUpdate(store){
   clearInterval(timer);
   if(done.opened)updateView('Microsoft Store 화면을 열었습니다.','Store에서 [업데이트]를 누르고, 설치가 끝나면 우리의 족보를 다시 열어 주십시오.',null,true);
   else if(done.store)updateView('새 버전을 설치했습니다.','프로그램이 닫혔다가 새 버전으로 다시 켜집니다. 1분이 지나도 켜지지 않으면 바탕화면의 우리의 족보 아이콘으로 열어 주십시오.',100,false);
-  else updateView('새 버전을 설치합니다.','프로그램이 닫혔다가 1~2분 뒤 다시 켜집니다. 그동안 기다려 주십시오.',100,false);
+  else updateView('새 버전을 설치합니다.','곧 프로그램이 닫히고 설치 창이 뜹니다. 설치가 끝나면(1~2분) 새 버전으로 다시 켜집니다.',100,false);
  }catch(error){
   clearInterval(timer);
   if(store&&misses>=3)return;

@@ -430,7 +430,11 @@ def updating():
 
 
 def install_update(setup):
-    """앱 창을 닫고, 이 실행기가 끝난 뒤 설치 파일을 창 없이 돌립니다.
+    """앱 창을 닫고, 이 실행기가 끝난 뒤 설치 파일을 돌립니다.
+
+    설치는 1분 남짓 걸리므로(파일 6천여 개), 묻는 것 없이 진행 막대만 있는 설치 창을
+    보여 줍니다(/SILENT). 창을 숨기면(/VERYSILENT) 앱이 사라진 뒤 한참 아무것도 보이지
+    않아 고장 난 것처럼 보였습니다(2026-12-09).
 
     설치 파일은 같은 폴더에 덮어 깔고(족보 자료는 %LocalAppData%\\jocbo 에 있어 그대로),
     바탕화면 아이콘을 맞춘 뒤 /RELAUNCH=1 을 보고 프로그램을 다시 켭니다(desktop/jocbo.iss).
@@ -441,7 +445,7 @@ def install_update(setup):
     print('새 판 설치:', setup)
     script = (f"Wait-Process -Id {os.getpid()} -Timeout 60 -ErrorAction SilentlyContinue;"
               "Start-Process -FilePath '" + str(setup).replace("'", "''") + "'"
-              " -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/RELAUNCH=1'")
+              " -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/RELAUNCH=1'")
     # 창 없이 돌립니다. 이 실행기가 끝나도 남아서 설치 파일을 띄웁니다.
     # DETACHED_PROCESS 로 떼어 내면 PowerShell 이 콘솔이 없어 아무 일도 하지 못하고 끝납니다(2026-11-27 확인).
     subprocess.Popen(['powershell', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script],
