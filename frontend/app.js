@@ -392,7 +392,7 @@ async function runUpdate(store){
  }catch(error){
   clearInterval(timer);
   if(store&&misses>=3)return;
-  updateView('업데이트하지 못했습니다.',error.message||'잠시 뒤 다시 시도해 주십시오.',null,true);
+  updateView('지금은 업데이트할 수 없습니다.',error.message||'잠시 뒤 다시 [지금 업데이트]를 눌러 주십시오. 지금 쓰시는 버전은 그대로 쓰실 수 있습니다.',null,true);
  }
 }
 // 무료 인원을 넘으면 그렇다고 알리고, [정식판 안내]로 구매·키 입력 창을 엽니다.

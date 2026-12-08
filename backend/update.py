@@ -276,8 +276,30 @@ class UpdateError(Exception):
     pass
 
 
-def download(info):
-    """설치 파일을 받아 확인값을 맞춰 보고, 맞으면 그 경로를 pending 에 둡니다."""
+RETRY_MESSAGE = '지금은 새 버전을 받을 수 없습니다. 잠시 뒤 다시 [지금 업데이트]를 눌러 주십시오. 지금 쓰시는 버전은 그대로 쓰실 수 있습니다.'
+
+
+def download(info, tries=3, wait=5):
+    """설치 파일을 받아 확인값을 맞춰 봅니다. 맞지 않거나 받다가 끊기면 잠시 뒤 다시 받습니다.
+
+    새 버전을 막 올린 직후에는 내려받기 경로의 캐시가 몇 분 동안 예전 파일을 줄 수 있어
+    (2026-12-09 확인), 한 번 어긋났다고 바로 포기하지 않습니다.
+    """
+    last = None
+    for attempt in range(tries):
+        try:
+            return _download_once(info)
+        except UpdateError as error:
+            last = error
+            print(time.strftime('%Y-%m-%d %H:%M:%S'), f'새 버전 받기 {attempt + 1}번째 실패:', error)
+            if attempt + 1 < tries:
+                set_progress('download', 0)
+                time.sleep(wait)
+    raise UpdateError(RETRY_MESSAGE) from last
+
+
+def _download_once(info):
+    """설치 파일을 한 번 받아 확인값을 맞춰 보고, 맞으면 그 경로를 pending 에 둡니다."""
     global pending
     if not valid(info, version()):
         raise UpdateError('새 버전 정보가 올바르지 않습니다.')

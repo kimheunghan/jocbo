@@ -107,11 +107,25 @@ def test_download_checks_the_file(exe, monkeypatch, tmp_path):
 
 
 def test_a_wrong_file_is_thrown_away(exe, monkeypatch, tmp_path):
-    monkeypatch.setattr(update.urllib.request, 'urlopen', lambda *a, **k: Response(b'something else'))
-    with pytest.raises(update.UpdateError):
+    monkeypatch.setattr(update.time, 'sleep', lambda s: None)
+    calls = []
+    monkeypatch.setattr(update.urllib.request, 'urlopen', lambda *a, **k: calls.append(1) or Response(b'something else'))
+    with pytest.raises(update.UpdateError) as error:
         update.download(dict(GOOD))
+    # 세 번 받아 보고도 맞지 않으면, 손님이 이해할 수 있는 말로 알립니다.
+    assert len(calls) == 3
+    assert str(error.value) == update.RETRY_MESSAGE
     assert update.pending is None
     assert list((tmp_path / 'update').glob('*.exe')) == []
+
+
+def test_a_stale_file_is_fetched_again(exe, monkeypatch, tmp_path):
+    # 새 버전을 막 올린 직후 캐시가 예전 파일을 주더라도, 다시 받아 맞으면 그대로 설치합니다.
+    monkeypatch.setattr(update.time, 'sleep', lambda s: None)
+    answers = [b'old file', SETUP]
+    monkeypatch.setattr(update.urllib.request, 'urlopen', lambda *a, **k: Response(answers.pop(0)))
+    path = update.download(dict(GOOD))
+    assert path.read_bytes() == SETUP and update.pending == path
 
 
 def test_api_reports_version_and_new_version(client, exe):
