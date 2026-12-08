@@ -153,6 +153,9 @@ def store_install():
     # StorePackageUpdateState: 0 Pending, 1 Downloading, 2 Deploying, 3 Completed, 4 Canceled, 5 OtherError, ...
     if state in (0, 1, 2, 3):
         return state
+    # 설치하지 못했으면 "다시 열기" 작업을 지웁니다. 남겨 두면 손님이 나중에 앱을 그냥 닫았을 때
+    # 안내 창이 뜨고 앱이 다시 열립니다.
+    cancel_store_relaunch()
     # Store 가 아직 새 버전을 내려 주지 않거나 창 없이 받을 수 없으면, Store 의 이 앱 화면을
     # 열어 [업데이트]를 바로 누를 수 있게 합니다.
     open_store_page()
@@ -171,18 +174,36 @@ def relaunch_script(family, old_version, app_id='Jocbo', minutes=10):
     같은 방식으로 앱을 엽니다. 정한 시간이 지나도 바뀌지 않으면 아무것도 하지 않습니다.
     끝나면 작업을 지웁니다.
     """
+    # 앱이 닫힌 뒤 다시 열릴 때까지 화면이 비지 않도록 작은 안내 창을 띄웁니다(2026-12-09).
+    # 설치가 3분 안에 끝나지 않으면 안내 창을 닫고 지금 깔린 버전이라도 엽니다.
     return (
+        "Add-Type -AssemblyName System.Windows.Forms,System.Drawing\n"
         f"$pfn='{family}'; $old='{old_version}'; $deadline=(Get-Date).AddMinutes({minutes})\n"
+        "$form=$null; $shownAt=$null\n"
+        "function Pump($ms){ $end=(Get-Date).AddMilliseconds($ms); while((Get-Date) -lt $end){ if($form){ [System.Windows.Forms.Application]::DoEvents() }; Start-Sleep -Milliseconds 100 } }\n"
+        "function Notice {\n"
+        "  $f=New-Object System.Windows.Forms.Form; $f.Text='우리의 족보'; $f.ClientSize=New-Object System.Drawing.Size(460,130)\n"
+        "  $f.StartPosition='CenterScreen'; $f.TopMost=$true; $f.FormBorderStyle='FixedDialog'; $f.ControlBox=$false; $f.ShowInTaskbar=$true\n"
+        "  $l=New-Object System.Windows.Forms.Label; $l.Dock='Fill'; $l.TextAlign='MiddleCenter'\n"
+        "  $l.Font=New-Object System.Drawing.Font('Malgun Gothic',12)\n"
+        "  $l.Text=\"우리의 족보를 새 버전으로 바꾸고 있습니다.`n잠시 뒤 저절로 다시 열립니다.\"\n"
+        "  $f.Controls.Add($l); $f.Show(); $f.Activate(); return $f }\n"
+        # 앱을 열고, 새 프로그램이 뜨면 몇 초 뒤 안내 창을 닫습니다. 앱은 뜨자마자 "여는 중" 화면을
+        # 보여 주므로 화면이 비지 않습니다. 서버에 자꾸 접속해 확인하지 않습니다(접속이 몰리면
+        # 서버가 멈추던 문제가 있었음).
+        "function Open {\n"
+        f"  Start-Process explorer.exe \"shell:AppsFolder\\$pfn!{app_id}\"\n"
+        "  for($i=0;$i -lt 60;$i++){ Pump 500; if(Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike \"*_${old}_*\" -and $_.Path -like '*WindowsApps*' }){ Pump 4000; break } } }\n"
         "while((Get-Date) -lt $deadline){\n"
-        "  Start-Sleep -Seconds 3\n"
-        "  $p = Get-AppxPackage | Where-Object PackageFamilyName -eq $pfn\n"
-        "  if(-not $p -or $p.Version -eq $old){ continue }\n"
+        "  Pump 1500\n"
         "  $still = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like \"*_${old}_*\" }\n"
         "  if($still){ continue }\n"
-        "  Start-Sleep -Seconds 2\n"
-        f"  Start-Process explorer.exe \"shell:AppsFolder\\$pfn!{app_id}\"\n"
-        "  break\n"
+        "  if(-not $form){ $form = Notice; $shownAt = Get-Date }\n"
+        "  $p = Get-AppxPackage | Where-Object PackageFamilyName -eq $pfn\n"
+        "  if($p -and $p.Version -ne $old){ Pump 2000; Open; break }\n"
+        "  if(((Get-Date) - $shownAt).TotalMinutes -ge 3){ Open; break }\n"
         "}\n"
+        "if($form){ $form.Close() }\n"
         f"schtasks.exe /Delete /TN {RELAUNCH_TASK} /F | Out-Null\n"
     )
 
@@ -201,7 +222,9 @@ def schedule_store_relaunch():
         folder.mkdir(parents=True, exist_ok=True)
         script = folder / 'relaunch-after-update.ps1'
         script.write_text(relaunch_script(family, old), encoding='utf-8-sig')
-        command = f'powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File "{script}"'
+        # conhost --headless: 명령 창(터미널)을 띄우지 않습니다. -WindowStyle Hidden 만으로는
+        # Windows 11 의 터미널 창이 잠깐 보였습니다(2026-12-09).
+        command = f'conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{script}"'
         quiet = {'capture_output': True, 'timeout': 30, 'creationflags': 0x08000000}
         made = subprocess.run(['schtasks.exe', '/Create', '/TN', RELAUNCH_TASK, '/TR', command,
                                '/SC', 'ONCE', '/ST', '23:59', '/F'], **quiet)
@@ -213,6 +236,15 @@ def schedule_store_relaunch():
     except Exception as error:
         print('업데이트 뒤 다시 열기 예약 실패:', error)
         return False
+
+
+def cancel_store_relaunch():
+    import subprocess
+    try:
+        subprocess.run(['schtasks.exe', '/Delete', '/TN', RELAUNCH_TASK, '/F'], capture_output=True,
+                       timeout=30, creationflags=0x08000000)
+    except Exception as error:
+        print('다시 열기 작업 지우기 실패:', error)
 
 
 def report_store_progress(status):

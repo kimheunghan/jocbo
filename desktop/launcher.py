@@ -381,7 +381,11 @@ def main():
 
     sys.path.insert(0, str(APP))
     import uvicorn
+    # Windows 기본(Proactor) 방식은 접속이 받아지는 도중에 끊기면(WinError 64) 그 뒤로 접속을
+    # 영영 받지 않습니다. 프로그램은 켜져 있는데 화면이 열리지 않게 됩니다. 2026-12-09 업데이트 뒤
+    # 다시 열 때 실제로 일어났고, 끊긴 접속 300번으로 재현했습니다(Selector 는 그대로 응답).
     server = uvicorn.Server(uvicorn.Config('backend.main:app', host='127.0.0.1', port=PORT,
+                                           loop='asyncio:SelectorEventLoop',
                                            log_level='warning', log_config=None))
     thread = threading.Thread(target=server.run, daemon=True)
     thread.start()
