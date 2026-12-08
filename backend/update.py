@@ -106,8 +106,10 @@ def store_available():
         return None
     if not updates:
         return None
-    v = updates[0].package.id.version
-    return {'version': f'{v.major}.{v.minor}.{v.build}', 'notes': ''}
+    # Store 는 새 버전이 있다는 것만 알려 줍니다. updates[0].package 는 지금 설치된
+    # 패키지라 그 판 번호는 새 버전이 아닙니다(2026.11.12 에서 이것을 읽다 오류가 나
+    # 업데이트 창이 뜨지 않았습니다). 그래서 판 번호 없이 알립니다.
+    return {'version': '', 'notes': ''}
 
 
 def store_install():

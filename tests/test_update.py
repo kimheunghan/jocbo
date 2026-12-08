@@ -126,20 +126,19 @@ def test_store_asks_the_store_every_time(exe, monkeypatch):
     monkeypatch.setenv('JOCBO_CHANNEL', 'store')
     calls = []
 
-    class Version:
-        major, minor, build = 2026, 11, 12
-
     class Update:
-        class package:
-            class id:
-                version = Version
+        # Store 가 주는 것은 지금 설치된 패키지뿐입니다. 읽으면 오류가 나도록 해, 판 번호를
+        # 읽지 않는 것을 확인합니다(2026.11.12 Store 판에서 이 때문에 창이 뜨지 않았습니다).
+        @property
+        def package(self):
+            raise ModuleNotFoundError('winrt.windows.applicationmodel')
 
     def store_updates():
         calls.append(1)
-        return None, [Update]
+        return None, [Update()]
     monkeypatch.setattr(update, '_store_updates', store_updates)
-    assert update.available()['version'] == '2026.11.12'
-    assert update.available()['version'] == '2026.11.12'
+    assert update.available() == {'version': '', 'notes': ''}
+    assert update.available() == {'version': '', 'notes': ''}
     assert len(calls) == 2 and exe == []  # 홈페이지에는 묻지 않습니다.
     monkeypatch.setattr(update, '_store_updates', lambda: (None, []))
     assert update.available() is None

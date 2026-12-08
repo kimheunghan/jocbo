@@ -335,7 +335,7 @@ async function checkUpdate(){
  // FindInside 의 업데이트 창과 같은 모양으로 씁니다.
  $('#confirmHeading').textContent='우리의 족보 업데이트';
  $('#confirmCancel').textContent='나중에';
- const ok=await ask(`새 버전(${u.version})이 출시되었습니다.`
+ const ok=await ask((u.version?`새 버전(${u.version})이`:'새 버전이')+' 출시되었습니다.'
   +(u.notes?`\n\n변경 사항: ${u.notes}`:'')
   +(appVersion?`\n\n현재 버전: ${appVersion}`:'')
   +'\n\n[지금 업데이트]를 선택하면 새 버전을 내려받아 설치한 후 우리의 족보를 다시 실행합니다.'
