@@ -111,8 +111,10 @@ def store_available():
     try:
         _, updates = _store_updates()
     except Exception as error:
-        print('Store 새 판 확인 실패:', error)
+        print(time.strftime('%Y-%m-%d %H:%M:%S'), 'Store 새 버전 확인 실패:', error)
         return None
+    # 앱을 열 때마다 Store 에 물었는지 jocbo.log 에서 바로 볼 수 있게 적습니다.
+    print(time.strftime('%Y-%m-%d %H:%M:%S'), 'Store 새 버전 확인:', '있음' if updates else '없음')
     if not updates:
         return None
     # Store 는 새 버전이 있다는 것만 알려 줍니다. updates[0].package 는 지금 설치된
@@ -185,7 +187,9 @@ def available(now=None):
     """알릴 새 버전이 있으면 그 정보, 없으면 None. 실패하면 조용히 None 입니다."""
     current = version()
     if channel() == 'store':
-        return store_from_site(current, now)
+        # Store 판은 앱을 열 때마다 Microsoft Store 에 직접 묻습니다(2026-12-09 사장님 결정).
+        # 홈페이지는 설치 파일판만 봅니다. [나중에]는 다음에 앱을 열 때까지만 지킵니다.
+        return store_available()
     if channel() != 'exe' or not parse(current):
         return None
     now = now or time.time()
@@ -203,28 +207,8 @@ def available(now=None):
     return info if valid(info, current) else None
 
 
-def store_from_site(current, now=None):
-    """Store 판: 홈페이지 latest.json 의 store_version 이 지금보다 새 판이면 알립니다.
-
-    Store 게시를 확인한 뒤에 store_version 을 올리므로, 창이 뜨는 때를 우리가 정합니다.
-    홈페이지에 닿지 못할 때만 Store 에 직접 묻습니다. [나중에]는 하루 동안 지킵니다.
-    """
-    now = now or time.time()
-    state = _load()
-    if 'later' in state and now - state['later'] < ONE_DAY:
-        return None
-    try:
-        info = fetch()
-    except Exception:
-        return store_available()
-    latest = str(info.get('store_version', '')) if isinstance(info, dict) else ''
-    if not newer(latest, current):
-        return None
-    return {'version': latest, 'notes': str(info.get('store_notes', '') or '')[:300]}
-
-
 def later(now=None):
-    """[나중에]: 하루 동안 다시 묻지 않습니다."""
+    """[나중에]: 설치 파일판은 하루 동안 다시 묻지 않습니다. Store 판은 다음에 열 때 다시 묻습니다."""
     state = _load()
     state['later'] = now or time.time()
     _save(state)

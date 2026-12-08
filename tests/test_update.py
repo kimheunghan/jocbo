@@ -58,11 +58,12 @@ def test_development_runs_never_ask(exe, monkeypatch):
     assert exe == []
 
 
-def test_store_does_not_take_the_installer_version(exe, monkeypatch):
-    # Store 판은 홈페이지에 묻되 설치 파일판의 version 이 아니라 store_version 만 봅니다.
+def test_store_never_asks_the_homepage(exe, monkeypatch):
+    # Store 판은 홈페이지가 아니라 Microsoft Store 에 묻습니다. 홈페이지의 설치 파일판 버전은 보지 않습니다.
     monkeypatch.setenv('JOCBO_CHANNEL', 'store')
+    monkeypatch.setattr(update, '_store_updates', lambda: (None, []))
     assert update.available(now=1000) is None
-    assert exe == [1]
+    assert exe == []
 
 
 @pytest.mark.parametrize('change', [
@@ -127,33 +128,20 @@ def test_install_needs_a_json_body(client, exe):
     assert client.post('/api/update/install', data='x', headers={'Content-Type': 'text/plain'}).status_code == 422
 
 
-def test_store_asks_the_homepage(exe, monkeypatch):
-    # Store 판은 홈페이지 latest.json 의 store_version 을 봅니다. 그 칸은 Store 게시를
-    # 확인한 뒤에 올리므로, 창이 뜨는 때를 우리가 정합니다.
+def test_store_asks_the_store_every_time_it_opens(exe, monkeypatch):
+    # Store 판은 앱을 열 때마다 Store 에 묻습니다. [나중에]를 눌러도 다음에 열면 다시 묻습니다.
     monkeypatch.setenv('JOCBO_CHANNEL', 'store')
     asked = []
-    monkeypatch.setattr(update, 'store_available', lambda: asked.append(1) or {'version': '', 'notes': ''})
-    site = dict(GOOD)
-    monkeypatch.setattr(update, 'fetch', lambda: dict(site))
-    # store_version 이 없거나 지금 판(2026.11.11)과 같으면 알리지 않습니다.
-    assert update.available() is None
-    site['store_version'] = '2026.11.11'
-    assert update.available() is None
-    site.update(store_version='2026.11.12', store_notes='Store 판 바뀐 점')
-    assert update.available() == {'version': '2026.11.12', 'notes': 'Store 판 바뀐 점'}
-    assert asked == []  # 홈페이지에 닿으면 Store 에는 묻지 않습니다.
-    # [나중에]를 누르면 하루 동안 묻지 않습니다.
+    monkeypatch.setattr(update, '_store_updates', lambda: asked.append(1) or (None, [object()]))
     update.later(now=1000)
-    assert update.store_from_site('2026.11.11', now=1000 + 60) is None
-    assert update.store_from_site('2026.11.11', now=1000 + update.ONE_DAY + 1)['version'] == '2026.11.12'
+    assert update.available(now=1000 + 60) == {'version': '', 'notes': ''}
+    assert update.available(now=1000 + 120) == {'version': '', 'notes': ''}
+    assert len(asked) == 2 and exe == []
 
 
-def test_store_falls_back_to_the_store_when_offline(exe, monkeypatch):
+def test_store_answers_without_reading_a_version(exe, monkeypatch):
+    # Store 가 넘겨주는 package 는 지금 설치된 것이라 그 번호를 읽지 않습니다(2026.11.12 오류 원인).
     monkeypatch.setenv('JOCBO_CHANNEL', 'store')
-
-    def offline():
-        raise OSError('no network')
-    monkeypatch.setattr(update, 'fetch', offline)
     monkeypatch.setattr(update, '_store_updates', lambda: (None, [object()]))
     assert update.available() == {'version': '', 'notes': ''}
     monkeypatch.setattr(update, '_store_updates', lambda: (None, []))
