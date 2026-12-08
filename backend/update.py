@@ -28,6 +28,15 @@ ONE_DAY = 24 * 60 * 60
 # 받아서 확인을 마친 설치 파일. 실행기가 이것을 보고 프로그램을 닫은 뒤 설치합니다.
 pending = None
 
+# 업데이트 진행 상황. 화면이 [지금 업데이트] 뒤에 0.5초마다 읽어 진행 창에 보여 줍니다.
+# stage: 'download'(설치 파일 받는 중), 'check'(확인값 맞춰 보는 중), 'store'(Store 에서 받는 중),
+# 'install'(Store 가 설치하는 중). percent 는 알 수 있을 때만 0~100, 모르면 None.
+progress = {'stage': '', 'percent': None}
+
+
+def set_progress(stage, percent=None):
+    progress.update(stage=stage, percent=None if percent is None else max(0, min(100, int(percent))))
+
 
 def version():
     """이 프로그램의 판 번호. 빌드할 때 version.txt 에 적습니다(desktop/build.py)."""
@@ -113,38 +122,60 @@ def store_available():
 
 
 def store_install():
-    """Store 판: 새 버전을 창 없이 받아 설치합니다. 설치되면 Windows 가 이 앱을 닫고,
-    실행기가 등록해 둔 대로 새 버전이 다시 켜집니다(desktop/launcher.py)."""
+    """Store 판: 새 버전을 창 없이 받아 설치합니다. 설치되면 Windows 가 이 앱을 닫습니다.
+    다시 켜지지는 않습니다(2026-12-08 이 PC에서 2026.11.12 → 2026.12.1 로 실제 확인).
+    그래서 화면은 시작 전에 "끝나면 닫히니 다시 열어 주십시오"라고 알립니다."""
     import asyncio
     from winrt.windows.services.store import StoreContext
 
     async def run():
         context = StoreContext.get_default()
         updates = await context.get_app_and_optional_store_package_updates_async()
-        if updates.size == 0:
-            raise UpdateError('설치할 새 버전이 없습니다.')
-        if not context.can_silently_download_store_package_updates:
-            raise UpdateError('이 PC에서는 프로그램 안에서 업데이트할 수 없습니다. Microsoft Store에서 업데이트해 주십시오.')
-        result = await context.try_silent_download_and_install_store_package_updates_async(updates)
+        if updates.size == 0 or not context.can_silently_download_store_package_updates:
+            return None
+        set_progress('store', 0)
+        operation = context.try_silent_download_and_install_store_package_updates_async(updates)
+        try:
+            # 받는 동안 0~80%, 설치하는 동안 80~100% 로 Store 가 알려 줍니다.
+            def report(_, statuses):
+                for status in statuses:
+                    value = float(status.package_download_progress) * 100
+                    set_progress('store' if value < 80 else 'install', value)
+            operation.progress = report
+        except Exception as error:
+            print('Store 진행률을 받지 못함:', error)
+        result = await operation
         return int(result.overall_state)
     try:
         state = asyncio.run(run())
-    except UpdateError:
-        raise
     except Exception as error:
         print('Store 업데이트 실패:', error)
-        raise UpdateError('새 버전을 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 눌러 주십시오.')
+        state = None
     # StorePackageUpdateState: 0 Pending, 1 Downloading, 2 Deploying, 3 Completed, 4 Canceled, 5 OtherError, ...
-    if state not in (0, 1, 2, 3):
-        raise UpdateError('새 버전을 설치하지 못했습니다. Microsoft Store에서 업데이트해 주십시오.')
-    return state
+    if state in (0, 1, 2, 3):
+        return state
+    # Store 가 아직 새 버전을 내려 주지 않거나 창 없이 받을 수 없으면, Store 의 이 앱 화면을
+    # 열어 [업데이트]를 바로 누를 수 있게 합니다.
+    open_store_page()
+    return None
+
+
+STORE_PAGE = 'ms-windows-store://pdp/?ProductId=9P94F6T7DVWW'
+
+
+def open_store_page():
+    try:
+        os.startfile(STORE_PAGE)
+    except Exception as error:
+        print('Store 화면 열기 실패:', error)
+        raise UpdateError('Microsoft Store를 열지 못했습니다. Store에서 "우리의 족보"를 찾아 업데이트해 주십시오.')
 
 
 def available(now=None):
     """알릴 새 버전이 있으면 그 정보, 없으면 None. 실패하면 조용히 None 입니다."""
     current = version()
     if channel() == 'store':
-        return store_available()
+        return store_from_site(current, now)
     if channel() != 'exe' or not parse(current):
         return None
     now = now or time.time()
@@ -160,6 +191,26 @@ def available(now=None):
         _save(state)
     info = state.get('latest')
     return info if valid(info, current) else None
+
+
+def store_from_site(current, now=None):
+    """Store 판: 홈페이지 latest.json 의 store_version 이 지금보다 새 판이면 알립니다.
+
+    Store 게시를 확인한 뒤에 store_version 을 올리므로, 창이 뜨는 때를 우리가 정합니다.
+    홈페이지에 닿지 못할 때만 Store 에 직접 묻습니다. [나중에]는 하루 동안 지킵니다.
+    """
+    now = now or time.time()
+    state = _load()
+    if 'later' in state and now - state['later'] < ONE_DAY:
+        return None
+    try:
+        info = fetch()
+    except Exception:
+        return store_available()
+    latest = str(info.get('store_version', '')) if isinstance(info, dict) else ''
+    if not newer(latest, current):
+        return None
+    return {'version': latest, 'notes': str(info.get('store_notes', '') or '')[:300]}
 
 
 def later(now=None):
@@ -186,13 +237,19 @@ def download(info):
     digest = hashlib.sha256()
     try:
         request = urllib.request.Request(info['url'], headers={'User-Agent': 'jocbo-desktop/1.0'})
+        set_progress('download', 0)
         with urllib.request.urlopen(request, timeout=60) as response, open(target, 'wb') as out:
+            total = int((getattr(response, 'headers', None) or {}).get('Content-Length') or 0)
+            done = 0
             while chunk := response.read(1 << 20):
                 digest.update(chunk)
                 out.write(chunk)
+                done += len(chunk)
+                set_progress('download', done * 100 / total if total else None)
     except Exception:
         target.unlink(missing_ok=True)
         raise UpdateError('새 버전을 받지 못했습니다. 인터넷 연결을 확인한 뒤 다시 눌러 주십시오.')
+    set_progress('check')
     if digest.hexdigest().lower() != info['sha256'].lower():
         target.unlink(missing_ok=True)
         raise UpdateError('받은 파일이 올바르지 않아 설치하지 않았습니다. 지금 판을 그대로 씁니다.')

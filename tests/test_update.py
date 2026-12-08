@@ -52,11 +52,17 @@ def test_later_waits_a_day(exe):
     assert update.available(now=1000 + update.ONE_DAY) is not None
 
 
-@pytest.mark.parametrize('channel', ['store', ''])
-def test_store_and_development_runs_never_ask(exe, monkeypatch, channel):
-    monkeypatch.setenv('JOCBO_CHANNEL', channel)
+def test_development_runs_never_ask(exe, monkeypatch):
+    monkeypatch.setenv('JOCBO_CHANNEL', '')
     assert update.available(now=1000) is None
     assert exe == []
+
+
+def test_store_does_not_take_the_installer_version(exe, monkeypatch):
+    # Store 판은 홈페이지에 묻되 설치 파일판의 version 이 아니라 store_version 만 봅니다.
+    monkeypatch.setenv('JOCBO_CHANNEL', 'store')
+    assert update.available(now=1000) is None
+    assert exe == [1]
 
 
 @pytest.mark.parametrize('change', [
@@ -121,41 +127,73 @@ def test_install_needs_a_json_body(client, exe):
     assert client.post('/api/update/install', data='x', headers={'Content-Type': 'text/plain'}).status_code == 422
 
 
-def test_store_asks_the_store_every_time(exe, monkeypatch):
-    # Store 판은 홈페이지가 아니라 Microsoft Store 에 묻고, 켤 때마다 묻습니다.
+def test_store_asks_the_homepage(exe, monkeypatch):
+    # Store 판은 홈페이지 latest.json 의 store_version 을 봅니다. 그 칸은 Store 게시를
+    # 확인한 뒤에 올리므로, 창이 뜨는 때를 우리가 정합니다.
     monkeypatch.setenv('JOCBO_CHANNEL', 'store')
-    calls = []
+    asked = []
+    monkeypatch.setattr(update, 'store_available', lambda: asked.append(1) or {'version': '', 'notes': ''})
+    site = dict(GOOD)
+    monkeypatch.setattr(update, 'fetch', lambda: dict(site))
+    # store_version 이 없거나 지금 판(2026.11.11)과 같으면 알리지 않습니다.
+    assert update.available() is None
+    site['store_version'] = '2026.11.11'
+    assert update.available() is None
+    site.update(store_version='2026.11.12', store_notes='Store 판 바뀐 점')
+    assert update.available() == {'version': '2026.11.12', 'notes': 'Store 판 바뀐 점'}
+    assert asked == []  # 홈페이지에 닿으면 Store 에는 묻지 않습니다.
+    # [나중에]를 누르면 하루 동안 묻지 않습니다.
+    update.later(now=1000)
+    assert update.store_from_site('2026.11.11', now=1000 + 60) is None
+    assert update.store_from_site('2026.11.11', now=1000 + update.ONE_DAY + 1)['version'] == '2026.11.12'
 
+
+def test_store_falls_back_to_the_store_when_offline(exe, monkeypatch):
+    monkeypatch.setenv('JOCBO_CHANNEL', 'store')
+
+    def offline():
+        raise OSError('no network')
+    monkeypatch.setattr(update, 'fetch', offline)
+    monkeypatch.setattr(update, '_store_updates', lambda: (None, [object()]))
+    assert update.available() == {'version': '', 'notes': ''}
+    monkeypatch.setattr(update, '_store_updates', lambda: (None, []))
+    assert update.available() is None
+
+    def no_store():
+        raise OSError('no store')
+    monkeypatch.setattr(update, '_store_updates', no_store)
+    assert update.available() is None  # 둘 다 안 되면 조용히 넘어갑니다.
+
+
+def test_store_reports_an_update_without_reading_its_version(exe, monkeypatch):
     class Update:
-        # Store 가 주는 것은 지금 설치된 패키지뿐입니다. 읽으면 오류가 나도록 해, 판 번호를
+        # Store 가 주는 것은 지금 설치된 패키지입니다. 읽으면 오류가 나도록 해, 판 번호를
         # 읽지 않는 것을 확인합니다(2026.11.12 Store 판에서 이 때문에 창이 뜨지 않았습니다).
         @property
         def package(self):
             raise ModuleNotFoundError('winrt.windows.applicationmodel')
-
-    def store_updates():
-        calls.append(1)
-        return None, [Update()]
-    monkeypatch.setattr(update, '_store_updates', store_updates)
-    assert update.available() == {'version': '', 'notes': ''}
-    assert update.available() == {'version': '', 'notes': ''}
-    assert len(calls) == 2 and exe == []  # 홈페이지에는 묻지 않습니다.
-    monkeypatch.setattr(update, '_store_updates', lambda: (None, []))
-    assert update.available() is None
-
-
-def test_store_failure_is_quiet(exe, monkeypatch):
-    monkeypatch.setenv('JOCBO_CHANNEL', 'store')
-
-    def fail():
-        raise OSError('no store')
-    monkeypatch.setattr(update, '_store_updates', fail)
-    assert update.available() is None
+    monkeypatch.setattr(update, '_store_updates', lambda: (None, [Update()]))
+    assert update.store_available() == {'version': '', 'notes': ''}
 
 
 def test_store_install_goes_through_the_store(client, exe, monkeypatch):
     monkeypatch.setenv('JOCBO_CHANNEL', 'store')
     called = []
     monkeypatch.setattr(update, 'store_install', lambda: called.append(1) or 3)
-    assert client.post('/api/update/install', json={}).json() == {'version': '', 'store': True}
+    assert client.post('/api/update/install', json={}).json() == {'version': '', 'store': True, 'opened': False}
     assert called == [1] and update.pending is None  # 설치 파일을 받지 않습니다.
+    # Store 가 바로 설치하지 못하면 Store 화면을 열었다고 알립니다.
+    monkeypatch.setattr(update, 'store_install', lambda: None)
+    assert client.post('/api/update/install', json={}).json() == {'version': '', 'store': True, 'opened': True}
+
+
+def test_progress_is_reported(client, exe, monkeypatch):
+    # [지금 업데이트] 뒤 화면이 읽는 진행 상황: 처음엔 비어 있고, 받는 동안 단계와 진행률이 바뀝니다.
+    update.set_progress('')
+    assert client.get('/api/update/progress').json() == {'stage': '', 'percent': None}
+    update.set_progress('download', 45.7)
+    assert client.get('/api/update/progress').json() == {'stage': 'download', 'percent': 45}
+    update.set_progress('download', 130)
+    assert update.progress['percent'] == 100
+    update.set_progress('store')
+    assert update.progress == {'stage': 'store', 'percent': None}

@@ -320,14 +320,18 @@ const alive=()=>fetch('/api/alive').catch(()=>{});
 alive();setInterval(alive,20000);
 // 판 번호를 화면 아래에 적고, 설치 파일판이면 새 버전이 있는지 묻습니다(backend/update.py).
 // 켤 때 느려지지 않도록 조금 뒤에 묻고, 서버가 하루에 한 번만 홈페이지에 물어봅니다.
-let appVersion='';
+let appVersion='',appChannel='';
 api('/app').then(info=>{
  appVersion=info.version||'';
+ appChannel=info.channel||'';
  if(info.version)$('#appVersion').textContent=` · 버전 ${info.version}`;
  // 설치 파일판은 홈페이지에, Store 판은 Microsoft Store 에 묻습니다.
  if(info.channel==='exe'||info.channel==='store')setTimeout(checkUpdate,3000);
 }).catch(()=>{});
 // 새 버전이 있으면 확인 창(팝업)으로 묻습니다. [지금 업데이트] 또는 [나중에].
+$('#updateClose').onclick=()=>$('#updateDialog').close();
+// 진행 중에는 Esc 로도 닫지 않습니다.
+$('#updateDialog').addEventListener('cancel',event=>{if($('#updateActions').hidden)event.preventDefault();});
 async function checkUpdate(){
  let u;
  try{u=await api('/update');}catch{return;}
@@ -335,25 +339,60 @@ async function checkUpdate(){
  // FindInside 의 업데이트 창과 같은 모양으로 씁니다.
  $('#confirmHeading').textContent='우리의 족보 업데이트';
  $('#confirmCancel').textContent='나중에';
+ const store=appChannel==='store';
  const ok=await ask((u.version?`새 버전(${u.version})이`:'새 버전이')+' 출시되었습니다.'
   +(u.notes?`\n\n변경 사항: ${u.notes}`:'')
   +(appVersion?`\n\n현재 버전: ${appVersion}`:'')
-  +'\n\n[지금 업데이트]를 선택하면 새 버전을 내려받아 설치한 후 우리의 족보를 다시 실행합니다.'
+  +(store
+   ?'\n\n[지금 업데이트]를 선택하면 Microsoft Store에서 새 버전을 받아 설치합니다. 설치가 끝나면 프로그램이 저절로 닫히니, 다시 열어 주십시오.'
+   :'\n\n[지금 업데이트]를 선택하면 새 버전을 내려받아 설치한 후 우리의 족보를 다시 실행합니다.')
   +' 족보 자료와 정식판 정보는 그대로 유지됩니다.','지금 업데이트');
  $('#confirmHeading').textContent='확인';
  $('#confirmCancel').textContent='취소';
  if(!ok){api('/update/later','POST',{}).catch(()=>{});return;}
- // 받는 동안에는 안내가 저절로 사라지지 않게 둡니다.
- clearTimeout(messageTimer);
- $('#message').classList.remove('error');
- $('#message').textContent='새 버전을 받는 중입니다. 잠시 기다려 주십시오.';
+ await runUpdate(store);
+}
+// 업데이트 진행 창. 끝날 때까지 화면을 덮어 다른 단추를 누를 수 없고, 단계와 진행률을 보여 줍니다.
+const UPDATE_STAGES={
+ download:'새 버전을 받는 중입니다.',
+ check:'받은 파일을 확인하는 중입니다.',
+ store:'Microsoft Store에서 새 버전을 받는 중입니다.',
+ install:'새 버전을 설치하는 중입니다.',
+};
+function updateView(stage,note,percent,closable){
+ if(stage)$('#updateStage').textContent=stage;
+ if(note!==undefined)$('#updateNote').textContent=note;
+ const bar=$('#updateBar');
+ if(percent==null){bar.removeAttribute('value');$('#updatePercent').textContent='';}
+ else{bar.value=percent;$('#updatePercent').textContent=`${percent}%`;}
+ $('#updateActions').hidden=!closable;
+}
+async function runUpdate(store){
+ const box=$('#updateDialog');
+ updateView(store?UPDATE_STAGES.store:UPDATE_STAGES.download,
+  store?'설치가 끝나면 프로그램이 저절로 닫힙니다. 그때 시작 메뉴나 바탕화면의 우리의 족보 아이콘으로 다시 열어 주십시오.'
+   :'받기가 끝나면 프로그램이 닫히고, 새 버전을 설치한 뒤 다시 켜집니다.',null,false);
+ if(!box.open)box.showModal();
+ let misses=0;
+ const timer=setInterval(async()=>{
+  try{
+   const p=await api('/update/progress');misses=0;
+   if(UPDATE_STAGES[p.stage])updateView(UPDATE_STAGES[p.stage],undefined,p.percent,false);
+  }catch{
+   // Store 가 설치하며 프로그램을 닫으면 더 묻지 못합니다.
+   if(++misses>=3&&store){clearInterval(timer);updateView('설치를 마치고 프로그램을 닫았습니다.','시작 메뉴나 바탕화면의 우리의 족보 아이콘으로 다시 열어 주십시오.',100,false);}
+  }
+ },500);
  try{
   const done=await api('/update/install','POST',{});
-  $('#message').textContent=done.store
-   ?'새 버전을 설치했습니다. 프로그램이 닫혔다가 다시 켜집니다. 켜지지 않으면 바탕화면 아이콘으로 다시 열어 주십시오.'
-   :'새 버전을 설치합니다. 프로그램이 닫혔다가 잠시 뒤 다시 켜집니다.';
+  clearInterval(timer);
+  if(done.opened)updateView('Microsoft Store 화면을 열었습니다.','Store에서 [업데이트]를 누르고, 설치가 끝나면 우리의 족보를 다시 열어 주십시오.',null,true);
+  else if(done.store)updateView('새 버전을 설치했습니다.','프로그램이 곧 저절로 닫힙니다. 시작 메뉴나 바탕화면의 우리의 족보 아이콘으로 다시 열어 주십시오.',100,true);
+  else updateView('새 버전을 설치합니다.','프로그램이 닫혔다가 1~2분 뒤 다시 켜집니다. 그동안 기다려 주십시오.',100,false);
  }catch(error){
-  message(error.message,'error');
+  clearInterval(timer);
+  if(store&&misses>=3)return;
+  updateView('업데이트하지 못했습니다.',error.message||'잠시 뒤 다시 시도해 주십시오.',null,true);
  }
 }
 // 무료 인원을 넘으면 그렇다고 알리고, [정식판 안내]로 구매·키 입력 창을 엽니다.
