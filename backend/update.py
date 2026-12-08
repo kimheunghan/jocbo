@@ -136,12 +136,7 @@ def store_install():
         set_progress('store', 0)
         operation = context.try_silent_download_and_install_store_package_updates_async(updates)
         try:
-            # 받는 동안 0~80%, 설치하는 동안 80~100% 로 Store 가 알려 줍니다.
-            def report(_, statuses):
-                for status in statuses:
-                    value = float(status.package_download_progress) * 100
-                    set_progress('store' if value < 80 else 'install', value)
-            operation.progress = report
+            operation.progress = lambda _, status: report_store_progress(status)
         except Exception as error:
             print('Store 진행률을 받지 못함:', error)
         result = await operation
@@ -158,6 +153,21 @@ def store_install():
     # 열어 [업데이트]를 바로 누를 수 있게 합니다.
     open_store_page()
     return None
+
+
+def report_store_progress(status):
+    """Store 가 알려 주는 진행 상황을 진행 창에 옮깁니다. 받는 동안 0~80%, 설치하는 동안 80~100%.
+
+    Store 는 StorePackageUpdateStatus 를 한 건씩 넘겨줍니다. 목록으로 알고 하나씩 꺼내다
+    오류가 나 진행률이 0%에 멈춰 있었습니다(2026-12-09 집 PC, 2026.11.12 → 2026.12.1).
+    """
+    try:
+        statuses = list(status)
+    except TypeError:
+        statuses = [status]
+    for one in statuses:
+        value = float(one.package_download_progress) * 100
+        set_progress('store' if value < 80 else 'install', value)
 
 
 STORE_PAGE = 'ms-windows-store://pdp/?ProductId=9P94F6T7DVWW'

@@ -197,3 +197,16 @@ def test_progress_is_reported(client, exe, monkeypatch):
     assert update.progress['percent'] == 100
     update.set_progress('store')
     assert update.progress == {'stage': 'store', 'percent': None}
+
+
+def test_store_progress_comes_one_status_at_a_time(monkeypatch):
+    # Store 는 진행 상황을 목록이 아니라 한 건씩 넘겨줍니다(2026-12-09 집 PC에서 확인).
+    monkeypatch.setattr(update, 'progress', {'stage': '', 'percent': None})
+
+    class Status:
+        package_download_progress = 0.4
+    update.report_store_progress(Status())
+    assert update.progress == {'stage': 'store', 'percent': 40}
+    Status.package_download_progress = 0.9
+    update.report_store_progress([Status()])
+    assert update.progress == {'stage': 'install', 'percent': 90}
