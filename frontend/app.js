@@ -379,21 +379,48 @@ async function runUpdate(store){
    const p=await api('/update/progress');misses=0;
    if(UPDATE_STAGES[p.stage])updateView(UPDATE_STAGES[p.stage],undefined,p.percent,false);
   }catch{
-   // Store 가 설치하며 프로그램을 닫으면 더 묻지 못합니다.
-   if(++misses>=3&&store){clearInterval(timer);updateView('새 버전을 설치했습니다.','프로그램이 닫혔다가 새 버전으로 다시 켜집니다. 1분이 지나도 켜지지 않으면 바탕화면의 우리의 족보 아이콘으로 열어 주십시오.',100,false);}
+   // Store 가 설치를 마치면 Windows 가 이 프로그램의 서버를 끕니다. 그 뒤로는 묻지 못합니다.
+   if(++misses>=3&&store){clearInterval(timer);waitForNewVersion();}
   }
  },500);
  try{
   const done=await api('/update/install','POST',{});
   clearInterval(timer);
   if(done.opened)updateView('Microsoft Store 화면을 열었습니다.','Store에서 [업데이트]를 누르고, 설치가 끝나면 우리의 족보를 다시 열어 주십시오.',null,true);
-  else if(done.store)updateView('새 버전을 설치했습니다.','프로그램이 닫혔다가 새 버전으로 다시 켜집니다. 1분이 지나도 켜지지 않으면 바탕화면의 우리의 족보 아이콘으로 열어 주십시오.',100,false);
+  else if(done.store)waitForNewVersion();
   else updateView('새 버전을 설치합니다.','곧 프로그램이 닫히고 설치 창이 뜹니다. 설치가 끝나면(1~2분) 새 버전으로 다시 켜집니다.',100,false);
  }catch(error){
   clearInterval(timer);
-  if(store&&misses>=3)return;
+  // Store 판에서 서버가 꺼져 답을 못 받은 것(Failed to fetch)은 오류가 아니라 설치가 끝났다는 뜻입니다.
+  if(store&&(error instanceof TypeError||misses>=3)){waitForNewVersion();return;}
   updateView('지금은 업데이트할 수 없습니다.',error.message||'잠시 뒤 다시 [지금 업데이트]를 눌러 주십시오. 지금 쓰시는 버전은 그대로 쓰실 수 있습니다.',null,true);
  }
+}
+// Store 판: 설치가 끝나 서버가 꺼져도 이 창(크롬)은 남습니다. 오류 대신 다시 열린다고 안내하고,
+// 새 버전의 서버가 뜨면 이 창을 닫습니다. 새 버전은 제 창을 엽니다(작업 스케줄러가 다시 켬).
+// 창이 둘이 되거나 "Failed to fetch"가 보이던 문제를 막습니다(2026-12-09 사장님이 봄).
+let waitingNew=false;
+function waitForNewVersion(){
+ if(waitingNew)return;
+ waitingNew=true;
+ updateView('새 버전을 설치했습니다.','잠시 뒤 새 버전으로 다시 열립니다. 이 창은 그때 저절로 닫힙니다.',null,false);
+ const start=Date.now();
+ const poll=setInterval(async()=>{
+  try{
+   const info=await (await fetch('/api/app',{cache:'no-store'})).json();
+   if(info.version&&info.version!==appVersion){
+    clearInterval(poll);
+    window.close();
+    // 창을 닫지 못하면 이 창에서 새 버전 화면을 엽니다.
+    setTimeout(()=>location.reload(),1500);
+    return;
+   }
+  }catch{}
+  if(Date.now()-start>180000){
+   clearInterval(poll);
+   updateView('새 버전을 설치했습니다.','프로그램이 저절로 열리지 않으면 바탕화면의 우리의 족보 아이콘으로 열어 주십시오.',null,true);
+  }
+ },2000);
 }
 // 무료 인원을 넘으면 그렇다고 알리고, [정식판 안내]로 구매·키 입력 창을 엽니다.
 function paywall(text){

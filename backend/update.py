@@ -165,45 +165,31 @@ def store_install():
 RELAUNCH_TASK = 'JocboRelaunchAfterUpdate'
 
 
-def relaunch_script(family, old_version, app_id='Jocbo', minutes=10):
+def relaunch_script(family, old_version, pid, app_id='Jocbo', minutes=10):
     """Store 판 업데이트 뒤 앱을 다시 여는 PowerShell 스크립트.
 
-    Store 가 새 버전을 설치하면 Windows 가 이 앱과 앱이 띄운 프로그램을 모두 닫아,
-    앱 스스로는 다시 켤 수 없습니다(2026-12-08·09 확인). 그래서 앱 밖에서 도는 작업
-    스케줄러에 맡깁니다. 설치된 버전이 바뀌고 옛 버전 프로그램이 모두 꺼지면 시작 메뉴와
-    같은 방식으로 앱을 엽니다. 정한 시간이 지나도 바뀌지 않으면 아무것도 하지 않습니다.
-    끝나면 작업을 지웁니다.
+    Store 가 새 버전을 설치하면 Windows 가 이 앱의 서버를 끄므로, 앱 스스로는 다시 켤 수
+    없습니다(2026-12-08·09 확인). 그래서 앱 밖에서 도는 작업 스케줄러에 맡깁니다.
+    1. 이 앱의 서버 프로그램(pid)이 실제로 꺼질 때까지 기다립니다. 폴더 경로로 짐작하지
+       않습니다(경로로 짐작하다 Store 가 받는 중에 꺼진 것으로 잘못 본 일이 있음).
+    2. 설치된 버전이 바뀌면(꺼진 뒤 3분 안) 시작 메뉴와 같은 방식으로 앱을 엽니다. 3분이
+       지나도 안 바뀌면 지금 깔린 버전이라도 엽니다.
+    3. 화면 안내는 남아 있는 앱 창이 합니다. 따로 안내 창을 띄우지 않습니다(창이 둘이 되던
+       문제, 2026-12-09). 정한 시간 안에 서버가 꺼지지 않으면(설치를 못 했으면) 아무것도
+       하지 않고 끝냅니다. 끝나면 작업을 지웁니다.
     """
-    # 앱이 닫힌 뒤 다시 열릴 때까지 화면이 비지 않도록 작은 안내 창을 띄웁니다(2026-12-09).
-    # 설치가 3분 안에 끝나지 않으면 안내 창을 닫고 지금 깔린 버전이라도 엽니다.
     return (
-        "Add-Type -AssemblyName System.Windows.Forms,System.Drawing\n"
-        f"$pfn='{family}'; $old='{old_version}'; $deadline=(Get-Date).AddMinutes({minutes})\n"
-        "$form=$null; $shownAt=$null\n"
-        "function Pump($ms){ $end=(Get-Date).AddMilliseconds($ms); while((Get-Date) -lt $end){ if($form){ [System.Windows.Forms.Application]::DoEvents() }; Start-Sleep -Milliseconds 100 } }\n"
-        "function Notice {\n"
-        "  $f=New-Object System.Windows.Forms.Form; $f.Text='우리의 족보'; $f.ClientSize=New-Object System.Drawing.Size(460,130)\n"
-        "  $f.StartPosition='CenterScreen'; $f.TopMost=$true; $f.FormBorderStyle='FixedDialog'; $f.ControlBox=$false; $f.ShowInTaskbar=$true\n"
-        "  $l=New-Object System.Windows.Forms.Label; $l.Dock='Fill'; $l.TextAlign='MiddleCenter'\n"
-        "  $l.Font=New-Object System.Drawing.Font('Malgun Gothic',12)\n"
-        "  $l.Text=\"우리의 족보를 새 버전으로 바꾸고 있습니다.`n잠시 뒤 저절로 다시 열립니다.\"\n"
-        "  $f.Controls.Add($l); $f.Show(); $f.Activate(); return $f }\n"
-        # 앱을 열고, 새 프로그램이 뜨면 몇 초 뒤 안내 창을 닫습니다. 앱은 뜨자마자 "여는 중" 화면을
-        # 보여 주므로 화면이 비지 않습니다. 서버에 자꾸 접속해 확인하지 않습니다(접속이 몰리면
-        # 서버가 멈추던 문제가 있었음).
-        "function Open {\n"
+        f"$pfn='{family}'; $old='{old_version}'; $appPid={int(pid)}; $deadline=(Get-Date).AddMinutes({minutes})\n"
+        "while((Get-Date) -lt $deadline -and (Get-Process -Id $appPid -ErrorAction SilentlyContinue)){ Start-Sleep -Seconds 2 }\n"
+        "if(-not (Get-Process -Id $appPid -ErrorAction SilentlyContinue)){\n"
+        "  $gone=Get-Date\n"
+        "  while(((Get-Date) - $gone).TotalMinutes -lt 3){\n"
+        "    $p = Get-AppxPackage | Where-Object PackageFamilyName -eq $pfn\n"
+        "    if($p -and $p.Version -ne $old){ Start-Sleep -Seconds 2; break }\n"
+        "    Start-Sleep -Seconds 2\n"
+        "  }\n"
         f"  Start-Process explorer.exe \"shell:AppsFolder\\$pfn!{app_id}\"\n"
-        "  for($i=0;$i -lt 60;$i++){ Pump 500; if(Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -notlike \"*_${old}_*\" -and $_.Path -like '*WindowsApps*' }){ Pump 4000; break } } }\n"
-        "while((Get-Date) -lt $deadline){\n"
-        "  Pump 1500\n"
-        "  $still = Get-Process pythonw -ErrorAction SilentlyContinue | Where-Object { $_.Path -like \"*_${old}_*\" }\n"
-        "  if($still){ continue }\n"
-        "  if(-not $form){ $form = Notice; $shownAt = Get-Date }\n"
-        "  $p = Get-AppxPackage | Where-Object PackageFamilyName -eq $pfn\n"
-        "  if($p -and $p.Version -ne $old){ Pump 2000; Open; break }\n"
-        "  if(((Get-Date) - $shownAt).TotalMinutes -ge 3){ Open; break }\n"
         "}\n"
-        "if($form){ $form.Close() }\n"
         f"schtasks.exe /Delete /TN {RELAUNCH_TASK} /F | Out-Null\n"
     )
 
@@ -221,7 +207,8 @@ def schedule_store_relaunch():
     try:
         folder.mkdir(parents=True, exist_ok=True)
         script = folder / 'relaunch-after-update.ps1'
-        script.write_text(relaunch_script(family, old), encoding='utf-8-sig')
+        # 이 서버는 실행기와 같은 프로그램 안에서 돕니다. 이 번호가 꺼지면 앱이 닫힌 것입니다.
+        script.write_text(relaunch_script(family, old, os.getpid()), encoding='utf-8-sig')
         # conhost --headless: 명령 창(터미널)을 띄우지 않습니다. -WindowStyle Hidden 만으로는
         # Windows 11 의 터미널 창이 잠깐 보였습니다(2026-12-09).
         command = f'conhost.exe --headless powershell.exe -NoProfile -ExecutionPolicy Bypass -File "{script}"'

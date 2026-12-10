@@ -212,3 +212,12 @@ def test_store_progress_comes_one_status_at_a_time(monkeypatch):
     Status.package_download_progress = 0.9
     update.report_store_progress([Status()])
     assert update.progress == {'stage': 'install', 'percent': 90}
+
+
+def test_relaunch_waits_for_this_app_and_shows_no_second_window():
+    # 다시 열기 작업은 이 앱의 서버(pid)가 실제로 꺼진 뒤에만 움직이고, 따로 안내 창을 띄우지
+    # 않습니다(앱 창이 안내함). 진행 창을 가리거나 창이 둘이 되던 문제(2026-12-09).
+    script = update.relaunch_script('Fam_x', '2026.12.2.0', 4321)
+    assert '$appPid=4321' in script and 'Get-Process -Id $appPid' in script
+    assert 'Windows.Forms' not in script and 'Get-Process pythonw' not in script
+    assert 'shell:AppsFolder\\$pfn!Jocbo' in script and '/Delete /TN' in script
