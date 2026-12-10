@@ -365,13 +365,15 @@ function updateView(stage,note,percent,closable){
  const bar=$('#updateBar');
  if(percent==null){bar.removeAttribute('value');$('#updatePercent').textContent='';}
  else{bar.value=percent;$('#updatePercent').textContent=`${percent}%`;}
+ // 끝난 안내([닫기]가 있는 화면)에서는 막대를 숨깁니다. 움직이는 막대가 남으면 아직 받는 중으로 보입니다.
+ bar.hidden=!!closable;
  $('#updateActions').hidden=!closable;
 }
 async function runUpdate(store){
  const box=$('#updateDialog');
  updateView(store?UPDATE_STAGES.store:UPDATE_STAGES.download,
   store?'설치가 끝나면 프로그램이 닫혔다가 새 버전으로 다시 켜집니다.'
-   :'받기가 끝나면 프로그램이 닫히고 설치 창이 뜹니다. 설치가 끝나면(1~2분) 새 버전으로 다시 켜집니다.',null,false);
+   :'받기가 끝나면 설치 창이 뜨고 이 창은 닫힙니다. 설치가 끝나면(1~2분) 새 버전으로 다시 켜집니다.',null,false);
  if(!box.open)box.showModal();
  let misses=0;
  const timer=setInterval(async()=>{
@@ -388,7 +390,7 @@ async function runUpdate(store){
   clearInterval(timer);
   if(done.opened)updateView('Microsoft Store 화면을 열었습니다.','Store에서 [업데이트]를 누르고, 설치가 끝나면 우리의 족보를 다시 열어 주십시오.',null,true);
   else if(done.store)waitForNewVersion();
-  else updateView('새 버전을 설치합니다.','곧 프로그램이 닫히고 설치 창이 뜹니다. 설치가 끝나면(1~2분) 새 버전으로 다시 켜집니다.',100,false);
+  else updateView('새 버전을 설치합니다.','곧 설치 창이 뜨고 이 창은 닫힙니다. 설치가 끝나면(1~2분) 새 버전으로 다시 켜집니다.',100,false);
  }catch(error){
   clearInterval(timer);
   // Store 판에서 서버가 꺼져 답을 못 받은 것(Failed to fetch)은 오류가 아니라 설치가 끝났다는 뜻입니다.

@@ -6,6 +6,7 @@
 족보 DB·사진·API 키는 프로그램 폴더가 아니라 %LocalAppData%\\jocbo 에 둡니다.
 새 판을 설치하거나 프로그램을 지워도 족보는 남습니다.
 """
+import base64
 import ctypes
 import os
 import shutil
@@ -434,8 +435,35 @@ def updating():
     return update.pending
 
 
+def install_script(setup, pid, title=PAGE_TITLE, wait=30):
+    """이 실행기가 끝나면 설치 파일을 돌리고, 설치 창이 화면에 뜬 뒤에 앱 창을 닫는 PowerShell.
+
+    앱 창을 먼저 닫으면 설치 창이 뜰 때까지 4초쯤 화면에 아무것도 없어 고장 난 것처럼
+    보였습니다(2026-12-11 사장님이 봄). 그래서 앱 창("새 버전을 설치합니다")을 남겨 두었다가
+    설치 창이 뜨면 닫습니다. 앱 창(크롬)은 프로그램 폴더의 파일을 잡고 있지 않아 설치를 막지 않습니다.
+    """
+    quoted = str(setup).replace("'", "''")
+    name = title.replace("'", "''")
+    return (
+        "$ErrorActionPreference='SilentlyContinue'\n"
+        f"Wait-Process -Id {int(pid)} -Timeout 60\n"
+        f"Start-Process -FilePath '{quoted}' -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/RELAUNCH=1'\n"
+        f"$end=(Get-Date).AddSeconds({int(wait)})\n"
+        "while((Get-Date) -lt $end -and -not (Get-Process | Where-Object { $_.ProcessName -like 'jocbo-setup*' -and $_.MainWindowTitle })){ Start-Sleep -Milliseconds 300 }\n"
+        "Add-Type -Namespace Jocbo -Name Win -MemberDefinition '"
+        "[DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern System.IntPtr FindWindow(string c, string t); "
+        "[DllImport(\"user32.dll\")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'\n"
+        "for($i=0; $i -lt 10; $i++){\n"
+        # $null 을 넘기면 PowerShell 이 빈 문자열로 바꿔 창을 못 찾습니다. [NullString] 이 진짜 null 입니다.
+        f"  $h=[Jocbo.Win]::FindWindow([NullString]::Value, '{name}')\n"
+        "  if($h -eq [IntPtr]::Zero){ break }\n"
+        "  [Jocbo.Win]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null\n"
+        "  Start-Sleep -Milliseconds 300\n"
+        "}\n")
+
+
 def install_update(setup):
-    """앱 창을 닫고, 이 실행기가 끝난 뒤 설치 파일을 돌립니다.
+    """이 실행기가 끝난 뒤 설치 파일을 돌리고, 설치 창이 뜨면 앱 창을 닫습니다.
 
     설치는 1분 남짓 걸리므로(파일 6천여 개), 묻는 것 없이 진행 막대만 있는 설치 창을
     보여 줍니다(/SILENT). 창을 숨기면(/VERYSILENT) 앱이 사라진 뒤 한참 아무것도 보이지
@@ -444,17 +472,28 @@ def install_update(setup):
     설치 파일은 같은 폴더에 덮어 깔고(족보 자료는 %LocalAppData%\\jocbo 에 있어 그대로),
     바탕화면 아이콘을 맞춘 뒤 /RELAUNCH=1 을 보고 프로그램을 다시 켭니다(desktop/jocbo.iss).
     """
-    user32 = ctypes.windll.user32
-    for handle in windows():
-        user32.PostMessageW(ctypes.c_void_p(handle), 0x0010, 0, 0)  # WM_CLOSE
     print('새 판 설치:', setup)
-    script = (f"Wait-Process -Id {os.getpid()} -Timeout 60 -ErrorAction SilentlyContinue;"
-              "Start-Process -FilePath '" + str(setup).replace("'", "''") + "'"
-              " -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/RELAUNCH=1'")
+    script = install_script(setup, os.getpid())
+    # 따옴표가 섞여도 깨지지 않게 UTF-16 으로 감싸 넘깁니다.
+    encoded = base64.b64encode(script.encode('utf-16-le')).decode('ascii')
     # 창 없이 돌립니다. 이 실행기가 끝나도 남아서 설치 파일을 띄웁니다.
     # DETACHED_PROCESS 로 떼어 내면 PowerShell 이 콘솔이 없어 아무 일도 하지 못하고 끝납니다(2026-11-27 확인).
-    subprocess.Popen(['powershell', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-Command', script],
+    subprocess.Popen(['powershell', '-NoProfile', '-NonInteractive', '-WindowStyle', 'Hidden', '-EncodedCommand', encoded],
                      creationflags=0x08000000)  # CREATE_NO_WINDOW
+
+
+def wait_for_window(seconds=30):
+    """설치 프로그램이 다시 켠 앱 창이 화면에 뜰 때까지 기다립니다(desktop/jocbo.iss 의 --wait-window).
+
+    그동안 설치 창이 "다시 여는 중"을 띄우고 있어, 설치 창이 닫힌 뒤 앱 창이 뜰 때까지
+    5~11초 동안 화면이 비던 것을 막습니다(2026-12-11 사장님이 봄).
+    """
+    end = time.time() + seconds
+    while time.time() < end:
+        if windows():
+            return True
+        time.sleep(0.3)
+    return False
 
 
 if __name__ == '__main__':
@@ -464,6 +503,9 @@ if __name__ == '__main__':
         ctypes.windll.user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4))  # PER_MONITOR_AWARE_V2
     except (AttributeError, OSError):
         pass
+    if '--wait-window' in sys.argv:
+        wait_for_window()
+        sys.exit(0)
     DATA.mkdir(parents=True, exist_ok=True)
     # pythonw 로 뜨면 출력할 곳이 없으므로 기록 파일로 보냅니다.
     log = open(DATA / 'jocbo.log', 'a', encoding='utf-8', buffering=1)

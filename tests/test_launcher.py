@@ -67,3 +67,31 @@ def test_an_icon_into_the_store_folder_is_rewritten(monkeypatch, tmp_path):
     calls = store(monkeypatch, tmp_path, f'{target}|-m launcher|{target},0')
     launcher.fix_shortcut()
     assert len(calls) == 2 and 'explorer.exe' in calls[1]
+
+
+def test_the_app_window_closes_only_after_the_installer_window_is_up():
+    # 앱 창을 먼저 닫으면 설치 창이 뜰 때까지 화면이 비었습니다(2026-12-11).
+    script = launcher.install_script(r"C:\Users\it's\jocbo-setup-2026.12.3.exe", 4321)
+    wait_app = script.index('Wait-Process -Id 4321')
+    start = script.index('Start-Process')
+    wait_setup = script.index("ProcessName -like 'jocbo-setup*'")
+    close = script.index('PostMessage($h, 0x10')
+    assert wait_app < start < wait_setup < close
+    assert "'C:\\Users\\it''s\\jocbo-setup-2026.12.3.exe'" in script
+    assert "'/RELAUNCH=1'" in script
+    assert launcher.PAGE_TITLE in script
+
+
+def test_waiting_for_the_reopened_window_stops_when_it_appears(monkeypatch):
+    answers = iter([[], [], [1]])
+    monkeypatch.setattr(launcher, 'windows', lambda: next(answers))
+    monkeypatch.setattr(launcher.time, 'sleep', lambda s: None)
+    assert launcher.wait_for_window(seconds=30)
+
+
+def test_waiting_for_the_reopened_window_gives_up(monkeypatch):
+    clock = iter(range(0, 100, 10))
+    monkeypatch.setattr(launcher, 'windows', lambda: [])
+    monkeypatch.setattr(launcher.time, 'time', lambda: next(clock))
+    monkeypatch.setattr(launcher.time, 'sleep', lambda s: None)
+    assert not launcher.wait_for_window(seconds=30)

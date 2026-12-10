@@ -47,15 +47,20 @@ Source: "..\build\app\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs 
 
 [Icons]
 Name: "{autoprograms}\우리의 족보"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jocbo.ico"
-Name: "{autodesktop}\우리의 족보"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jocbo.ico"; Tasks: desktopicon
+; 이미 이 판을 여는 아이콘이면 다시 쓰지 않습니다. 다시 쓰면 Windows 가 아이콘을 바탕화면
+; 맨 위 빈칸으로 옮겨, 업데이트할 때마다 손님이 놓아 둔 자리가 바뀌었습니다(2026-12-11).
+Name: "{autodesktop}\우리의 족보"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jocbo.ico"; Tasks: desktopicon; Check: DesktopIconNeedsFix
 ; 바탕화면에 이미 "우리의 족보" 아이콘이 있으면, 체크하지 않았어도 이 판을 여는 아이콘으로 바꿉니다.
 ; 깨진 아이콘, 아주 예전 방식(install.bat 의 start.bat), Store 판 아이콘이 모두 이 판으로 맞춰집니다.
-Name: "{autodesktop}\우리의 족보"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jocbo.ico"; Check: HadDesktopIcon
+Name: "{autodesktop}\우리의 족보"; Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\launcher.py"""; WorkingDir: "{app}"; IconFilename: "{app}\jocbo.ico"; Check: HadDesktopIcon and DesktopIconNeedsFix
 
 [Run]
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\launcher.py"""; WorkingDir: "{app}"; Description: "우리의 족보 실행"; Flags: postinstall nowait skipifsilent
 ; 프로그램 안의 [지금 업데이트]로 창 없이 깔았을 때(/RELAUNCH=1) 다시 켭니다.
 Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\launcher.py"""; WorkingDir: "{app}"; Flags: nowait; Check: Relaunch
+; 다시 켠 앱 창이 화면에 뜰 때까지(최대 30초) 설치 창을 "다시 여는 중"으로 남겨 둡니다.
+; 설치 창이 바로 닫히면 앱 창이 뜰 때까지 5~11초 동안 화면이 비었습니다(2026-12-11).
+Filename: "{app}\python\pythonw.exe"; Parameters: """{app}\launcher.py"" --wait-window"; WorkingDir: "{app}"; StatusMsg: "우리의 족보를 다시 여는 중입니다..."; Check: Relaunch
 
 [UninstallDelete]
 ; 프로그램 폴더만 지웁니다. 족보 데이터(%LocalAppData%\jocbo)는 남습니다.
@@ -75,6 +80,28 @@ end;
 function HadDesktopIcon(): Boolean;
 begin
   Result := DesktopIconBefore;
+end;
+
+// 바탕화면 "우리의 족보" 아이콘이 없거나, 이 판(이 폴더의 launcher.py)을 열지 않으면 True.
+function DesktopIconNeedsFix(): Boolean;
+var
+  Shell, Link: Variant;
+  LinkPath, Target, Args: String;
+begin
+  Result := True;
+  LinkPath := ExpandConstant('{autodesktop}\우리의 족보.lnk');
+  if not FileExists(LinkPath) then
+    Exit;
+  try
+    Shell := CreateOleObject('WScript.Shell');
+    Link := Shell.CreateShortcut(LinkPath);
+    Target := Link.TargetPath;
+    Args := Link.Arguments;
+    Result := not ((CompareText(Target, ExpandConstant('{app}\python\pythonw.exe')) = 0)
+      and (Pos(Lowercase(ExpandConstant('{app}\launcher.py')), Lowercase(Args)) > 0));
+  except
+    Result := True;
+  end;
 end;
 
 function Relaunch(): Boolean;
