@@ -383,6 +383,21 @@ button.busy {
   background: #fff;
 }
 
+/* Under a list drawn a hundred at a time: how many are showing, and a button
+   for anyone who would rather press than scroll. */
+.batch-more {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin: 14px 0;
+  color: var(--muted);
+  font-size: 13px;
+  /* Not the browser's anchor for keeping the scroll in place, or each hundred
+     added would carry the page down with it and call for the next at once. */
+  overflow-anchor: none;
+}
+
 /* The book's 기록 row holds one checkbox: a slim strip, not a panel. */
 #bookOptions {
   margin-bottom: 10px;
@@ -822,6 +837,16 @@ body.view-full .zoom-bar .zoom-script {
 .traditional-book + .traditional-book,
 .book-sheet + .book-sheet {
   margin-top: 26px;
+}
+
+/* On screen the browser lays out only the sheets near the view and keeps a
+   sheet's room for the rest (680 × 992: head, page, foot), so a book of
+   thousands of sheets opens without laying out every one of them. */
+@media screen {
+  .book-sheet {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 680px auto 992px;
+  }
 }
 
 /* On screen too each sheet shows the printed book's page above it and its place

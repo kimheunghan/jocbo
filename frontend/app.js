@@ -730,8 +730,44 @@ function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classLis
  }
  if(view==='tree'){renderTree(book.persons);markFound(q?people[0]:null,'[data-tree-person]');return;}
  if(view==='book'){const sheets=bookHTML(book.persons),drawn=sheets.includes('traditional-book');$('#view').innerHTML=drawn?bookOptionsHTML()+wrapZoom(sheets):sheets;if(drawn)bindNoteOptions();bindZoom('book');markFound(q?people[0]:null,'[data-book-person]');return;}
- $('#view').innerHTML=people.length?'<div class="cards">'+inBookOrder(people).map(personCard).join('')+'</div>':'<p class="empty">등록된 인물 없음</p>';
- document.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person)));
+ if(!people.length){$('#view').innerHTML='<p class="empty">등록된 인물 없음</p>';return;}
+ $('#view').innerHTML='<div class="cards"></div>';
+ showInBatches($('#view .cards'),inBookOrder(people),personCard,
+  nodes=>nodesIn(nodes,'[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person))),'cards');
+}
+// A long list is drawn a hundred at a time, the next hundred as the reader
+// scrolls near its end, so a book of tens of thousands opens at once: drawing
+// every card of 23,519 people took half a minute. A list drawn again (after an
+// edit) starts with as many as were showing, so the place in it is kept.
+const BATCH=100;
+const batchShown=new Map();
+function nodesIn(nodes,selector){return nodes.flatMap(node=>[...(node.matches(selector)?[node]:[]),...node.querySelectorAll(selector)]);}
+function showInBatches(list,items,toHTML,bind,key){
+ if(list._batch){list._batch.watch.disconnect();list._batch.more.remove();}
+ list.innerHTML='';
+ const place=`${key}:${book?book.id:''}:${$('#search').value.trim()}`;
+ let shown=0;
+ const more=document.createElement('div');
+ more.className='batch-more';
+ const next=count=>{
+  const part=items.slice(shown,shown+count);
+  shown+=part.length;
+  batchShown.set(place,shown);
+  const holder=document.createElement('template');
+  holder.innerHTML=part.map(toHTML).join('');
+  const nodes=[...holder.content.children];
+  list.append(holder.content);
+  bind(nodes);
+  if(shown>=items.length){watch.disconnect();more.remove();return;}
+  more.innerHTML=`<span>${items.length}개 중 ${shown}개 · 아래로 내리면 이어서 보여 줍니다.</span><button type="button" class="secondary">더 보기</button>`;
+  more.querySelector('button').onclick=()=>next(BATCH);
+  // Looked at again, so a sentinel still in sight asks for the next hundred.
+  watch.unobserve(more);watch.observe(more);
+ };
+ const watch=new IntersectionObserver(seen=>{if(seen.some(one=>one.isIntersecting))next(BATCH);},{rootMargin:'800px 0px'});
+ list.after(more);
+ list._batch={watch,more};
+ next(Math.max(BATCH,batchShown.get(place)||0));
 }
 // A whole tree or a whole book is too large to search by eye, so the person who
 // was searched for is brought into view and ringed.
@@ -1056,16 +1092,29 @@ function pageBreaks(text){
  for(const match of String(text||'').matchAll(/(\d{1,3})\s*(?:세|世)?\D*?(\d{2,5})/g))jumps.set(Number(match[1]),Number(match[2]));
  return jumps;
 }
+// A column's width depends only on what it says, so one measured stays known:
+// switching views or drawing again measures only what changed.
+const entryWidths=new Map();
 function measureBookEntries(entryHTML){
  const probe=document.createElement('div');
  probe.style.cssText='position:absolute;left:-20000px;top:0;visibility:hidden';
- const rows=Array.from({length:BOOK_ROWS},(_,index)=>`<section class="genealogy-generation"><h3>世</h3><div class="genealogy-entries">${index?'':[...entryHTML.values()].join('')}</div></section>`).join('');
- probe.innerHTML=`<article class="book-page traditional-book"><aside class="genealogy-side"></aside><aside class="genealogy-branch"></aside><div class="genealogy-body">${rows}</div></article>`;
+ const sheet=inner=>`<article class="book-page traditional-book"><aside class="genealogy-side"></aside><aside class="genealogy-branch"></aside><div class="genealogy-body">${inner}</div></article>`;
+ const row=inner=>`<section class="genealogy-generation"><h3>世</h3><div class="genealogy-entries">${inner}</div></section>`;
+ // Columns not yet measured go a hundred to a row: thousands in one row took
+ // the browser three times as long to lay out, for the same widths.
+ const unknown=[...entryHTML.values()].filter(html=>!entryWidths.has(html));
+ const rows=[];
+ // Each in the first of a sheet's BOOK_ROWS rows, as tall as it is in the book.
+ const rest=Array.from({length:BOOK_ROWS-1},()=>row('')).join('');
+ for(let at=0;at<unknown.length;at+=100)rows.push(sheet(row(unknown.slice(at,at+100).join(''))+rest));
+ probe.innerHTML=sheet(row('')+rest)+rows.join('');
  document.body.append(probe);
- const widths=new Map();
- probe.querySelectorAll('[data-book-person]').forEach(one=>widths.set(Number(one.dataset.bookPerson),Math.ceil(one.getBoundingClientRect().width)));
  const room=Math.max(120,Math.floor(probe.querySelector('.genealogy-entries').clientWidth));
+ const measured=probe.querySelectorAll('article+article [data-book-person]');
+ measured.forEach((one,index)=>entryWidths.set(unknown[index],Math.ceil(one.getBoundingClientRect().width)));
  probe.remove();
+ const widths=new Map();
+ for(const [id,html] of entryHTML)widths.set(id,entryWidths.get(html));
  return {widths,room};
 }
 function bookHTML(people){
@@ -1153,14 +1202,25 @@ function bookHTML(people){
   let end=0;
   columns.filter(p=>inGroup(p)&&!(parentOf.has(p.id)&&inGroup(byId.get(parentOf.get(p.id)))))
    .forEach(root=>{end=place(root,end);});
-  const reach=Math.max(0,...[...at].map(([id,r])=>r+(widths.get(id)||40)));
+  let reach=0;
+  for(const [id,r] of at)reach=Math.max(reach,r+(widths.get(id)||40));
+  // Who stands on which sheet and in which row, sorted out in one pass over the
+  // columns (filtering them all again for every row of every sheet took minutes
+  // in a book of 23,519).
+  const onSheet=new Map();
+  for(const p of columns){
+   if(!at.has(p.id)||!inGroup(p))continue;
+   const sheet=Math.floor(at.get(p.id)/room),cell=`${sheet}:${p.generation}`;
+   if(!onSheet.has(cell))onSheet.set(cell,[]);
+   onSheet.get(cell).push(p);
+  }
   // What will not go on one sheet runs on over the next, the rows repeated.
   for(let sheet=0;sheet<Math.max(1,Math.ceil(reach/room));sheet++){
    const rows=[];
    let any=false;
    for(let offset=0;offset<BOOK_ROWS;offset++){
     const generation=top+offset;
-    const entries=columns.filter(p=>p.generation===generation&&at.has(p.id)&&Math.floor(at.get(p.id)/room)===sheet)
+    const entries=(onSheet.get(`${sheet}:${generation}`)||[])
      .map(p=>{any=true;return entryHTML.get(p.id).replace('<section class="genealogy-person"',`<section class="genealogy-person placed" style="right:${at.get(p.id)-sheet*room}px"`);}).join('');
     rows.push(`<section class="genealogy-generation"><h3>${bookWord(hanjaNumber(generation)+'世',generation+'세')}</h3><div class="genealogy-entries">${entries}</div></section>`);
    }
@@ -2389,19 +2449,28 @@ function renderRelations(){if(!book)return;const options='<option value="">인�
  const spouseCount=new Map();
  for(const r of book.relations)if(r.kind==='spouse')for(const id of [r.source_id,r.target_id])spouseCount.set(id,(spouseCount.get(id)||0)+1);
  const hasDetail=r=>r.kind!=='spouse'||(spouseCount.get(r.source_id)||0)>1||(spouseCount.get(r.target_id)||0)>1||(r.marriage_order||0)>=2;
- $('#relationList').innerHTML=shown.map(r=>{
+ const row=r=>{
   const open=openRelationRows.has(r.id)&&hasDetail(r);
   return `<div class="relation-row"><span>${esc(relationName(r.source_id))} ${r.kind==='parent'?'→ 자녀':'↔ 배우자'} ${esc(relationName(r.target_id))}${badge(r)}</span>`
    +(open?detail(r):'')
    +`<span class="relation-actions">`+(hasDetail(r)?`<button type="button" class="secondary" data-relation-more="${r.id}" aria-expanded="${open}" title="${r.kind==='spouse'?'후처(재혼) 표시하기':'양자·양녀(입양) 표시하기'}">${open?'접기':'자세히'}</button>`:'')
    +`<button class="secondary" data-relation="${r.id}">관계 삭제</button></span></div>`;
- }).join('')||(book.persons.length<2?'<p class="muted">인물 2명 이상 등록 후 관계 지정 가능</p>':'<p class="muted">등록된 관계 없음</p>');document.querySelectorAll('[data-relation]').forEach(b=>b.onclick=run(async()=>{if(!await ask('가족 관계만 삭제 · 인물 기록은 유지','삭제'))return;await api('/relations/'+b.dataset.relation,'DELETE');await refresh();message('관계 삭제 완료');}));
- document.querySelectorAll('[data-relation-more]').forEach(b=>b.onclick=()=>{
+ };
+ const list=$('#relationList');
+ if(!shown.length){
+  if(list._batch){list._batch.watch.disconnect();list._batch.more.remove();list._batch=null;}
+  list.innerHTML=book.persons.length<2?'<p class="muted">인물 2명 이상 등록 후 관계 지정 가능</p>':'<p class="muted">등록된 관계 없음</p>';
+ }else showInBatches(list,shown,row,nodes=>bindRelationRows(nodes,spouseCount),'relations');
+ renderLoose();}
+// The buttons and boxes of the relation rows just drawn.
+function bindRelationRows(nodes,spouseCount){
+ nodesIn(nodes,'[data-relation]').forEach(b=>b.onclick=run(async()=>{if(!await ask('가족 관계만 삭제 · 인물 기록은 유지','삭제'))return;await api('/relations/'+b.dataset.relation,'DELETE');await refresh();message('관계 삭제 완료');}));
+ nodesIn(nodes,'[data-relation-more]').forEach(b=>b.onclick=()=>{
   const id=Number(b.dataset.relationMore);
   if(openRelationRows.has(id))openRelationRows.delete(id);else openRelationRows.add(id);
   renderRelations();
  });
- document.querySelectorAll('[data-later]').forEach(box=>box.onchange=run(async()=>{
+ nodesIn(nodes,'[data-later]').forEach(box=>box.onchange=run(async()=>{
   const r=book.relations.find(x=>x.id===Number(box.dataset.later));
   // 후처의 자리: 배우자가 더 많은 쪽(남편)의 다른 후처들 다음. 본처로 되돌리면 1.
   const host=(spouseCount.get(r.source_id)||0)>=(spouseCount.get(r.target_id)||0)?r.source_id:r.target_id;
@@ -2410,8 +2479,8 @@ function renderRelations(){if(!book)return;const options='<option value="">인�
   await api('/relations/'+r.id,'PUT',{marriage_order:order});await refresh();
   message(box.checked?'후처로 표시했습니다.':'본처로 표시했습니다.');
  }));
- document.querySelectorAll('[data-adopted]').forEach(box=>box.onchange=run(async()=>{await api('/relations/'+box.dataset.adopted,'PUT',{adopted:box.checked});await refresh();message(box.checked?'입양으로 표시했습니다.':'입양 표시를 없앴습니다.');}));
- renderLoose();}
+ nodesIn(nodes,'[data-adopted]').forEach(box=>box.onchange=run(async()=>{await api('/relations/'+box.dataset.adopted,'PUT',{adopted:box.checked});await refresh();message(box.checked?'입양으로 표시했습니다.':'입양 표시를 없앴습니다.');}));
+}
 // 이어지지 않은 사람: 옛 족보는 빠진 쪽, 잘못 옮긴 곳이 흔해서, 사진 판독·불러오기·직접 입력
 // 어느 길로 들어와도 부모와 끊겨 가계도에서 따로 떨어진 사람이 생깁니다. 그런 사람을 모아
 // 보여 주고, 기존 "가족 관계" 등록 창(addRelative)으로 바로 잇게 합니다.
