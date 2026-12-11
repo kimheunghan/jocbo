@@ -665,9 +665,42 @@ function bookDate(iso,kind){
  if(!validDate(iso||''))return '';
  // Set down only as far as the date is known.
  const {y,m,d}=dateParts(iso);
+ // A death known by month and day alone is the day it is remembered: 忌九月十九日.
+ if(kind==='卒'&&!y&&m&&d)
+  return scriptMode==='hangul'?`기일 ${m}월 ${d}일`:`忌${hanjaNumber(m)}月${hanjaNumber(d)}日`;
  if(scriptMode==='hangul')
   return [y?`${y}년 ${ganjiKorean(y)}`:'',m?`${m}월`:'',d?`${d}일`:''].filter(Boolean).join(' ')+(kind==='生'?'생':'졸');
  return (y?`${hanjaYear(y)}年${ganji(y)}`:'')+(m?`${hanjaNumber(m)}月`:'')+(d?`${hanjaNumber(d)}日`:'')+kind;
+}
+// 十九 → 19, 二十八 → 28, 初八 → 8, 一二 → 12; NaN when it is not a number.
+function hanjaValue(text){
+ const digits='〇一二三四五六七八九',value=c=>digits.indexOf(c==='零'||c==='○'?'〇':c);
+ const t=String(text||'').replace(/^初/,'');
+ if(!t)return NaN;
+ if(t.includes('十')){
+  const [tens,ones]=t.split('十');
+  const a=tens?value(tens):1,b=ones?value(ones):0;
+  return a<0||b<0||tens.length>1||ones.length>1?NaN:a*10+b;
+ }
+ const parts=[...t].map(value);
+ return parts.some(n=>n<0)?NaN:Number(parts.join(''));
+}
+// A record read from a scan keeps 忌는 九月十九日 as the book wrote it. When the
+// sheet already prints that day from the death date, the note leaves it out there;
+// the record itself keeps it.
+function noteWithoutRite(note,death){
+ const text=String(note||'');
+ if(!/^--\d{2}-\d{2}$/.test(death||''))return text;
+ const {m,d}=dateParts(death);
+ const same=item=>{
+  const rite=/^忌\s*는?\s*([〇○零一二三四五六七八九十初]+)\s*月\s*([〇○零一二三四五六七八九十初]+)\s*日$/.exec(item.trim());
+  return !!rite&&hanjaValue(rite[1])===m&&hanjaValue(rite[2])===d;
+ };
+ return text.split('\n').flatMap(line=>{
+  const items=line.split(/\s*·\s*/),kept=items.filter(item=>!same(item));
+  if(kept.length===items.length)return [line];
+  return kept.length?[kept.join(' · ')]:[];
+ }).join('\n');
 }
 function bookWord(hanja,hangul){return scriptMode==='hangul'?hangul:hanja;}
 function clanSurname(){const hanja=(book.clan_name||'').replace(/[氏씨\s]/g,'');return {hanja:/[一-鿿]/.test(hanja)?hanja[0]:'',korean:/[가-힣]/.test(hanja)?hanja[0]:''};}
@@ -682,7 +715,8 @@ function lineageScore(person,parentTargets,surname){
 function spousePhrase(spouse,index=0){
  const hanja=spouse.hanja_name||'',surname=hanja.slice(0,1),given=hanja.slice(1);
  const born=bookDate(spouse.birth_date,'生'),died=bookDate(spouse.death_date,'卒');
- const note=scriptMode==='hangul'?(readingOf(spouse.note)||spouse.note):spouse.note;
+ const own=noteWithoutRite(spouse.note,spouse.death_date);
+ const note=scriptMode==='hangul'?(readingOf(own)||own):own;
  const tail=[note,born,died].filter(Boolean).join(' ');
  if(spouse.gender==='남'){
   const origin=spouse.bon_gwan?`${scriptText(spouse.bon_gwan)}${bookWord('人',' 사람')}`:'';
@@ -716,7 +750,8 @@ function personEntry(person,spouses,surname,adopted=adoptedIds()){
   :(person.gender==='여'?bookWord('女','딸'):bookWord('子','아들'));
  const name=lineName(person,surname);
  const lines=[bookDate(person.birth_date,'生'),bookDate(person.death_date,'卒')].filter(Boolean);
- const note=hangul?(readingOf(person.note)||person.note):person.note;
+ const own=noteWithoutRite(person.note,person.death_date);
+ const note=hangul?(readingOf(own)||own):own;
  return `<section class="genealogy-person" data-book-person="${person.id}"><strong><i>${prefix}</i>`
   +`${esc(hangul?name.korean:name.hanja)}<em>${esc(hangul?name.hanja:name.korean)}</em></strong>`
   +lines.map(line=>`<span>${evenText(line)}</span>`).join('')
