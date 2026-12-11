@@ -538,6 +538,39 @@ def test_loops_are_refused():
         x.settle_generations(people, [('a', 'b'), ('b', 'c'), ('c', 'a')], [])
 
 
+def test_a_written_generation_stands_where_the_children_are_counted_further_down():
+    # 김영수(11世)의 딸이 기록대로 12世, 세대가 적히지 않은 남편은 아내와 같은 12世.
+    # 남편 집안 쪽으로 14世라 적힌 자녀 때문에 부부를 13世로 끌어올리지 않습니다.
+    people = [dict(x.blank_person(k), generation=g) for k, g in
+              (('father', 11), ('wife', 12), ('husband', None), ('son', 14), ('daughter', 14))]
+    x.settle_generations(people, [('father', 'wife'), ('husband', 'son'), ('wife', 'son'), ('husband', 'daughter')],
+                         [('husband', 'wife')])
+    assert {p['key']: p['generation'] for p in people} == {'father': 11, 'wife': 12, 'husband': 12, 'son': 14, 'daughter': 14}
+
+
+def test_generations_settle_quickly_in_a_large_book():
+    # 23,519명 GEDCOM이 세대를 맞추는 데만 273초 걸렸습니다(관계 전체를 사람 수만큼 되풀이해 훑음).
+    # 150대로 이어진 집안 200개(30,000명), 그 가운데 10,000명의 배우자, 이어지지 않은 부자 5,000쌍.
+    import time
+    people, parents, spouses = [], [], []
+    for line in range(200):
+        for g in range(150):
+            people.append(x.blank_person(f'p{line}.{g}'))
+            if g:
+                parents.append((f'p{line}.{g - 1}', f'p{line}.{g}'))
+            if g < 50:
+                people.append(x.blank_person(f's{line}.{g}'))
+                spouses.append((f'p{line}.{g}', f's{line}.{g}'))
+    for i in range(5000):
+        people += [x.blank_person(f'a{i}'), x.blank_person(f'b{i}')]
+        parents.append((f'a{i}', f'b{i}'))
+    start = time.perf_counter()
+    x.settle_generations(people, parents, spouses)
+    assert time.perf_counter() - start < 5
+    gen = {p['key']: p['generation'] for p in people}
+    assert gen['p0.0'] == 1 and gen['p199.149'] == 150 and gen['s7.49'] == 50 and gen['b4999'] == 2
+
+
 TANGLED = '''0 HEAD
 1 CHAR UTF-8
 0 @I1@ INDI

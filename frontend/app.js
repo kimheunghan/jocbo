@@ -696,11 +696,17 @@ for(const type of ['pointerdown','focus'])$('#search').addEventListener(type,()=
 $('#search').addEventListener('blur',()=>{if(!$('#search').value)$('#search').setAttribute('readonly','');});
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;drawing(render);});
 function personName(id){return book.persons.find(p=>p.id===id)?.korean_name||'';}
-function relationName(id){const p=book.persons.find(person=>person.id===id);return p?bothNames(p):'';}
+// Looked up once per book, not by running down the whole list for each relation.
+let personIndex={persons:null,byId:new Map()};
+function personById(id){
+ if(personIndex.persons!==book.persons)personIndex={persons:book.persons,byId:new Map(book.persons.map(p=>[p.id,p]))};
+ return personIndex.byId.get(id);
+}
+function relationName(id){const p=personById(id);return p?bothNames(p):'';}
 function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||n>99)return String(value||'');const digits='零一二三四五六七八九';if(n<10)return digits[n];if(n===10)return '十';const tens=n>19?digits[Math.floor(n/10)]+'十':'十';return tens+(n%10?digits[n%10]:'');}
 // A child stands a generation below its parent, and husband and wife in one:
 // someone who married in, entered at 1, takes the generation of the one married.
-function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<book.persons.length;pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
+function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
 function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
  const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q));
  // A search narrows the list. The tree and the book are drawings of the whole
@@ -1065,7 +1071,8 @@ function measureBookEntries(entryHTML){
 function bookHTML(people){
  const {byId,surname,married,hostOf}=spouseHosts();
  const printed=outsideTheLine(hostOf);
- const keys=new Map(book.persons.map(p=>[p.id,columnKey(p,byId,fatherIndex(byId))]));
+ const fatherOf=fatherIndex(byId);
+ const keys=new Map(book.persons.map(p=>[p.id,columnKey(p,byId,fatherOf)]));
  const columns=people.filter(p=>!printed.has(p.id)).sort((a,b)=>compareKeys(keys.get(a.id),keys.get(b.id)));
  if(!columns.length)return '<p class="empty">인쇄할 기록이 없습니다.</p>';
  const generations=columns.map(p=>p.generation);
@@ -1079,12 +1086,16 @@ function bookHTML(people){
  const {widths,room}=measureBookEntries(entryHTML);
  // Whose column each one hangs under: the father, or else the parent on record
  // — through the one they married where that parent married into the line.
- const inBook=new Set(columns.map(p=>p.id)),fatherOf=fatherIndex(byId),parentOf=new Map();
+ const inBook=new Set(columns.map(p=>p.id)),parentOf=new Map();
+ const parentLinks=new Map();
+ for(const r of book.relations)if(r.kind==='parent'){
+  if(!parentLinks.has(r.target_id))parentLinks.set(r.target_id,[]);
+  parentLinks.get(r.target_id).push(r);
+ }
  for(const person of columns){
   let parent=fatherOf.get(person.id);
   if(!inBook.has(parent)){
-   const link=book.relations.find(r=>r.kind==='parent'&&r.target_id===person.id
-    &&(inBook.has(r.source_id)||inBook.has(hostOf.get(r.source_id))));
+   const link=(parentLinks.get(person.id)||[]).find(r=>inBook.has(r.source_id)||inBook.has(hostOf.get(r.source_id)));
    parent=link?(inBook.has(link.source_id)?link.source_id:hostOf.get(link.source_id)):undefined;
   }
   if(inBook.has(parent)&&parent!==person.id)parentOf.set(person.id,parent);
@@ -1522,7 +1533,8 @@ function renderTree(people){
   }
  }
  for(const unit of units.values())for(const member of unit.members)unitOf.set(member.id,unit);
- const keys=new Map(book.persons.map(p=>[p.id,columnKey(p,byId,fatherIndex(byId))]));
+ const fatherOf=fatherIndex(byId);
+ const keys=new Map(book.persons.map(p=>[p.id,columnKey(p,byId,fatherOf)]));
  const byBookOrder=(a,b)=>compareKeys(keys.get(a.host.id),keys.get(b.host.id));
  const parentsOf=new Map();
  for(const link of book.relations){
@@ -2564,8 +2576,12 @@ function treeBranches(limit){
   if(!parentsOf.has(r.target_id))parentsOf.set(r.target_id,new Set());
   parentsOf.get(r.target_id).add(r.source_id);
  }
- const mates=id=>book.relations.filter(r=>r.kind==='spouse'&&(r.source_id===id||r.target_id===id))
-  .map(r=>r.source_id===id?r.target_id:r.source_id).filter(other=>byId.has(other));
+ const matesOf=new Map();
+ for(const r of book.relations)if(r.kind==='spouse')for(const [one,other] of [[r.source_id,r.target_id],[r.target_id,r.source_id]]){
+  if(!matesOf.has(one))matesOf.set(one,[]);
+  matesOf.get(one).push(other);
+ }
+ const mates=id=>(matesOf.get(id)||[]).filter(other=>byId.has(other));
  const rank=p=>p.gender==='남'?0:p.gender==='여'?2:1;
  const born=p=>/^\d{4}/.test(p.birth_date||'')?p.birth_date:'9999';
  const order=(a,b)=>rank(a)-rank(b)||(born(a)<born(b)?-1:born(a)>born(b)?1:0)||a.id-b.id;

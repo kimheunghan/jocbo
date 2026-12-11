@@ -19,7 +19,7 @@ import io
 import json
 import re
 import zipfile
-from collections import defaultdict
+from collections import defaultdict, deque
 from datetime import date, timedelta
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -31,7 +31,9 @@ MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 
 LIMITS = {'korean_name': 100, 'hanja_name': 100, 'bon_gwan': 200, 'note': 10000}
 BOOK_LIMITS = {'title': 200, 'clan_name': 200, 'bon_gwan': 200, 'branch_name': 200, 'volume': 50,
                'founder': 200, 'page': 50, 'lineage': 200, 'page_breaks': 200, 'description': 5000}
-MAX_PEOPLE = 20000
+# A safety cap, not a sales limit: 23,519 people came in one customer's file,
+# and a 20MB GEDCOM holds about 50,000.
+MAX_PEOPLE = 100000
 
 
 class ExchangeError(ValueError):
@@ -568,6 +570,58 @@ def tangle_text(people, parents, spouses, limit=5):
     return ' 맞지 않는 관계: ' + ', '.join(found[:limit]) + more + '.'
 
 
+def strong_groups(keys, links):
+    """Number the groups of people who reach one another going down to children and across to spouses.
+
+    links holds (other, step): 1 to a child, 0 to a spouse, -1 to a parent; the
+    upward steps are not followed. A group's number is smaller than the number of
+    any group of its descendants (Tarjan's method, without recursion).
+    """
+    index, low, group = {}, {}, {}
+    on_stack, stack, found = set(), [], []
+    counter = 0
+    for start in keys:
+        if start in index:
+            continue
+        index[start] = low[start] = counter
+        counter += 1
+        stack.append(start)
+        on_stack.add(start)
+        work = [(start, iter(links[start]))]
+        while work:
+            node, rest = work[-1]
+            for other, step in rest:
+                if step < 0:
+                    continue
+                if other not in index:
+                    index[other] = low[other] = counter
+                    counter += 1
+                    stack.append(other)
+                    on_stack.add(other)
+                    work.append((other, iter(links[other])))
+                    break
+                if other in on_stack:
+                    low[node] = min(low[node], index[other])
+            else:
+                work.pop()
+                if work:
+                    low[work[-1][0]] = min(low[work[-1][0]], low[node])
+                if low[node] == index[node]:
+                    ones = []
+                    while True:
+                        one = stack.pop()
+                        on_stack.discard(one)
+                        ones.append(one)
+                        if one == node:
+                            break
+                    found.append(ones)
+    # Tarjan finds descendants' groups first; count back so forebears come first.
+    for number, ones in enumerate(reversed(found)):
+        for one in ones:
+            group[one] = number
+    return group
+
+
 def settle_generations(people, parents, spouses, base=1):
     """Give everyone a 世: the one written down where there is one, else from the family.
 
@@ -601,38 +655,56 @@ def settle_generations(people, parents, spouses, base=1):
             elif nxt not in state:
                 state[nxt] = 1
                 stack.append((nxt, iter(children[nxt])))
-    while any(value is None for value in gen.values()):
-        changed = True
-        while changed:
-            changed = False
-            for parent, child, *_ in parents:
-                if gen[parent] is not None and gen[child] is None:
-                    gen[child], changed = gen[parent] + 1, True
-                elif gen[child] is not None and gen[parent] is None:
-                    gen[parent], changed = gen[child] - 1, True
-            for one, other, *_ in spouses:
-                if gen[one] is None and gen[other] is not None:
-                    gen[one], changed = gen[other], True
-                elif gen[other] is None and gen[one] is not None:
-                    gen[other], changed = gen[one], True
-        unknown = [key for key in keys if gen[key] is None]
-        if unknown:
-            first = next((key for key in unknown if key not in has_parent), unknown[0])
-            gen[first] = base
-    for _ in range(len(keys) + 2):
-        changed = False
-        for parent, child, *_ in parents:
-            if gen[child] < gen[parent] + 1:
-                gen[child], changed = gen[parent] + 1, True
-        for one, other, *_ in spouses:
-            if gen[one] != gen[other]:
-                gen[one] = gen[other] = max(gen[one], gen[other])
-                changed = True
-        if not changed:
+    # Each link is looked at once from each end, so a book of tens of thousands
+    # takes a moment. (Sweeping every link again until nothing moved took minutes:
+    # a 23,519-person GEDCOM spent 273 seconds here.)
+    # Who has no 世 yet takes it from a relative who has one: a child one below a
+    # parent, a parent one above, a spouse the same. Where no one in a family has
+    # one, the first of them without a parent in the file starts at base.
+    links = defaultdict(list)
+    for parent, child, *_ in parents:
+        links[parent].append((child, 1))
+        links[child].append((parent, -1))
+    for one, other, *_ in spouses:
+        links[one].append((other, 0))
+        links[other].append((one, 0))
+    queue = deque(key for key in keys if gen[key] is not None)
+    rootless = (key for key in keys if key not in has_parent)
+    anyone = iter(keys)
+    while True:
+        while queue:
+            node = queue.popleft()
+            for other, step in links[node]:
+                if gen[other] is None:
+                    gen[other] = gen[node] + step
+                    queue.append(other)
+        first = next((key for key in rootless if gen[key] is None), None)
+        if first is None:
+            first = next((key for key in anyone if gen[key] is None), None)
+        if first is None:
             break
-    else:
-        raise ExchangeError('세대를 맞출 수 없습니다. 부부 관계와 부모 관계가 서로 맞지 않는 사람이 있습니다.'
-                            + tangle_text(people, parents, spouses))
+        gen[first] = base
+        queue.append(first)
+    # Then every child goes at least one below each parent and husband and wife
+    # stand together, raising no one further than that asks. Family groups bound
+    # together by marriages are settled whole, forebears' groups first; a group in
+    # which someone is below their own spouse's line by birth cannot be laid out.
+    group = strong_groups(keys, links)
+    members = defaultdict(list)
+    for key in keys:
+        members[group[key]].append(key)
+    for parent, child, *_ in parents:
+        if group[parent] == group[child]:
+            raise ExchangeError('세대를 맞출 수 없습니다. 부부 관계와 부모 관계가 서로 맞지 않는 사람이 있습니다.'
+                                + tangle_text(people, parents, spouses))
+    level = {g: max(gen[key] for key in ones) for g, ones in members.items()}
+    # strong_groups numbers the groups so that a forebear's group comes first.
+    for g in sorted(members):
+        for key in members[g]:
+            for other, step in links[key]:
+                if step == 1 and group[other] != g and level[group[other]] < level[g] + 1:
+                    level[group[other]] = level[g] + 1
+    gen = {key: level[group[key]] for key in keys}
     lowest = min(gen.values(), default=1)
     if lowest < 1:
         gen = {key: value + 1 - lowest for key, value in gen.items()}
