@@ -66,20 +66,16 @@ let hanjaReadings=null;
 // Three switches: the records on the page, the sidebar's own list and edit
 // boxes, and the windows that cover them. Each stands alone, because reading one
 // of them in hangul should not turn the others over with it.
-// A fourth, for the 기록 on the sheet and the tree, lets a note keep its 원문 in
-// hanja while the names read in hangul; it turns over with the page's own
-// switches and alone with its own. noteBreaks starts each line of a note (one
-// GEDCOM NOTE each) on a column of its own on the sheet.
-let scriptMode='hanja',sideScriptMode='hanja',dialogScriptMode='hanja',noteScriptMode='hanja',noteBreaks=false;
+// The 기록 follow the page's switch. noteBreaks (on unless turned off) starts
+// each line of a note (one GEDCOM NOTE each) on a column of its own on the sheet.
+let scriptMode='hanja',sideScriptMode='hanja',dialogScriptMode='hanja',noteBreaks=true;
 try{
  scriptMode=localStorage.getItem('jocbo.script')==='hangul'?'hangul':'hanja';
  sideScriptMode=localStorage.getItem('jocbo.sideScript')==='hangul'?'hangul':'hanja';
  dialogScriptMode=localStorage.getItem('jocbo.dialogScript')==='hangul'?'hangul':'hanja';
- const note=localStorage.getItem('jocbo.noteScript');
- noteScriptMode=note?(note==='hangul'?'hangul':'hanja'):scriptMode;
- noteBreaks=localStorage.getItem('jocbo.noteBreaks')==='1';
+ noteBreaks=localStorage.getItem('jocbo.noteBreaks')!=='0';
 }catch{}
-function noteText(text){return noteScriptMode==='hangul'?(readingOf(text)||text):text;}
+function noteText(text){return scriptMode==='hangul'?(readingOf(text)||text):text;}
 async function loadHanjaDict(){
  if(hanjaReadings)return hanjaReadings;
  hanjaReadings=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전을 불러오지 못했습니다.');return r.json();});
@@ -196,8 +192,7 @@ function paintReadings(){
 const SCRIPT_SWITCHES={
  page:{key:'jocbo.script',get:()=>scriptMode,set:mode=>{scriptMode=mode;}},
  side:{key:'jocbo.sideScript',get:()=>sideScriptMode,set:mode=>{sideScriptMode=mode;}},
- dialog:{key:'jocbo.dialogScript',get:()=>dialogScriptMode,set:mode=>{dialogScriptMode=mode;}},
- note:{key:'jocbo.noteScript',get:()=>noteScriptMode,set:mode=>{noteScriptMode=mode;}}
+ dialog:{key:'jocbo.dialogScript',get:()=>dialogScriptMode,set:mode=>{dialogScriptMode=mode;}}
 };
 async function toggleScript(button){
  await busy(button,'불러오는 중…',loadHanjaDict).catch(err=>message(err.message,'error'));
@@ -206,17 +201,12 @@ async function toggleScript(button){
  const mode=switcher.get()==='hangul'?'hanja':'hangul';
  // The 한글/漢字 switch under the title turns everything over at once — the
  // sidebar and the windows too; the smaller switches still turn their own part.
- // The page's switch beside the view tabs takes the 기록 with it, as it always
- // has; the 기록 switch turns the 기록 alone.
- const turned=button.classList.contains('title-script')?Object.values(SCRIPT_SWITCHES)
-  :which==='page'?[switcher,SCRIPT_SWITCHES.note]:[switcher];
+ const turned=button.classList.contains('title-script')?Object.values(SCRIPT_SWITCHES):[switcher];
  for(const one of turned){one.set(mode);try{localStorage.setItem(one.key,mode);}catch{}}
  paintScriptToggle();
  if(turned.length>1){paintPersonScript();paintRelativeBanner();paintNewBookFields();paintScanScript();}
  // A window's switch turns that window over and leaves the page behind it alone.
  if(which==='dialog'){paintPersonScript();paintRelativeBanner();paintNewBookFields();paintScanScript();return;}
- // The 기록 switch changes only how the view is drawn: no need to fetch the book again.
- if(which==='note'){await drawing(render);return;}
  await drawing(()=>loadBooks(book?book.id:undefined));
 }
 // One switch beside the view tabs, one the windows share, and the sidebar's own.
@@ -246,8 +236,7 @@ function paintScriptToggle(){
    button.innerHTML=`<span class="${mode==='hangul'?'on':''}">한글</span><span class="${mode==='hangul'?'':'on'}">漢字</span>`;
    button.title=mode==='hangul'?'한자로 보기':'한글로 보기';
    button.setAttribute('aria-label',`표기 전환 — 지금 ${mode==='hangul'?'한글':'한자'}`);
-  }else if(button.dataset.scriptToggle==='note')button.textContent=mode==='hangul'?'기록 원문으로 보기':'기록 한글로 보기';
-  else button.textContent=mode==='hangul'?'한자로 보기':'한글로 보기';
+  }else button.textContent=mode==='hangul'?'한자로 보기':'한글로 보기';
   button.setAttribute('aria-pressed',String(mode==='hangul'));
  });
 }
@@ -374,7 +363,24 @@ const UPDATE_STAGES={
  store:'Microsoft Store에서 새 버전을 받는 중입니다.',
  install:'새 버전을 설치하는 중입니다.',
 };
+// 설치 파일판은 ① 다운로드 ② 설치 두 줄로 보여 줍니다(2026-12-11 사장님 요청). 설치하는 동안
+// 앱 서버는 꺼져 있어, 설치를 띄운 도우미가 이 주소로 진행률을 알려 줍니다(desktop/launcher.py INSTALL_PORT).
+const INSTALL_PROGRESS='http://127.0.0.1:8771/progress';
+function updateStep(id,percent,state,phase){
+ const row=$('#'+id),bar=row.querySelector('progress');
+ if(percent==null)bar.removeAttribute('value');else bar.value=percent;
+ row.querySelector('b').textContent=percent==null?'':`${percent}%`;
+ row.querySelector('em').textContent=state;
+ row.classList.toggle('active',phase==='active');
+ row.classList.toggle('done',phase==='done');
+}
+function showSteps(on){
+ $('#updateSteps').hidden=!on;
+ $('#updateBar').hidden=on;
+ $('#updatePercent').hidden=on;
+}
 function updateView(stage,note,percent,closable){
+ showSteps(false);
  if(stage)$('#updateStage').textContent=stage;
  if(note!==undefined)$('#updateNote').textContent=note;
  const bar=$('#updateBar');
@@ -385,6 +391,7 @@ function updateView(stage,note,percent,closable){
  $('#updateActions').hidden=!closable;
 }
 async function runUpdate(store){
+ if(!store)return runExeUpdate();
  const box=$('#updateDialog');
  updateView(store?UPDATE_STAGES.store:UPDATE_STAGES.download,
   store?'설치가 끝나면 프로그램이 닫혔다가 새 버전으로 다시 켜집니다.'
@@ -412,6 +419,67 @@ async function runUpdate(store){
   if(store&&(error instanceof TypeError||misses>=3)){waitForNewVersion();return;}
   updateView('지금은 업데이트할 수 없습니다.',error.message||'잠시 뒤 다시 [지금 업데이트]를 눌러 주십시오. 지금 쓰시는 버전은 그대로 쓰실 수 있습니다.',null,true);
  }
+}
+// 설치 파일판: 받기(①)는 앱 서버에, 설치(②)는 설치 도우미에 묻습니다. 이 창은 설치가 끝날
+// 때까지 남고, 새 판이 켜지면 닫힙니다(새 판이 남은 창을 닫고, 이 창도 스스로 닫음).
+async function runExeUpdate(){
+ const box=$('#updateDialog');
+ const steps=(stage,note)=>{
+  showSteps(true);$('#updateActions').hidden=true;
+  if(stage)$('#updateStage').textContent=stage;
+  if(note!==undefined)$('#updateNote').textContent=note;
+ };
+ steps('새 버전으로 업데이트하는 중입니다.','업데이트가 끝나면 새 버전으로 저절로 다시 열립니다. 이 창은 닫지 마십시오.');
+ updateStep('stepDownload',0,'다운로드 중','active');
+ updateStep('stepInstall',0,'대기','');
+ if(!box.open)box.showModal();
+ const timer=setInterval(async()=>{
+  try{
+   const p=await api('/update/progress');
+   if(p.stage==='download')updateStep('stepDownload',p.percent??0,'다운로드 중','active');
+   if(p.stage==='check')updateStep('stepDownload',100,'확인 중','active');
+  }catch{}
+ },500);
+ try{
+  await api('/update/install','POST',{});
+ }catch(error){
+  clearInterval(timer);
+  updateView('지금은 업데이트할 수 없습니다.',error.message||'잠시 뒤 다시 [지금 업데이트]를 눌러 주십시오. 지금 쓰시는 버전은 그대로 쓰실 수 있습니다.',null,true);
+  return;
+ }
+ clearInterval(timer);
+ updateStep('stepDownload',100,'완료','done');
+ // 앱 서버가 꺼지고 설치 도우미가 뜰 때까지 몇 초는 막대만 움직입니다.
+ updateStep('stepInstall',null,'준비 중','active');
+ const start=Date.now();
+ let heard=false,finished=false;
+ const poll=setInterval(async()=>{
+  try{
+   const p=await (await fetch(INSTALL_PROGRESS,{cache:'no-store'})).json();
+   heard=true;
+   if(p.stage==='relaunch'){
+    if(!finished){finished=true;updateStep('stepInstall',100,'완료','done');
+     steps('설치를 마쳤습니다.','새 버전을 여는 중입니다. 잠시 뒤 이 창은 새 버전 창으로 바뀝니다.');}
+   }else updateStep('stepInstall',p.percent??0,'설치 중','active');
+  }catch{
+   // 설치 도우미가 끝났으면(설치 완료) 새 판 서버가 뜨기를 기다립니다.
+   if(heard&&!finished){finished=true;updateStep('stepInstall',100,'완료','done');
+    steps('설치를 마쳤습니다.','새 버전을 여는 중입니다. 잠시 뒤 이 창은 새 버전 창으로 바뀝니다.');}
+  }
+  try{
+   const info=await (await fetch('/api/app',{cache:'no-store'})).json();
+   if(info.version&&info.version!==appVersion){
+    clearInterval(poll);
+    window.close();
+    setTimeout(()=>location.reload(),1500);
+    return;
+   }
+  }catch{}
+  if(Date.now()-start>300000){
+   clearInterval(poll);
+   updateView('업데이트가 끝나지 않았습니다.','바탕화면의 우리의 족보 아이콘으로 다시 열어 주십시오. 족보 자료는 그대로 있습니다.',null,true);
+  }
+ },500);
 }
 // Store 판: 설치가 끝나 서버가 꺼져도 이 창(크롬)은 남습니다. 오류 대신 다시 열린다고 안내하고,
 // 새 버전의 서버가 뜨면 이 창을 닫습니다. 새 버전은 제 창을 엽니다(작업 스케줄러가 다시 켬).
@@ -767,7 +835,9 @@ function lineName(person,surname){
 }
 // 一 is a single stroke in a full square, so in a column it leaves a wider gap
 // around it than its neighbours do; it is marked so the sheet can close the gap.
-function evenText(text){return esc(text).replace(/一/g,'<b class="thin-one">一</b>');}
+// … (말줄임표) stands on end in a column and its small dots run together into
+// (:), so the sheet sets the vertical ︙ instead; the record keeps its …
+function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<b class="thin-one">一</b>');}
 function personEntry(person,spouses,surname,adopted=adoptedIds()){
  const hangul=scriptMode==='hangul';
  // 입양된 사람은 系子(양자)·養女(양녀)로 적습니다.
@@ -1137,19 +1207,14 @@ function treeDetails(person,outside){
 function treeOptionsHTML(){
  return `<form id="treeOptions" class="tree-options"><strong>표시 항목</strong>${TREE_FIELDS.map(([name,label])=>
   `<label><input type="checkbox" name="${name}"${treeOptions[name]?' checked':''}>${label}</label>`).join('')}`
-  +(treeOptions.note?noteScriptButton():'')+'</form>';
-}
-// The 기록 switch: the note in 원문 or read in hangul, apart from the names.
-function noteScriptButton(){
- return `<button type="button" class="secondary note-script" data-script-toggle="note">${noteScriptMode==='hangul'?'기록 원문으로 보기':'기록 한글로 보기'}</button>`;
+  +'</form>';
 }
 function bookOptionsHTML(){
- return `<form id="bookOptions" class="tree-options"><strong>기록</strong>${noteScriptButton()}`
-  +`<label title="GEDCOM의 NOTE처럼 기록이 여러 줄이면 줄마다 새 열에서 시작합니다."><input type="checkbox" name="noteBreaks"${noteBreaks?' checked':''}>줄마다 새 열에서 시작</label></form>`;
+ return `<form id="bookOptions" class="tree-options"><strong>기록</strong>`
+  +`<label><input type="checkbox" name="noteBreaks"${noteBreaks?' checked':''}>기록 항목마다 줄바꿈 (원문·음독·해석을 각각 새 줄에서 시작)</label></form>`;
 }
 function bindNoteOptions(){
  const form=$('#bookOptions');
- document.querySelectorAll('#view .note-script').forEach(button=>{button.onclick=()=>toggleScript(button);});
  if(form)form.onchange=event=>{
   if(event.target.name!=='noteBreaks')return;
   noteBreaks=event.target.checked;

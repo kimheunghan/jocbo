@@ -69,17 +69,36 @@ def test_an_icon_into_the_store_folder_is_rewritten(monkeypatch, tmp_path):
     assert len(calls) == 2 and 'explorer.exe' in calls[1]
 
 
-def test_the_app_window_closes_only_after_the_installer_window_is_up():
-    # 앱 창을 먼저 닫으면 설치 창이 뜰 때까지 화면이 비었습니다(2026-12-11).
-    script = launcher.install_script(r"C:\Users\it's\jocbo-setup-2026.12.3.exe", 4321)
+def test_the_installer_runs_hidden_and_reports_its_progress_until_it_ends():
+    # 앱 창이 남아 "② 설치" 줄에 진행률을 보여 줍니다. 설치 창은 숨기고, 앱 창은 닫지
+    # 않습니다(새 판이 켜지며 닫음). 2026.12.3 은 제목으로 창을 찾아 Windows 11 의 대리 창을
+    # 닫는 바람에 앱 창이 남았습니다(2026-12-11).
+    script = launcher.install_script(r"C:\Users\it's\jocbo-setup-2026.12.3.exe", 4321, app=r'C:\app')
     wait_app = script.index('Wait-Process -Id 4321')
     start = script.index('Start-Process')
-    wait_setup = script.index("ProcessName -like 'jocbo-setup*'")
-    close = script.index('PostMessage($h, 0x10')
-    assert wait_app < start < wait_setup < close
+    listen = script.index(f'Loopback,{launcher.INSTALL_PORT}')
+    until_done = script.index('while(-not $setup.HasExited)')
+    stop = script.index('$server.Stop()')
+    assert wait_app < start < listen < until_done < stop
     assert "'C:\\Users\\it''s\\jocbo-setup-2026.12.3.exe'" in script
-    assert "'/RELAUNCH=1'" in script
-    assert launcher.PAGE_TITLE in script
+    assert "'/RELAUNCH=1'" in script and "'/VERYSILENT'" in script and '/LOG=' in script
+    assert "'C:\\Users\\it''s\\jocbo-setup-2026.12.3.log'" in script
+    assert 'Dest filename:' in script and '-- Run entry --' in script
+    assert 'Access-Control-Allow-Origin' in script
+    assert 'FindWindow' not in script and 'PostMessage' not in script
+    # 진행률 주소는 앱 서버와 다르고, 화면이 묻는 주소와 같습니다.
+    assert launcher.INSTALL_PORT != launcher.PORT
+    app_js = (launcher.APP.parent / 'frontend' / 'app.js').read_text(encoding='utf-8')
+    assert f"'http://127.0.0.1:{launcher.INSTALL_PORT}/progress'" in app_js
+
+
+def test_waiting_for_the_reopened_window_skips_the_window_showing_progress(monkeypatch):
+    # 진행률을 보여 주던 옛 창(5)은 이미 떠 있습니다. 새 창(9)이 떠야 끝납니다.
+    answers = iter([[5], [5], [5], [5, 9], 'not asked'])
+    monkeypatch.setattr(launcher, 'windows', lambda: next(answers))
+    monkeypatch.setattr(launcher.time, 'sleep', lambda s: None)
+    assert launcher.wait_for_window(seconds=30)
+    assert next(answers) == 'not asked'
 
 
 def test_waiting_for_the_reopened_window_stops_when_it_appears(monkeypatch):

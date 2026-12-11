@@ -278,8 +278,14 @@ def splash():
     return (APP / 'loading.html').as_uri() + '?to=' + urllib.parse.quote(URL + '/', safe='')
 
 
+# 크롬·엣지 창의 종류 이름. Windows 11 탐색기는 작업 표시줄용으로 제목이 같은 대리 창
+# (Windows.Internal.Shell.TabProxyWindow)을 따로 두므로, 제목만으로 찾으면 그 창이 잡힙니다.
+# 2026.12.3 은 그 창에 닫기 신호를 보내 진짜 앱 창이 업데이트 뒤에도 남았습니다(2026-12-11).
+BROWSER_WINDOW = 'Chrome_WidgetWin_1'
+
+
 def windows():
-    """제목이 화면 제목과 똑같은 창들. 앱 창은 페이지 제목을 그대로 창 제목으로
+    """제목이 화면 제목과 똑같은 브라우저 창들. 앱 창은 페이지 제목을 그대로 창 제목으로
     씁니다. 보통 탭이면 뒤에 브라우저 이름이 붙어 세지 않습니다."""
     user32 = ctypes.windll.user32
     found = []
@@ -289,7 +295,9 @@ def windows():
         if user32.IsWindowVisible(handle):
             buffer = ctypes.create_unicode_buffer(256)
             user32.GetWindowTextW(handle, buffer, 256)
-            if buffer.value == PAGE_TITLE:
+            kind = ctypes.create_unicode_buffer(256)
+            user32.GetClassNameW(handle, kind, 256)
+            if buffer.value == PAGE_TITLE and kind.value == BROWSER_WINDOW:
                 found.append(handle)
         return True
 
@@ -299,6 +307,24 @@ def windows():
 
 def windows_open():
     return len(windows())
+
+
+def close_left_behind(before, seconds=60):
+    """업데이트 전 판이 남긴 앱 창을, 이 판의 창이 뜬 뒤에 닫습니다.
+
+    실행기가 처음 켜질 때 이미 떠 있는 앱 창은 뒤에 서버가 없는 창입니다(앞 판이 업데이트로
+    끝나며 남긴 창). 2026.12.3 은 그 창을 닫지 못했고(BROWSER_WINDOW 참고), 이 판부터는
+    설치가 끝날 때까지 그 창에 진행률을 보여 줍니다. 새 창이 뜬 뒤에 닫아 화면이 비지 않게 합니다.
+    """
+    if not before:
+        return
+    end = time.time() + seconds
+    while time.time() < end:
+        if any(handle not in before for handle in windows()):
+            break
+        time.sleep(0.3)
+    for handle in before:
+        ctypes.windll.user32.PostMessageW(ctypes.c_void_p(handle), 0x0010, None, None)  # WM_CLOSE
 
 
 def in_use():
@@ -351,10 +377,13 @@ def main():
             webbrowser.open(URL)
         return
     path = browser()
+    # 업데이트 전 판이 남긴 창. 이 판의 창이 뜨면 닫습니다.
+    left_behind = windows()
     # 누르자마자 창부터 띄웁니다. 서버가 준비되면 그 창이 족보 화면으로 넘어갑니다.
     if path:
         allow_forward()
         open_window(path, splash())
+    threading.Thread(target=quietly, args=(lambda: close_left_behind(left_behind),), daemon=True).start()
     # 바탕화면 바로가기 고치기는 화면을 기다리게 하지 않도록 따로 돌립니다.
     threading.Thread(target=quietly, args=(fix_shortcut,), daemon=True).start()
     # Store 판: [지금 업데이트]로 Store 가 새 판을 설치하면 Windows 가 이 앱을 닫습니다.
@@ -435,39 +464,63 @@ def updating():
     return update.pending
 
 
-def install_script(setup, pid, title=PAGE_TITLE, wait=30):
-    """이 실행기가 끝나면 설치 파일을 돌리고, 설치 창이 화면에 뜬 뒤에 앱 창을 닫는 PowerShell.
+# 설치하는 동안 앱 창이 진행률을 묻는 곳. 앱 서버(PORT)는 설치 때 꺼져 있고, 다시 켜질
+# 새 판이 PORT 를 써야 하므로 다른 번호를 씁니다(frontend/app.js 의 INSTALL_PROGRESS).
+INSTALL_PORT = 8771
 
-    앱 창을 먼저 닫으면 설치 창이 뜰 때까지 4초쯤 화면에 아무것도 없어 고장 난 것처럼
-    보였습니다(2026-12-11 사장님이 봄). 그래서 앱 창("새 버전을 설치합니다")을 남겨 두었다가
-    설치 창이 뜨면 닫습니다. 앱 창(크롬)은 프로그램 폴더의 파일을 잡고 있지 않아 설치를 막지 않습니다.
+
+def install_script(setup, pid, app=APP, log=None, port=INSTALL_PORT):
+    """이 실행기가 끝나면 설치 파일을 창 없이 돌리고, 끝날 때까지 설치 진행률을 알려 주는 PowerShell.
+
+    앱 창("① 다운로드 ② 설치")은 설치가 끝날 때까지 남아 진행률을 보여 줍니다. 진행률은 설치
+    기록(/LOG)의 "Dest filename:" 줄 수(깐 파일 수)를 지금 프로그램 폴더의 파일 수와 견줘
+    셉니다. 설치가 끝나 다시 켜기(Run)로 넘어가면 100 입니다. 앱 창(크롬)은 프로그램 폴더의
+    파일을 잡고 있지 않아 설치를 막지 않습니다. 남은 앱 창은 새 판이 켜지며 닫습니다(close_left_behind).
     """
     quoted = str(setup).replace("'", "''")
-    name = title.replace("'", "''")
+    folder = str(app).replace("'", "''")
+    record = str(log or Path(setup).with_suffix('.log')).replace("'", "''")
     return (
         "$ErrorActionPreference='SilentlyContinue'\n"
         f"Wait-Process -Id {int(pid)} -Timeout 60\n"
-        f"Start-Process -FilePath '{quoted}' -ArgumentList '/SILENT','/SUPPRESSMSGBOXES','/NORESTART','/RELAUNCH=1'\n"
-        f"$end=(Get-Date).AddSeconds({int(wait)})\n"
-        "while((Get-Date) -lt $end -and -not (Get-Process | Where-Object { $_.ProcessName -like 'jocbo-setup*' -and $_.MainWindowTitle })){ Start-Sleep -Milliseconds 300 }\n"
-        "Add-Type -Namespace Jocbo -Name Win -MemberDefinition '"
-        "[DllImport(\"user32.dll\", CharSet=CharSet.Unicode)] public static extern System.IntPtr FindWindow(string c, string t); "
-        "[DllImport(\"user32.dll\")] public static extern bool PostMessage(System.IntPtr h, uint m, System.IntPtr w, System.IntPtr l);'\n"
-        "for($i=0; $i -lt 10; $i++){\n"
-        # $null 을 넘기면 PowerShell 이 빈 문자열로 바꿔 창을 못 찾습니다. [NullString] 이 진짜 null 입니다.
-        f"  $h=[Jocbo.Win]::FindWindow([NullString]::Value, '{name}')\n"
-        "  if($h -eq [IntPtr]::Zero){ break }\n"
-        "  [Jocbo.Win]::PostMessage($h, 0x10, [IntPtr]::Zero, [IntPtr]::Zero) | Out-Null\n"
-        "  Start-Sleep -Milliseconds 300\n"
-        "}\n")
+        f"$log='{record}'\n"
+        "Remove-Item -LiteralPath $log -Force\n"
+        f"$total=[Math]::Max(1,(Get-ChildItem -LiteralPath '{folder}' -Recurse -File -Force | Measure-Object).Count)\n"
+        f"$setup=Start-Process -FilePath '{quoted}' -PassThru -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/RELAUNCH=1',('/LOG=\"'+$log+'\"')\n"
+        f"$server=[System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback,{int(port)})\n"
+        "$server.Start()\n"
+        "$state='{\"stage\":\"install\",\"percent\":0}'\n"
+        "$next=Get-Date\n"
+        "while(-not $setup.HasExited){\n"
+        "  if((Get-Date) -ge $next){\n"
+        "    $next=(Get-Date).AddMilliseconds(400)\n"
+        "    try{\n"
+        "      $f=[System.IO.File]::Open($log,'Open','Read','ReadWrite,Delete')\n"
+        "      $text=(New-Object System.IO.StreamReader($f)).ReadToEnd(); $f.Close()\n"
+        "      $done=([regex]::Matches($text,'Dest filename:')).Count\n"
+        "      if($text -match '-- Run entry --'){ $state='{\"stage\":\"relaunch\",\"percent\":100}' }\n"
+        "      else{ $state='{\"stage\":\"install\",\"percent\":'+[Math]::Min(99,[int]($done*100/$total))+'}' }\n"
+        "    }catch{}\n"
+        "  }\n"
+        "  while($server.Pending()){\n"
+        "    $c=$server.AcceptTcpClient(); $s=$c.GetStream(); $s.ReadTimeout=500\n"
+        "    $buf=New-Object byte[] 2048; try{ [void]$s.Read($buf,0,2048) }catch{}\n"
+        "    $body=[Text.Encoding]::UTF8.GetBytes($state)\n"
+        "    $head=[Text.Encoding]::ASCII.GetBytes(\"HTTP/1.1 200 OK`r`nContent-Type: application/json`r`n"
+        "Access-Control-Allow-Origin: *`r`nCache-Control: no-store`r`nContent-Length: $($body.Length)`r`nConnection: close`r`n`r`n\")\n"
+        "    $s.Write($head,0,$head.Length); $s.Write($body,0,$body.Length); $s.Flush(); $c.Close()\n"
+        "  }\n"
+        "  Start-Sleep -Milliseconds 100\n"
+        "}\n"
+        "$server.Stop()\n")
 
 
 def install_update(setup):
-    """이 실행기가 끝난 뒤 설치 파일을 돌리고, 설치 창이 뜨면 앱 창을 닫습니다.
+    """이 실행기가 끝난 뒤 설치 파일을 돌립니다. 앱 창은 남아 설치 진행률을 보여 줍니다.
 
-    설치는 1분 남짓 걸리므로(파일 6천여 개), 묻는 것 없이 진행 막대만 있는 설치 창을
-    보여 줍니다(/SILENT). 창을 숨기면(/VERYSILENT) 앱이 사라진 뒤 한참 아무것도 보이지
-    않아 고장 난 것처럼 보였습니다(2026-12-09).
+    설치는 1분 남짓 걸립니다(파일 6천여 개). 예전에는 앱 창을 닫고 진행 막대만 있는 설치
+    창(/SILENT)을 띄웠는데, 창이 바뀌는 사이 화면이 비거나 옛 창이 남았습니다. 이제 설치 창은
+    숨기고(/VERYSILENT) 앱 창의 "② 설치" 줄에 진행률을 보여 줍니다(2026-12-11 사장님 요청).
 
     설치 파일은 같은 폴더에 덮어 깔고(족보 자료는 %LocalAppData%\\jocbo 에 있어 그대로),
     바탕화면 아이콘을 맞춘 뒤 /RELAUNCH=1 을 보고 프로그램을 다시 켭니다(desktop/jocbo.iss).
@@ -485,12 +538,16 @@ def install_update(setup):
 def wait_for_window(seconds=30):
     """설치 프로그램이 다시 켠 앱 창이 화면에 뜰 때까지 기다립니다(desktop/jocbo.iss 의 --wait-window).
 
-    그동안 설치 창이 "다시 여는 중"을 띄우고 있어, 설치 창이 닫힌 뒤 앱 창이 뜰 때까지
-    5~11초 동안 화면이 비던 것을 막습니다(2026-12-11 사장님이 봄).
+    설치 프로그램이 끝나지 않고 기다리는 동안 앱 창의 "② 설치"는 "새 버전을 여는 중"으로
+    남아, 새 창이 뜰 때까지 화면이 비지 않습니다. 진행률을 보여 주던 옛 창은 이미 떠 있으므로
+    그 창이 아닌 새 창을 기다립니다.
     """
+    # 다시 켠 판이 이미 새 창을 열었을 수도 있습니다. 그때는 그 판이 옛 창을 닫아 창 목록이 바뀝니다.
+    before = set(windows())
     end = time.time() + seconds
     while time.time() < end:
-        if windows():
+        now = windows()
+        if now and set(now) != before:
             return True
         time.sleep(0.3)
     return False
