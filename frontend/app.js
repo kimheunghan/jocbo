@@ -729,7 +729,7 @@ function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classLis
   };
  }
  if(view==='tree'){renderTree(book.persons);markFound(q?people[0]:null,'[data-tree-person]');return;}
- if(view==='book'){const sheets=bookHTML(book.persons),drawn=sheets.includes('traditional-book');$('#view').innerHTML=drawn?bookOptionsHTML()+wrapZoom(sheets):sheets;if(drawn)bindNoteOptions();bindZoom('book');markFound(q?people[0]:null,'[data-book-person]');return;}
+ if(view==='book')return renderBook(q?people[0]:null);
  if(!people.length){$('#view').innerHTML='<p class="empty">등록된 인물 없음</p>';return;}
  $('#view').innerHTML='<div class="cards"></div>';
  showInBatches($('#view .cards'),inBookOrder(people),personCard,
@@ -768,6 +768,41 @@ function showInBatches(list,items,toHTML,bind,key){
  list.after(more);
  list._batch={watch,more};
  next(Math.max(BATCH,batchShown.get(place)||0));
+}
+// The book view: the first sheets as soon as they are made, the rest added
+// below while the reader reads, with a line under them saying so. A new drawing
+// (another view, a switch turned) stops the one under way. Resolves once the
+// first sheets show, so the redraw notice comes down then; bookReady resolves
+// when the last sheet is in, for printing.
+let bookRun=0,bookReady=Promise.resolve();
+function renderBook(found){
+ const run=++bookRun,box=$('#view');
+ let shown=false,marked=!found,firstShown;
+ const showing=new Promise(done=>{firstShown=done;});
+ const progress=count=>`<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;
+ const add=(sheets,count)=>{
+  if(!shown){
+   box.innerHTML=bookOptionsHTML()+wrapZoom(sheets+progress(count));
+   bindNoteOptions();
+   bindZoom('book');
+   shown=true;
+   firstShown();
+  }else{
+   const line=$('.zoom-body .book-progress');
+   line.insertAdjacentHTML('beforebegin',sheets);
+   line.outerHTML=progress(count);
+   refitZoom();
+  }
+  if(!marked&&document.querySelector(`[data-book-person="${found.id}"]`)){marked=true;markFound(found,'[data-book-person]');}
+ };
+ bookReady=makeBook(book.persons,add,()=>run!==bookRun||view!=='book').then(total=>{
+  if(total===null)return;
+  if(total===0){box.innerHTML='<p class="empty">인쇄할 기록이 없습니다.</p>';firstShown();return;}
+  $('.zoom-body .book-progress')?.remove();
+  document.querySelectorAll('.zoom-body .sheet-foot').forEach((foot,index)=>{foot.textContent=`${index+1} / ${total}`;});
+  refitZoom();
+ }).catch(err=>{firstShown();message(err.message,'error');});
+ return Promise.race([showing,bookReady]);
 }
 // A whole tree or a whole book is too large to search by eye, so the person who
 // was searched for is brought into view and ringed.
@@ -1092,47 +1127,124 @@ function pageBreaks(text){
  for(const match of String(text||'').matchAll(/(\d{1,3})\s*(?:세|世)?\D*?(\d{2,5})/g))jumps.set(Number(match[1]),Number(match[2]));
  return jumps;
 }
-// A column's width depends only on what it says, so one measured stays known:
-// switching views or drawing again measures only what changed.
+// A column's width depends only on what it says and on the sheet's styles, so
+// one measured stays known: in memory by its HTML, and on this PC by a hash of
+// it, kept until the styles change. Measuring is what costs — the browser takes
+// about half a millisecond to lay out a column, 19 seconds for a book of 23,519.
 const entryWidths=new Map();
-function measureBookEntries(entryHTML){
+const WIDTH_STORE='jocbo.bookWidths',WIDTH_STORE_MAX=200000;
+let storedWidths=null,widthsChanged=false;
+// The styles, and the screen's scale: at 125% the same column can come out a
+// pixel wider than at 100%, and the 23,519-person book ran to 4,126 sheets on
+// one and 4,138 on the other.
+function styleVersion(){
+ return [...document.querySelectorAll('link[rel=stylesheet][href*="?v="]')].map(link=>link.href.split('?v=')[1]).join('.')+'@'+devicePixelRatio;
+}
+// cyrb53: 53 bits, so tens of thousands of columns do not collide.
+function widthKey(html){
+ let h1=0xdeadbeef^html.length,h2=0x41c6ce57^html.length;
+ for(let i=0;i<html.length;i++){const c=html.charCodeAt(i);h1=Math.imul(h1^c,2654435761);h2=Math.imul(h2^c,1597334677);}
+ h1=Math.imul(h1^(h1>>>16),2246822507)^Math.imul(h2^(h2>>>13),3266489909);
+ h2=Math.imul(h2^(h2>>>16),2246822507)^Math.imul(h1^(h1>>>13),3266489909);
+ return (4294967296*(2097151&h2)+(h1>>>0)).toString(36);
+}
+function loadStoredWidths(){
+ if(storedWidths)return;
+ storedWidths=new Map();
+ try{
+  const saved=JSON.parse(localStorage.getItem(WIDTH_STORE)||'null');
+  if(saved&&saved.version===styleVersion())storedWidths=new Map(Object.entries(saved.widths));
+ }catch{}
+}
+function saveStoredWidths(){
+ if(!widthsChanged)return;
+ widthsChanged=false;
+ // The book's type is fetched from the web. Where a piece of it could not be
+ // had (no connection), the columns were laid out in another face: right for
+ // now, but not kept, or they would be wrong once the type comes.
+ if([...document.fonts].some(face=>face.status==='error'))return;
+ // Too many kept from books long gone: start again rather than grow without end.
+ if(storedWidths.size>WIDTH_STORE_MAX)storedWidths=new Map([...storedWidths].slice(-WIDTH_STORE_MAX/2));
+ try{localStorage.setItem(WIDTH_STORE,JSON.stringify({version:styleVersion(),widths:Object.fromEntries(storedWidths)}));}catch{}
+}
+function knownWidth(html){
+ if(entryWidths.has(html))return entryWidths.get(html);
+ loadStoredWidths();
+ const kept=storedWidths.get(widthKey(html));
+ if(kept!==undefined)entryWidths.set(html,kept);
+ return kept;
+}
+const bookSheet=inner=>`<article class="book-page traditional-book"><aside class="genealogy-side"></aside><aside class="genealogy-branch"></aside><div class="genealogy-body">${inner}</div></article>`;
+const bookRow=inner=>`<section class="genealogy-generation"><h3>世</h3><div class="genealogy-entries">${inner}</div></section>`;
+// How much of a row a sheet has room for, from a sheet laid out off screen.
+function bookRoom(){
  const probe=document.createElement('div');
  probe.style.cssText='position:absolute;left:-20000px;top:0;visibility:hidden';
- const sheet=inner=>`<article class="book-page traditional-book"><aside class="genealogy-side"></aside><aside class="genealogy-branch"></aside><div class="genealogy-body">${inner}</div></article>`;
- const row=inner=>`<section class="genealogy-generation"><h3>世</h3><div class="genealogy-entries">${inner}</div></section>`;
- // Columns not yet measured go a hundred to a row: thousands in one row took
- // the browser three times as long to lay out, for the same widths.
- const unknown=[...entryHTML.values()].filter(html=>!entryWidths.has(html));
- const rows=[];
- // Each in the first of a sheet's BOOK_ROWS rows, as tall as it is in the book.
- const rest=Array.from({length:BOOK_ROWS-1},()=>row('')).join('');
- for(let at=0;at<unknown.length;at+=100)rows.push(sheet(row(unknown.slice(at,at+100).join(''))+rest));
- probe.innerHTML=sheet(row('')+rest)+rows.join('');
+ probe.innerHTML=bookSheet(Array.from({length:BOOK_ROWS},()=>bookRow('')).join(''));
  document.body.append(probe);
  const room=Math.max(120,Math.floor(probe.querySelector('.genealogy-entries').clientWidth));
- const measured=probe.querySelectorAll('article+article [data-book-person]');
- measured.forEach((one,index)=>entryWidths.set(unknown[index],Math.ceil(one.getBoundingClientRect().width)));
  probe.remove();
- const widths=new Map();
- for(const [id,html] of entryHTML)widths.set(id,entryWidths.get(html));
- return {widths,room};
+ return room;
 }
-function bookHTML(people){
+// Lays out the columns not yet known, a hundred to a row (thousands in one row
+// took the browser three times as long, for the same widths), each in the first
+// of a sheet's BOOK_ROWS rows, as tall as it is in the book.
+// The book's type comes in pieces, each fetched the first time one of its
+// characters is set; until it arrives the browser lays the text out in another
+// face, and a width taken then is wrong — the same book came out at 4,138
+// sheets one time and 4,198 the next. So the widths are read only once every
+// piece the columns asked for is in.
+async function measureBookEntries(htmls){
+ const unknown=[...new Set(htmls)].filter(html=>knownWidth(html)===undefined);
+ if(!unknown.length)return;
+ const probe=document.createElement('div');
+ probe.style.cssText='position:absolute;left:-20000px;top:0;visibility:hidden';
+ const rest=Array.from({length:BOOK_ROWS-1},()=>bookRow('')).join('');
+ const sheets=[];
+ for(let at=0;at<unknown.length;at+=100)sheets.push(bookSheet(bookRow(unknown.slice(at,at+100).join(''))+rest));
+ probe.innerHTML=sheets.join('');
+ // Asking for the very characters these columns hold fetches every piece they
+ // need, in both weights the sheet sets; waiting on the page's fonts alone let
+ // a piece asked for by the layout slip past.
+ const text=probe.textContent;
+ await Promise.all(['400','700'].map(weight=>document.fonts.load(`${weight} 11px "Noto Serif KR"`,text).catch(()=>{})));
+ await document.fonts.ready;
+ document.body.append(probe);
+ probe.querySelectorAll('[data-book-person]').forEach((one,index)=>{
+  const width=Math.ceil(one.getBoundingClientRect().width);
+  entryWidths.set(unknown[index],width);
+  storedWidths.set(widthKey(unknown[index]),width);
+ });
+ widthsChanged=true;
+ probe.remove();
+}
+// The book, made a group of 世 rows at a time: BOOK_ROWS rows to a sheet, the
+// last row of a group repeated as the first of the next. A group needs only its
+// own people's widths, so each group's sheets are handed to add() as soon as
+// they are made — the first sheets show at once and the rest follow while the
+// reader reads — with a pause between groups and within a long measuring so the
+// page keeps answering. Returns the number of sheets, or 0 when there is nothing
+// to print; stops early, returning null, once cancelled() says so.
+async function makeBook(people,add,cancelled=()=>false){
+ // A pause that lets the page answer the reader, by a message to itself rather
+ // than a timer: the browser slows a covered window's timers to one a minute,
+ // and the book stopped at 255 of 4,138 sheets while another window was on top.
+ const pause=()=>new Promise(done=>{const channel=new MessageChannel();channel.port1.onmessage=()=>done();channel.port2.postMessage(0);});
  const {byId,surname,married,hostOf}=spouseHosts();
  const printed=outsideTheLine(hostOf);
  const fatherOf=fatherIndex(byId);
  const keys=new Map(book.persons.map(p=>[p.id,columnKey(p,byId,fatherOf)]));
  const columns=people.filter(p=>!printed.has(p.id)).sort((a,b)=>compareKeys(keys.get(a.id),keys.get(b.id)));
- if(!columns.length)return '<p class="empty">인쇄할 기록이 없습니다.</p>';
- const generations=columns.map(p=>p.generation);
- const first=Math.min(...generations),last=Math.max(...generations);
+ if(!columns.length)return 0;
+ let first=Infinity,last=-Infinity;
+ for(const p of columns){first=Math.min(first,p.generation);last=Math.max(last,p.generation);}
  const volume=book.volume?bookWord(`卷之${hanjaNumber(book.volume)}`,`${book.volume}권`):'';
  const origin=book.founder?bookWord('始祖 '+book.founder,'시조 '+scriptText(book.founder)):'';
- const pages=[],sheetTops=[];
  const jumps=pageBreaks(book.page_breaks);
  const adopted=adoptedIds();
  const entryHTML=new Map(columns.map(p=>[p.id,personEntry(p,married.get(p.id)||[],surname,adopted)]));
- const {widths,room}=measureBookEntries(entryHTML);
+ const room=bookRoom();
+ const widthOf=id=>knownWidth(entryHTML.get(id))||40;
  // Whose column each one hangs under: the father, or else the parent on record
  // — through the one they married where that parent married into the line.
  const inBook=new Set(columns.map(p=>p.id)),parentOf=new Map();
@@ -1159,6 +1271,19 @@ function bookHTML(people){
   if(!childrenOf.has(parentOf.get(person.id)))childrenOf.set(parentOf.get(person.id),[]);
   childrenOf.get(parentOf.get(person.id)).push(person);
  }
+ const byGeneration=new Map();
+ for(const p of columns){
+  if(!byGeneration.has(p.generation))byGeneration.set(p.generation,[]);
+  byGeneration.get(p.generation).push(p);
+ }
+ // Each sheet is printed on paper of its own, headed with the page of the
+ // printed book it stands for (617, 618, …) and when it was printed, and footed
+ // with its place among the sheets. The browser's own lines — the app's title,
+ // its address — are left off the paper.
+ // Numbered from the book's first page one sheet at a time, except where the
+ // printed book jumps as a generation begins (31세 660쪽): the sheet that
+ // opens with that generation takes that page, and the count goes on from it.
+ let number=parseInt(book.page,10),count=0;
  // Traditional pages hold six 世 rows and repeat the last one as the next page's
  // first row, so the linking generation appears on both sheets.
  for(let top=first;top<=last;top+=BOOK_ROWS-1){
@@ -1167,19 +1292,30 @@ function bookHTML(people){
   // — unless the printed book picks the line up again on a page of its own at
   // that generation (31세 660쪽): that page is made even before anyone below
   // it is entered, as the book has it.
-  if(top>first&&!columns.some(p=>p.generation>top&&p.generation<top+BOOK_ROWS)&&!jumps.has(top))break;
+  let below=false;
+  for(let g=top+1;g<top+BOOK_ROWS;g++)if(byGeneration.has(g))below=true;
+  if(top>first&&!below&&!jumps.has(top))break;
+  const inGroup=p=>p.generation>=top&&p.generation<top+BOOK_ROWS;
+  const group=[];
+  for(let g=top;g<top+BOOK_ROWS;g++)group.push(...(byGeneration.get(g)||[]));
+  // This group's columns measured, 50 at a time with a pause between, so the
+  // page keeps answering the reader's scrolling while a large group is measured.
+  const htmls=group.map(p=>entryHTML.get(p.id));
+  for(let at=0;at<htmls.length;at+=50){
+   await measureBookEntries(htmls.slice(at,at+50));
+   await pause();if(cancelled())return null;
+  }
   // Each person's column stands where the book would set it: the first child
   // begins under the parent and brothers and sisters follow to the left, each
   // with all of their line below them. The next brother starts only past the
   // whole of the one before, so every column sits under its own parent and no
   // cousin wanders in under an uncle.
-  const inGroup=p=>p.generation>=top&&p.generation<top+BOOK_ROWS;
   const at=new Map(),blocks=new Map();
   const kidsOf=person=>(childrenOf.get(person.id)||[]).filter(inGroup).sort(bySiblings);
   const block=person=>{
    if(!blocks.has(person.id)){
-    blocks.set(person.id,widths.get(person.id)||40);
-    blocks.set(person.id,Math.max(widths.get(person.id)||40,kidsOf(person).reduce((sum,kid)=>sum+block(kid),0)));
+    blocks.set(person.id,widthOf(person.id));
+    blocks.set(person.id,Math.max(widthOf(person.id),kidsOf(person).reduce((sum,kid)=>sum+block(kid),0)));
    }
    return blocks.get(person.id);
   };
@@ -1188,7 +1324,7 @@ function bookHTML(people){
   const fits=(r,w)=>w>=room||Math.floor(r/room)===Math.floor((r+w-1)/room);
   const next=r=>Math.ceil(r/room)*room;
   const place=(person,r)=>{
-   const w=widths.get(person.id)||40,whole=block(person);
+   const w=widthOf(person.id),whole=block(person);
    if(whole<=room?!fits(r,whole):!fits(r,w))r=next(r);
    at.set(person.id,r);
    const kids=kidsOf(person);
@@ -1200,21 +1336,21 @@ function bookHTML(people){
    return Math.max(at.get(person.id)+w,end);
   };
   let end=0;
-  columns.filter(p=>inGroup(p)&&!(parentOf.has(p.id)&&inGroup(byId.get(parentOf.get(p.id)))))
+  group.sort((a,b)=>compareKeys(keys.get(a.id),keys.get(b.id)));
+  group.filter(p=>!(parentOf.has(p.id)&&inGroup(byId.get(parentOf.get(p.id)))))
    .forEach(root=>{end=place(root,end);});
   let reach=0;
-  for(const [id,r] of at)reach=Math.max(reach,r+(widths.get(id)||40));
-  // Who stands on which sheet and in which row, sorted out in one pass over the
-  // columns (filtering them all again for every row of every sheet took minutes
-  // in a book of 23,519).
+  for(const [id,r] of at)reach=Math.max(reach,r+widthOf(id));
+  // Who stands on which sheet and in which row, sorted out in one pass.
   const onSheet=new Map();
-  for(const p of columns){
-   if(!at.has(p.id)||!inGroup(p))continue;
-   const sheet=Math.floor(at.get(p.id)/room),cell=`${sheet}:${p.generation}`;
+  for(const p of group){
+   if(!at.has(p.id))continue;
+   const cell=`${Math.floor(at.get(p.id)/room)}:${p.generation}`;
    if(!onSheet.has(cell))onSheet.set(cell,[]);
    onSheet.get(cell).push(p);
   }
   // What will not go on one sheet runs on over the next, the rows repeated.
+  const made=[];
   for(let sheet=0;sheet<Math.max(1,Math.ceil(reach/room));sheet++){
    const rows=[];
    let any=false;
@@ -1225,33 +1361,32 @@ function bookHTML(people){
     rows.push(`<section class="genealogy-generation"><h3>${bookWord(hanjaNumber(generation)+'世',generation+'세')}</h3><div class="genealogy-entries">${entries}</div></section>`);
    }
    if(!any&&sheet>0)continue;
-   sheetTops.push({top,first:sheet===0});
    // The first sheet carries the book's name and its 파 in two columns at the
    // right, as the book opens; every sheet after it carries them at the left
    // in one column, the name above the 파, and keeps only the 世 at its right.
    const branch=esc(scriptText(book.branch_name||book.bon_gwan||''));
-   const margin=pages.length
+   const margin=count
     ?`<aside class="genealogy-margin"><strong>${esc(scriptText(book.title))}</strong>${branch?`<b>${branch}</b>`:''}${volume?`<span>${esc(volume)}</span>`:''}${origin?`<small>${esc(origin)}</small>`:''}</aside>`
     :`<aside class="genealogy-side"><strong>${esc(scriptText(book.title))}</strong>${volume?`<span>${esc(volume)}</span>`:''}${origin?`<small>${esc(origin)}</small>`:''}</aside><aside class="genealogy-branch">${branch}</aside>`;
-   pages.push(`<article class="book-page traditional-book${pages.length?' margin-left':''}">${margin}<div class="genealogy-body">${rows.join('')}</div></article>`);
+   if(count)number+=1;
+   if(sheet===0&&jumps.has(top))number=jumps.get(top);
+   count+=1;
+   // The count of all the sheets is written in once the last one is made.
+   made.push(`<section class="book-sheet"><div class="sheet-head">`
+    +`<span class="sheet-page">${Number.isFinite(number)?number:''}</span><span class="sheet-date"></span></div>`
+    +`<article class="book-page traditional-book${count>1?' margin-left':''}">${margin}<div class="genealogy-body">${rows.join('')}</div></article>`
+    +`<div class="sheet-foot">${count} / …</div></section>`);
   }
+  if(cancelled())return null;
+  // A large group runs to thousands of sheets: put in a hundred at a time.
+  for(let at=0;at<made.length;at+=100){
+   add(made.slice(at,at+100).join(''),count-made.length+Math.min(at+100,made.length));
+   if(at+100<made.length){await pause();if(cancelled())return null;}
+  }
+  if(top+BOOK_ROWS-1<=last){await pause();if(cancelled())return null;}
  }
- // Each sheet is printed on paper of its own, headed with the page of the
- // printed book it stands for (617, 618, …) and when it was printed, and footed
- // with its place among the sheets. The browser's own lines — the app's title,
- // its address — are left off the paper.
- // Numbered from the book's first page one sheet at a time, except where the
- // printed book jumps as a generation begins (31세 660쪽): the sheet that
- // opens with that generation takes that page, and the count goes on from it.
- let number=parseInt(book.page,10);
- const numbers=pages.map((page,index)=>{
-  if(index)number+=1;
-  if(sheetTops[index].first&&jumps.has(sheetTops[index].top))number=jumps.get(sheetTops[index].top);
-  return Number.isFinite(number)?number:'';
- });
- return pages.map((page,index)=>`<section class="book-sheet"><div class="sheet-head">`
-  +`<span class="sheet-page">${numbers[index]}</span><span class="sheet-date"></span></div>${page}`
-  +`<div class="sheet-foot">${index+1} / ${pages.length}</div></section>`).join('');
+ saveStoredWidths();
+ return count;
 }
 // The moment of printing, as the sheet heads it: 2026. 9. 25. 오후 10:50.
 function stampSheets(){
@@ -1419,6 +1554,7 @@ window.addEventListener('resize',()=>fitFrame());
 // page goes on below it, and the count of those taken so far.
 const FOOT_REST_TURNS=2;
 const footRest={count:0,last:0};
+let refitZoom=()=>{};
 function bindZoom(key){
  const scroll=$('.zoom-scroll'),sizer=$('.zoom-sizer'),body=$('.zoom-body'),level=$('.zoom-level');
  if(!scroll)return;
@@ -1432,7 +1568,7 @@ function bindZoom(key){
  bindFrame();
  const wasAt=zoomScrollAt.get(key);
  body.style.transform='none';
- const base={w:body.scrollWidth,h:body.scrollHeight};
+ let base={w:body.scrollWidth,h:body.scrollHeight};
  let zoom=1;
  try{zoom=Number(localStorage.getItem('jocbo.zoom.'+key))||1;}catch{}
  const apply=(next,pointerX,pointerY)=>{
@@ -1452,8 +1588,34 @@ function bindZoom(key){
  };
  apply(zoom);
  fitFrame();
- if(wasAt){scroll.scrollLeft=wasAt.left;scroll.scrollTop=wasAt.top;}
- scroll.addEventListener('scroll',()=>zoomScrollAt.set(key,{left:scroll.scrollLeft,top:scroll.scrollTop}));
+ // Where the reader was, put back as soon as the drawing reaches that far: a
+ // book still being made may not yet. Their own scrolling or dragging first
+ // wins.
+ let goBack=wasAt||null;
+ const tryGoBack=()=>{
+  if(!goBack)return;
+  if(scroll.scrollHeight-scroll.clientHeight<goBack.top-1||scroll.scrollWidth-scroll.clientWidth<goBack.left-1)return;
+  restoring=true;
+  scroll.scrollLeft=goBack.left;scroll.scrollTop=goBack.top;
+  goBack=null;
+ };
+ let restoring=false;
+ tryGoBack();
+ // Sheets added to a book being made: the size the zoom scales from grows.
+ refitZoom=()=>{
+  const shown=body.style.transform;
+  body.style.transform='none';
+  base={w:body.scrollWidth,h:body.scrollHeight};
+  body.style.transform=shown;
+  sizer.style.width=Math.round(base.w*zoom)+'px';
+  sizer.style.height=Math.round(base.h*zoom)+'px';
+  tryGoBack();
+ };
+ scroll.addEventListener('scroll',()=>{
+  if(!restoring&&goBack)goBack=null;
+  restoring=false;
+  zoomScrollAt.set(key,{left:scroll.scrollLeft,top:scroll.scrollTop});
+ });
  // Dragging the canvas beats reaching for the scrollbar once the tree is wider
  // than the window. The plain wheel keeps scrolling; Ctrl with it zooms about the
  // pointer, which stays put while everything around it grows.
@@ -2617,7 +2779,16 @@ $('#relationForm').onsubmit=e=>{
  if(!id){message('기준 인물 선택 필요','error');return;}
  addRelative(form.elements.kind.value,id);
 };
-$('#print').onclick=()=>{view='book';$('#search').value='';render();stampSheets();window.print();};
+// Every sheet has to be made before the paper is: the redraw notice stays up
+// until the last one is in.
+$('#print').onclick=async()=>{
+ view='book';$('#search').value='';
+ const wait=$('#drawWait');
+ wait.hidden=false;
+ await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,30)));
+ try{render();await bookReady;}finally{wait.hidden=true;}
+ stampSheets();window.print();
+};
 // The tree goes on one landscape sheet, shrunk to fit whatever its size, with
 // the book's name and the moment of printing above it. The + handles and the
 // screen's controls stay off the paper.

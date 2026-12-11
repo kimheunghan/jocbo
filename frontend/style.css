@@ -206,6 +206,33 @@ header small {
   font-weight: 400;
 }
 
+/* Under the sheets of a large book while the later ones are still being made. */
+.book-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 680px;
+  margin: 26px 0 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.book-progress i {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+}
+
+@media print {
+  .book-progress {
+    display: none;
+  }
+}
+
 .draw-wait i {
   width: 30px;
   height: 30px;
