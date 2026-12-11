@@ -66,12 +66,20 @@ let hanjaReadings=null;
 // Three switches: the records on the page, the sidebar's own list and edit
 // boxes, and the windows that cover them. Each stands alone, because reading one
 // of them in hangul should not turn the others over with it.
-let scriptMode='hanja',sideScriptMode='hanja',dialogScriptMode='hanja';
+// A fourth, for the 기록 on the sheet and the tree, lets a note keep its 원문 in
+// hanja while the names read in hangul; it turns over with the page's own
+// switches and alone with its own. noteBreaks starts each line of a note (one
+// GEDCOM NOTE each) on a column of its own on the sheet.
+let scriptMode='hanja',sideScriptMode='hanja',dialogScriptMode='hanja',noteScriptMode='hanja',noteBreaks=false;
 try{
  scriptMode=localStorage.getItem('jocbo.script')==='hangul'?'hangul':'hanja';
  sideScriptMode=localStorage.getItem('jocbo.sideScript')==='hangul'?'hangul':'hanja';
  dialogScriptMode=localStorage.getItem('jocbo.dialogScript')==='hangul'?'hangul':'hanja';
+ const note=localStorage.getItem('jocbo.noteScript');
+ noteScriptMode=note?(note==='hangul'?'hangul':'hanja'):scriptMode;
+ noteBreaks=localStorage.getItem('jocbo.noteBreaks')==='1';
 }catch{}
+function noteText(text){return noteScriptMode==='hangul'?(readingOf(text)||text):text;}
 async function loadHanjaDict(){
  if(hanjaReadings)return hanjaReadings;
  hanjaReadings=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전을 불러오지 못했습니다.');return r.json();});
@@ -188,7 +196,8 @@ function paintReadings(){
 const SCRIPT_SWITCHES={
  page:{key:'jocbo.script',get:()=>scriptMode,set:mode=>{scriptMode=mode;}},
  side:{key:'jocbo.sideScript',get:()=>sideScriptMode,set:mode=>{sideScriptMode=mode;}},
- dialog:{key:'jocbo.dialogScript',get:()=>dialogScriptMode,set:mode=>{dialogScriptMode=mode;}}
+ dialog:{key:'jocbo.dialogScript',get:()=>dialogScriptMode,set:mode=>{dialogScriptMode=mode;}},
+ note:{key:'jocbo.noteScript',get:()=>noteScriptMode,set:mode=>{noteScriptMode=mode;}}
 };
 async function toggleScript(button){
  await busy(button,'불러오는 중…',loadHanjaDict).catch(err=>message(err.message,'error'));
@@ -197,13 +206,18 @@ async function toggleScript(button){
  const mode=switcher.get()==='hangul'?'hanja':'hangul';
  // The 한글/漢字 switch under the title turns everything over at once — the
  // sidebar and the windows too; the smaller switches still turn their own part.
- const turned=button.classList.contains('title-script')?Object.values(SCRIPT_SWITCHES):[switcher];
+ // The page's switch beside the view tabs takes the 기록 with it, as it always
+ // has; the 기록 switch turns the 기록 alone.
+ const turned=button.classList.contains('title-script')?Object.values(SCRIPT_SWITCHES)
+  :which==='page'?[switcher,SCRIPT_SWITCHES.note]:[switcher];
  for(const one of turned){one.set(mode);try{localStorage.setItem(one.key,mode);}catch{}}
  paintScriptToggle();
  if(turned.length>1){paintPersonScript();paintRelativeBanner();paintNewBookFields();paintScanScript();}
  // A window's switch turns that window over and leaves the page behind it alone.
  if(which==='dialog'){paintPersonScript();paintRelativeBanner();paintNewBookFields();paintScanScript();return;}
- await loadBooks(book?book.id:undefined);
+ // The 기록 switch changes only how the view is drawn: no need to fetch the book again.
+ if(which==='note'){await drawing(render);return;}
+ await drawing(()=>loadBooks(book?book.id:undefined));
 }
 // One switch beside the view tabs, one the windows share, and the sidebar's own.
 document.querySelectorAll('[data-script-toggle]').forEach(button=>{
@@ -232,7 +246,8 @@ function paintScriptToggle(){
    button.innerHTML=`<span class="${mode==='hangul'?'on':''}">한글</span><span class="${mode==='hangul'?'':'on'}">漢字</span>`;
    button.title=mode==='hangul'?'한자로 보기':'한글로 보기';
    button.setAttribute('aria-label',`표기 전환 — 지금 ${mode==='hangul'?'한글':'한자'}`);
-  }else button.textContent=mode==='hangul'?'한자로 보기':'한글로 보기';
+  }else if(button.dataset.scriptToggle==='note')button.textContent=mode==='hangul'?'기록 원문으로 보기':'기록 한글로 보기';
+  else button.textContent=mode==='hangul'?'한자로 보기':'한글로 보기';
   button.setAttribute('aria-pressed',String(mode==='hangul'));
  });
 }
@@ -487,6 +502,16 @@ async function paintPlan(){
 }
 function run(fn){return async e=>{try{message('');await fn(e);}catch(err){if(!err.quiet)message(err.message,'error');}};}
 function formData(form){return Object.fromEntries(new FormData(form));}
+// A large book takes seconds to draw again, and the page cannot answer while it
+// does: the reader is told so first, and the notice is painted before the work.
+const DRAW_WAIT_FROM=500;
+async function drawing(task){
+ const wait=$('#drawWait');
+ if(!wait||(book?.persons?.length||0)<DRAW_WAIT_FROM)return task();
+ wait.hidden=false;
+ await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,30)));
+ try{return await task();}finally{wait.hidden=true;}
+}
 async function busy(button, label, task){const original=button.textContent;button.disabled=true;button.classList.add('busy');button.textContent=label;try{return await task();}finally{button.disabled=false;button.classList.remove('busy');button.textContent=original;}}
 function dialogError(text='', field){const el=$('#personError');el.classList.remove('success');el.textContent=text;el.hidden=!text;$('#personForm').querySelectorAll('[aria-invalid]').forEach(x=>x.removeAttribute('aria-invalid'));if(field){field.setAttribute('aria-invalid','true');field.focus();}}
 // Every rule a date has to keep, in one place and asked first. The form carries
@@ -597,7 +622,7 @@ $('#search').oninput=()=>{render();renderRelations();};
 // is read-only until it is taken hold of, and again once it is left empty.
 for(const type of ['pointerdown','focus'])$('#search').addEventListener(type,()=>$('#search').removeAttribute('readonly'));
 $('#search').addEventListener('blur',()=>{if(!$('#search').value)$('#search').setAttribute('readonly','');});
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;render();});
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=()=>{view=b.dataset.view;drawing(render);});
 function personName(id){return book.persons.find(p=>p.id===id)?.korean_name||'';}
 function relationName(id){const p=book.persons.find(person=>person.id===id);return p?bothNames(p):'';}
 function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||n>99)return String(value||'');const digits='零一二三四五六七八九';if(n<10)return digits[n];if(n===10)return '十';const tens=n>19?digits[Math.floor(n/10)]+'十':'十';return tens+(n%10?digits[n%10]:'');}
@@ -626,7 +651,7 @@ function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classLis
   };
  }
  if(view==='tree'){renderTree(book.persons);markFound(q?people[0]:null,'[data-tree-person]');return;}
- if(view==='book'){const sheets=bookHTML(book.persons);$('#view').innerHTML=sheets.includes('traditional-book')?wrapZoom(sheets):sheets;bindZoom('book');markFound(q?people[0]:null,'[data-book-person]');return;}
+ if(view==='book'){const sheets=bookHTML(book.persons),drawn=sheets.includes('traditional-book');$('#view').innerHTML=drawn?bookOptionsHTML()+wrapZoom(sheets):sheets;if(drawn)bindNoteOptions();bindZoom('book');markFound(q?people[0]:null,'[data-book-person]');return;}
  $('#view').innerHTML=people.length?'<div class="cards">'+inBookOrder(people).map(personCard).join('')+'</div>':'<p class="empty">등록된 인물 없음</p>';
  document.querySelectorAll('[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person)));
 }
@@ -715,21 +740,22 @@ function lineageScore(person,parentTargets,surname){
 function spousePhrase(spouse,index=0){
  const hanja=spouse.hanja_name||'',surname=hanja.slice(0,1),given=hanja.slice(1);
  const born=bookDate(spouse.birth_date,'生'),died=bookDate(spouse.death_date,'卒');
- const own=noteWithoutRite(spouse.note,spouse.death_date);
- const note=scriptMode==='hangul'?(readingOf(own)||own):own;
+ const note=noteText(noteWithoutRite(spouse.note,spouse.death_date));
  const tail=[note,born,died].filter(Boolean).join(' ');
+ // With 기록 줄바꿈 on, the note's own lines stay; any other run of space is one.
+ const tidy=text=>noteBreaks?text.replace(/[^\S\n]+/g,' ').replace(/ ?\n ?/g,'\n').trim():text.replace(/\s+/g,' ').trim();
  if(spouse.gender==='남'){
   const origin=spouse.bon_gwan?`${scriptText(spouse.bon_gwan)}${bookWord('人',' 사람')}`:'';
   const name=scriptMode==='hangul'?spouse.korean_name:`${hanja||spouse.korean_name}(${spouse.korean_name})`;
-  return `${bookWord('夫','남편 ')}${name} ${origin} ${tail}`.replace(/\s+/g,' ').trim();
+  return tidy(`${bookWord('夫','남편 ')}${name} ${origin} ${tail}`);
  }
  // 둘째 이후의 부인은 繼配(후처)로 적습니다.
  if(scriptMode==='hangul'){
   const clan=spouse.bon_gwan?`${readingOf(spouse.bon_gwan)||spouse.bon_gwan} `:'';
-  return `${index>0?'후처':'배우자'} ${clan}${spouse.korean_name} ${tail}`.replace(/\s+/g,' ').trim();
+  return tidy(`${index>0?'후처':'배우자'} ${clan}${spouse.korean_name} ${tail}`);
  }
  const body=spouse.bon_gwan&&given?`${spouse.bon_gwan}${surname}氏${given}`:(hanja||spouse.korean_name);
- return `${index>0?'繼配':'配'}${body}(${spouse.korean_name}) ${tail}`.replace(/\s+/g,' ').trim();
+ return tidy(`${index>0?'繼配':'配'}${body}(${spouse.korean_name}) ${tail}`);
 }
 // The book drops the clan surname from a lineage member's own name and keeps it
 // only for a married-in spouse, who belongs to another clan.
@@ -750,14 +776,15 @@ function personEntry(person,spouses,surname,adopted=adoptedIds()){
   :(person.gender==='여'?bookWord('女','딸'):bookWord('子','아들'));
  const name=lineName(person,surname);
  const lines=[bookDate(person.birth_date,'生'),bookDate(person.death_date,'卒')].filter(Boolean);
- const own=noteWithoutRite(person.note,person.death_date);
- const note=hangul?(readingOf(own)||own):own;
+ const note=noteText(noteWithoutRite(person.note,person.death_date)).trim();
+ // 기록 줄바꿈: each line of the note opens a column of its own.
+ const broken=noteBreaks?' broken':'';
  return `<section class="genealogy-person" data-book-person="${person.id}"><strong><i>${prefix}</i>`
   +`${esc(hangul?name.korean:name.hanja)}<em>${esc(hangul?name.hanja:name.korean)}</em></strong>`
   +lines.map(line=>`<span>${evenText(line)}</span>`).join('')
-  +(note?`<span class="genealogy-note">${evenText(note)}</span>`:'')
-  +spouses.filter(spouse=>spouse.gender!=='남').map((spouse,index)=>`<span>${evenText(spousePhrase(spouse,index))}</span>`).join('')
-  +spouses.filter(spouse=>spouse.gender==='남').map(spouse=>`<span>${evenText(spousePhrase(spouse))}</span>`).join('')
+  +(note?`<span class="genealogy-note${broken}">${evenText(note)}</span>`:'')
+  +spouses.filter(spouse=>spouse.gender!=='남').map((spouse,index)=>`<span${broken?' class="broken"':''}>${evenText(spousePhrase(spouse,index))}</span>`).join('')
+  +spouses.filter(spouse=>spouse.gender==='남').map(spouse=>`<span${broken?' class="broken"':''}>${evenText(spousePhrase(spouse))}</span>`).join('')
   +'</section>';
 }
 // Columns are printed in the book's own order: each father's children stand under
@@ -1109,8 +1136,26 @@ function treeDetails(person,outside){
 }
 function treeOptionsHTML(){
  return `<form id="treeOptions" class="tree-options"><strong>표시 항목</strong>${TREE_FIELDS.map(([name,label])=>
-  `<label><input type="checkbox" name="${name}"${treeOptions[name]?' checked':''}>${label}</label>`).join('')}</form>`
-  ;
+  `<label><input type="checkbox" name="${name}"${treeOptions[name]?' checked':''}>${label}</label>`).join('')}`
+  +(treeOptions.note?noteScriptButton():'')+'</form>';
+}
+// The 기록 switch: the note in 원문 or read in hangul, apart from the names.
+function noteScriptButton(){
+ return `<button type="button" class="secondary note-script" data-script-toggle="note">${noteScriptMode==='hangul'?'기록 원문으로 보기':'기록 한글로 보기'}</button>`;
+}
+function bookOptionsHTML(){
+ return `<form id="bookOptions" class="tree-options"><strong>기록</strong>${noteScriptButton()}`
+  +`<label title="GEDCOM의 NOTE처럼 기록이 여러 줄이면 줄마다 새 열에서 시작합니다."><input type="checkbox" name="noteBreaks"${noteBreaks?' checked':''}>줄마다 새 열에서 시작</label></form>`;
+}
+function bindNoteOptions(){
+ const form=$('#bookOptions');
+ document.querySelectorAll('#view .note-script').forEach(button=>{button.onclick=()=>toggleScript(button);});
+ if(form)form.onchange=event=>{
+  if(event.target.name!=='noteBreaks')return;
+  noteBreaks=event.target.checked;
+  try{localStorage.setItem('jocbo.noteBreaks',noteBreaks?'1':'0');}catch{}
+  drawing(render);
+ };
 }
 function treeLegendHTML(){
  const clan=book?[book.bon_gwan,book.clan_name].filter(Boolean).map(scriptText).join(' '):'';
@@ -1553,7 +1598,7 @@ function renderTree(people){
    +(treeOptions.photo?`<span class="tree-photo">${photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:''}</span>`:'')
    +`<strong>${esc(displayName(p).primary)}${roles.has(p.id)?`<em class="tree-role">${esc(roles.get(p.id))}</em>`:''}</strong>`
    +treeDetails(p,outside.has(p.id)).map(row=>`<span class="tree-line">${esc(row)}</span>`).join('')
-   +(treeOptions.note?`<small>${esc(scriptText(p.note||''))}</small>`:'')
+   +(treeOptions.note?`<small>${esc(noteText(p.note||''))}</small>`:'')
    +'</div>'
    +addButton(p.id,'parent','+')+addButton(p.id,'child','+')
    +addButton(p.id,'spouse','+')+addButton(p.id,'sibling','+',!parentsOf.has(p.id))
@@ -1582,10 +1627,11 @@ function renderTree(people){
  document.querySelectorAll('[data-add]').forEach(node=>node.onclick=()=>addRelative(node.dataset.add,Number(node.dataset.person)));
 }
 function bindTreeOptions(){
+ bindNoteOptions();
  $('#treeOptions').onchange=event=>{
   treeOptions[event.target.name]=event.target.checked;
   saveTreeOptions();
-  render();
+  drawing(render);
  };
 }
 // Set while the person dialog is opened from a + button on a tree card, so saving

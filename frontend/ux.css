@@ -1048,6 +1048,11 @@ body.view-full .zoom-bar .zoom-script {
   line-height: 1.35;
 }
 
+/* 기록 줄바꿈: a line of the note (one GEDCOM NOTE) starts a column of its own. */
+.genealogy-person .broken {
+  white-space: pre-line;
+}
+
 .genealogy-empty {
   margin: auto;
   color: var(--ink-faint);
