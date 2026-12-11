@@ -242,7 +242,10 @@ function paintScriptToggle(){
 }
 // A person's 본관 is a stored hanja value like the book's, so it reads in the
 // chosen script and remembers what it was shown as before it is saved.
-const PERSON_SCRIPT_FIELDS=['bon_gwan','note'];
+// The 기록 / 생애 box is not among them: a box being written in shows what is
+// stored, as it is, so an edit made while it read in hangul cannot overwrite the
+// 원문's hanja.
+const PERSON_SCRIPT_FIELDS=['bon_gwan'];
 function setPersonScriptField(name,value){
  const input=$('#personForm').elements[name];
  if(!input)return;
@@ -260,7 +263,8 @@ function paintGenderScript(){
 }
 function setPersonScriptFields(person){
  setPersonScriptField('bon_gwan',person.bon_gwan);
- setPersonScriptField('note',person.note);
+ const note=$('#personForm').elements.note;
+ if(note)note.value=person.note||'';
  paintGenderScript();
 }
 function paintPersonScript(){
@@ -795,6 +799,17 @@ function noteWithoutRite(note,death){
   return kept.length?[kept.join(' · ')]:[];
  }).join('\n');
 }
+// A note line that says only the person's own 世 (1世, 一世, 1세), put there to
+// check the GEDCOM, repeats the 世 column beside it: the sheet leaves it out. A
+// line that names another 世 stays, since it points at a mistake.
+function noteWithoutGeneration(note,generation){
+ return String(note||'').split('\n').filter(line=>{
+  const mark=/^\s*(\d+|[〇○零一二三四五六七八九十百]+)\s*[世세]\s*$/.exec(line);
+  if(!mark)return true;
+  const count=/^\d+$/.test(mark[1])?Number(mark[1]):hanjaValue(mark[1]);
+  return count!==Number(generation);
+ }).join('\n');
+}
 function bookWord(hanja,hangul){return scriptMode==='hangul'?hangul:hanja;}
 function clanSurname(){const hanja=(book.clan_name||'').replace(/[氏씨\s]/g,'');return {hanja:/[一-鿿]/.test(hanja)?hanja[0]:'',korean:/[가-힣]/.test(hanja)?hanja[0]:''};}
 // A married-in spouse shares the row with the lineage member but is printed inside
@@ -846,7 +861,7 @@ function personEntry(person,spouses,surname,adopted=adoptedIds()){
   :(person.gender==='여'?bookWord('女','딸'):bookWord('子','아들'));
  const name=lineName(person,surname);
  const lines=[bookDate(person.birth_date,'生'),bookDate(person.death_date,'卒')].filter(Boolean);
- const note=noteText(noteWithoutRite(person.note,person.death_date)).trim();
+ const note=noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
  // 기록 줄바꿈: each line of the note opens a column of its own.
  const broken=noteBreaks?' broken':'';
  return `<section class="genealogy-person" data-book-person="${person.id}"><strong><i>${prefix}</i>`
