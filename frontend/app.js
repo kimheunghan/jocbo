@@ -3990,15 +3990,25 @@ function treePrintScale(){
 }
 // Where to cut a length into sheets: as near the sheet's end as can be without
 // running through a card, else at the sheet's end.
+// 카드 자리는 한 번 정렬해 겹친 것끼리 합쳐 두고 나눠 찾기로 봅니다. 전에는 자를 자리마다 모든 카드를
+// 처음부터 훑어, 30만 명을 50%로 인쇄하면 화면이 1분 넘게 멈추고 × 닫기도 듣지 않았습니다(2026-12-13
+// 사장님). 카드를 지나지 않는 자리는 합친 묶음의 시작뿐이므로, 고르는 자리는 전과 같습니다.
 function treeCuts(spans,length,size){
+ const merged=[];
+ for(const [a,b] of spans.slice().sort((p,q)=>p[0]-q[0])){
+  const last=merged[merged.length-1];
+  if(last&&a<last[1]){if(b>last[1])last[1]=b;}else merged.push([a,b]);
+ }
+ // 시작이 c보다 작은 마지막 묶음의 번호(없으면 -1).
+ const before=c=>{let lo=0,hi=merged.length;while(lo<hi){const mid=(lo+hi)>>1;if(merged[mid][0]<c)lo=mid+1;else hi=mid;}return lo-1;};
+ const inside=c=>{const i=before(c);return i>=0&&c<merged[i][1];};
  const cuts=[];let from=0;
  while(from<length){
   let to=from+size;
   if(to>=length){cuts.push([from,length]);break;}
-  const inside=c=>spans.some(([a,b])=>a<c&&c<b);
   if(inside(to)){
-   const free=spans.map(([a])=>a).filter(c=>c>from+size/3&&c<to&&!inside(c));
-   if(free.length)to=highest(free);
+   const i=before(to);
+   if(i>=0&&merged[i][0]>from+size/3)to=merged[i][0];
   }
   cuts.push([from,to]);from=to;
  }
@@ -4017,15 +4027,21 @@ async function treePrintHTML(cancelled=()=>false){
  // The pages are worked out, not drawn on screen one after another; what the
  // whole book says about everyone is gone through once for all of them.
  view='tree';render();
- treeFactsHeld=null;treeFactsHeld=treeFacts();
  treePrintCancelled=cancelled;treePrintBreath=performance.now();
- try{return await treePrintPages();}
+ // 큰 걸음 사이마다 화면에 차례를 넘겨, 그 사이에 누른 × 닫기가 바로 듣게 합니다.
+ try{
+  await treePrintBreathe();
+  treeFactsHeld=null;treeFactsHeld=treeFacts();
+  await treePrintBreathe();
+  return await treePrintPages();
+ }
  catch(err){if(err===TREE_PRINT_STOP)return [];throw err;}
  finally{treeFactsHeld=null;treePrintCancelled=()=>false;render();}
 }
 async function treePrintPages(){
  if(!book.persons.length)return [];
  const all=treeLayout(book.persons);
+ await treePrintBreathe();
  const W=all.width,H=all.height;
  const tall=TREE_SHEET.height/H<TREE_READABLE;
  const sheet=tall?TREE_SHEET_TALL:TREE_SHEET;
@@ -4075,9 +4091,12 @@ async function treePrintPages(){
    const lines=all.lines.filter(l=>l.y2>=y0&&l.y1<=y1);
    const cards=all.placedCards.filter(p=>{const a=all.pos.get(p.id);return a.y<y1&&a.y+all.nodeH>y0;});
    const rowLayout={...all,lines,placedCards:cards};
+   // 이 줄에 서 있는 카드의 가운데 x를 정렬해 두고, 칸마다 나눠 찾기로 봅니다(칸마다 모두 훑지 않음).
+   const centers=inRow.filter(a=>a.y+all.nodeH/2>=y0&&a.y+all.nodeH/2<y1).map(a=>a.x+all.nodeW/2).sort((p,q)=>p-q);
+   const standsIn=(x0,x1)=>{let lo=0,hi=centers.length;while(lo<hi){const mid=(lo+hi)>>1;if(centers[mid]<x0)lo=mid+1;else hi=mid;}return lo<centers.length&&centers[lo]<x1;};
    treeCuts(inRow.map(a=>[a.x,a.x+all.nodeW]),all.width,tw).forEach(([x0,x1],col)=>{
     // A sheet is kept when someone stands on it, not when a card's edge reaches in.
-    if(!inRow.some(a=>a.x+all.nodeW/2>=x0&&a.x+all.nodeW/2<x1&&a.y+all.nodeH/2>=y0&&a.y+all.nodeH/2<y1))return;
+    if(!standsIn(x0,x1))return;
     tiles.push({part:rowLayout,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed,place:`${row+1}째 줄 · ${col+1}째 칸`});
    });
   }
