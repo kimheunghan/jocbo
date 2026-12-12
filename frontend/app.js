@@ -725,8 +725,10 @@ function searchAsTyped(){return !book||book.persons.length<SEARCH_AS_TYPED;}
 $('#search').oninput=()=>{
  clearTimeout(searchTimer);
  if(searchAsTyped()||!$('#search').value.trim()){searchTimer=setTimeout(searchChanged,250);return;}
- searchNotice.hidden=false;
- searchNotice.innerHTML=`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 인물이 많은 족보라 Enter 또는 [검색]을 누르면 찾습니다.</span>`;
+ searchTimer=setTimeout(()=>{
+  const q=$('#search').value.toLowerCase().trim();
+  if(q)paintSearchNotice(q,book.persons.filter(p=>searchMatches(p,q)),true);
+ },250);
 };
 $('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchChanged();};
 // Enter looks at once. The cursor stays in the box, at the end of what was typed,
@@ -777,11 +779,14 @@ function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classLis
 }
 // A search narrows the list. The tree and the book are drawings of the whole
 // family, so they keep everyone and move to the person who was found instead.
-function paintSearchNotice(q,people){
+// waiting: 큰 족보에서 입력만 하고 아직 Enter·[검색]을 누르지 않은 때. 찾은 인원 수는 그대로 보이고
+// (세는 데 23,519명도 0.1초 안), 목록·그림은 누를 때 바뀐다고 덧붙입니다.
+function paintSearchNotice(q,people,waiting){
  searchNotice.hidden=!q;
  if(!q)return;
- searchNotice.innerHTML=(view==='people'
-  ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length}명 중 <strong>${people.length}명</strong></span>`
+ searchNotice.innerHTML=(view==='people'||waiting
+  ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length}명 중 <strong>${people.length}명</strong>`
+   +(waiting?` · Enter 또는 [검색]을 누르면 ${view==='people'?'목록에 보입니다':'그 위치로 옮깁니다'}.`:'')+'</span>'
   :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?'<strong>'+esc(displayName(people[0]).primary)+'</strong> 위치로 이동':'결과 없음'}</span>`)
   +'<button type="button" id="clearSearch">전체 보기</button>';
  // Clearing the box puts the list back and takes the ring off the tree.
