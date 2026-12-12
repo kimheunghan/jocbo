@@ -3104,7 +3104,7 @@ async function startPrint(target){
  printBusy(true);
  printStatus('준비하는 중입니다…');
  let job;
- try{job=await api('/print','POST',{kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings});}
+ try{job=await api('/print','POST',{kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1});}
  catch(err){printBusy(false);printStatus(err.message,'error');return;}
  printJob=job.id;
  const watch=async()=>{

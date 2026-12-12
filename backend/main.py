@@ -1050,6 +1050,7 @@ class PrintJob(BaseModel):
     copies: int = Field(1, ge=1, le=99)
     pages: str = Field('', max_length=200)
     settings: dict[str, str] = {}
+    scale: float = Field(1.0, ge=0.5, le=4.0)
 
 def printing_here(request: Request):
     from backend import printing
@@ -1073,7 +1074,7 @@ def print_start(data: PrintJob, request: Request, uid=Depends(auth)):
     settings = {k: v for k, v in data.settings.items() if k.startswith('jocbo.')}
     job = printing.start(base=str(request.base_url), token=request.cookies.get('session', ''), kind=data.kind,
                          book_id=data.book_id, title=title, settings=settings, pages=data.pages,
-                         target=data.target, printer=data.printer, copies=data.copies)
+                         target=data.target, printer=data.printer, copies=data.copies, scale=data.scale)
     return job.state()
 
 @app.get('/api/print/{job_id}')

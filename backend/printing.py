@@ -119,6 +119,25 @@ def chunks(pages, parts=1):
     return runs
 
 
+# 장 하나가 종이 한 장인 요소: printPrepare가 세는 것과 같습니다.
+SHEETS = {'book': '#view .book-sheet', 'tree': '.tree-print-pages .tree-page'}
+
+
+def trimmed(data, pages):
+    """숨긴 장 뒤에 빈 종이가 하나 붙어 나오면 떼어 냅니다."""
+    from pypdf import PdfReader, PdfWriter
+    import io
+    reader = PdfReader(io.BytesIO(data))
+    if len(reader.pages) <= pages:
+        return data
+    writer = PdfWriter()
+    for page in reader.pages[:pages]:
+        writer.add_page(page)
+    out = io.BytesIO()
+    writer.write(out)
+    return out.getvalue()
+
+
 class Tab:
     def __init__(self, port):
         import websocket
@@ -151,8 +170,9 @@ class Tab:
 
 
 class Job:
-    def __init__(self, base, token, kind, book_id, title, settings, pages, target, printer, copies):
+    def __init__(self, base, token, kind, book_id, title, settings, pages, target, printer, copies, scale=1.0):
         self.id = uuid.uuid4().hex
+        self.scale = min(4.0, max(0.5, float(scale or 1)))
         self.base, self.token, self.kind, self.book_id = base.rstrip('/'), token, kind, book_id
         self.title, self.settings, self.pages_text = title, settings, pages
         self.target, self.printer, self.copies = target, printer, copies
@@ -178,6 +198,10 @@ class Job:
         tab.call('Network.enable')
         tab.call('Network.setCookie', name='session', value=self.token, url=self.base)
         tab.call('Page.enable')
+        # 화면과 같은 배율로: 배율이 다르면 글자 폭이 조금 달리 재어져 장 나누는 자리가
+        # 바뀝니다(125% 화면 556장 → 100% 탭 557장). 같은 배율이면 재어 둔 폭도 그대로 씁니다.
+        tab.call('Emulation.setDeviceMetricsOverride', width=1280, height=900,
+                 deviceScaleFactor=self.scale, mobile=False)
         # 설정은 같은 주소의 저장소에 먼저 넣고 앱을 엽니다(가벼운 그림 한 장으로).
         tab.call('Page.navigate', url=self.base + '/icon.png')
         for _ in range(100):
@@ -260,12 +284,17 @@ class Job:
                         i = queue.pop(0)
                     run = runs[i]
                     try:
+                        # 이 덩이의 장만 남기고 나머지는 숨깁니다: 브라우저는 PDF를 만들 때마다
+                        # 문서 전체를 다시 배치하므로, 556장 중 5장도 556장 몫의 시간이 걸렸습니다.
+                        tab.js('((sel,a,b)=>{const all=document.querySelectorAll(sel);all.forEach((s,i)=>{'
+                               's.style.display=(i+1>=a&&i+1<=b)?"":"none";s.style.breakAfter=(i+1===b)?"auto":"";});'
+                               'return all.length;})(%s,%d,%d)' % (json.dumps(SHEETS[self.kind]), run[0], run[-1]))
                         r = tab.call('Page.printToPDF', preferCSSPageSize=True, printBackground=True,
-                                     pageRanges=f'{run[0]}-{run[-1]}', transferMode='ReturnAsBase64')
+                                     transferMode='ReturnAsBase64')
                     except Exception as e:
                         failure.append(e)
                         return
-                    parts[i] = base64.b64decode(r['data'])
+                    parts[i] = trimmed(base64.b64decode(r['data']), len(run))
                     with lock:
                         self.done += len(run)
             ths = [threading.Thread(target=work, args=(t,)) for t in tabs]
