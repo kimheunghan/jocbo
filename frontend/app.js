@@ -3059,7 +3059,11 @@ $('#print').onclick=async()=>{
  view='book';$('#search').value='';
  openPrintLayer('book');
  await nextPaint();
- render();await bookReady;
+ render();
+ // The preview opens on the first sheet, whole, wherever the book was scrolled to.
+ const frame=$('#view .zoom-scroll');
+ if(frame)frame.scrollTo(0,0);
+ await bookReady;
  if(printLayerKind==='book')printLayerReady(document.querySelectorAll('#view .book-sheet').length);
 };
 // The tree goes on one landscape sheet, shrunk to fit whatever its size, with
