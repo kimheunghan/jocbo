@@ -928,6 +928,13 @@ body.view-full .zoom-bar .zoom-script {
   }
 }
 
+/* 긴 족보책: 화면에는 지금 부분(1만 장)만. 인쇄에는 영향 없음. */
+@media screen {
+  .book-group.book-off {
+    display: none;
+  }
+}
+
 /* On paper the batches are not there: the sheets follow one another as before. */
 @media print {
   .book-group {
@@ -3522,38 +3529,22 @@ dialog .form-error { position: relative; padding-right: 44px; }
 /* 기록/생애 아래의 한글 읽기(한글로 보기일 때만, 고칠 수 없음) */
 .note-reading {
   display: block;
-  max-height: 160px;
+  height: 140px;
+  box-sizing: border-box;
   overflow: auto;
   margin-top: 6px;
-  padding: 8px 10px;
+  padding: 10px 12px;
   border: 1px dashed #c9cfc7;
   border-radius: 6px;
   background: #f6f7f3;
   color: #3d4a42;
-  font-size: 14px;
+  /* 위 기록 칸과 같은 글자 크기·줄 간격 */
+  font-size: 15px;
   font-weight: 400;
-  line-height: 1.6;
+  line-height: 1.5;
   white-space: pre-wrap;
   user-select: text;
 }
 .note-reading[hidden] { display: none; }
 .note-reading b { display: block; margin-bottom: 2px; color: #7a6f5c; font-size: 12px; }
 
-/* 넓은 가계도·긴 족보책을 나눠 보여 주는 부분 단추 줄 */
-.view-parts {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 10px;
-  padding: 8px 12px;
-  border: 1px solid #d9cfb9;
-  border-radius: 8px;
-  background: #fbf6ea;
-  color: var(--ink);
-  font-size: 14px;
-}
-.view-parts > span { margin-right: 4px; }
-.view-parts button { min-width: 40px; min-height: 32px; padding: 0 10px; }
-.view-parts button.on { border-color: var(--green-deep); background: var(--green-deep); color: #fff; font-weight: 700; }
-.view-parts small { margin-left: 6px; color: #7a6f5c; }

@@ -285,10 +285,26 @@ async function paintNoteReading(){
 }
 let noteReadingTimer=null;
 $('#personForm').elements.note.addEventListener('input',()=>{noteLineTops=null;clearTimeout(noteReadingTimer);noteReadingTimer=setTimeout(paintNoteReading,250);});
-// 기록 칸과 한글 읽기 칸의 스크롤을 같은 줄끼리 맞춥니다(2026-12-12 사장님: 위아래를 따로 내리기 힘듦).
-// 한자와 한글은 폭이 달라 줄바꿈 자리가 다르므로, 원문 한 줄마다 두 칸에서의 위치를 재어
-// 그 줄 안에서의 비율까지 맞춥니다. 기록 칸 줄의 위치는 같은 폭·글꼴의 보이지 않는 사본으로 잽니다.
-let noteLineTops=null,noteSyncing=false;
+// 기록 칸과 한글 읽기 칸의 스크롤을 같은 글자끼리 맞춥니다(2026-12-12 사장님: 위아래를 따로
+// 내리기 힘듦 → 긴 원문 줄 안에서도 글자 위치가 맞아야 함). 한자와 한글은 폭이 달라 줄바꿈 자리가
+// 다르므로, 두 칸에서 화면 줄마다 첫 글자가 몇 번째 글자인지 재어 둡니다. 위 칸 맨 윗줄의 첫 글자와
+// 같은 글자(한 줄 안의 같은 순번)가 아래 칸 맨 위에 오게 합니다. 기록 칸은 같은 폭·글꼴의 보이지
+// 않는 사본으로 잽니다.
+// 따라 움직인 칸의 스크롤은 되돌려 보내지 않습니다(두 칸이 서로 끌어당겨 제자리로 돌아가던 것).
+let noteLineTops=null,noteFollowAt={note:null,read:null};
+// 한 원문 줄(div)이 화면에서 접힌 줄마다 [위치, 첫 글자 순번]
+function noteRowsOf(div,originTop){
+ const text=div.firstChild,rows=[];
+ if(!text||text.nodeType!==3)return [[div.getBoundingClientRect().top-originTop,0]];
+ const range=document.createRange();let last=-Infinity;
+ for(let k=0;k<text.length;k++){
+  range.setStart(text,k);range.setEnd(text,k+1);
+  const rect=range.getClientRects()[0];
+  if(!rect)continue;
+  if(rect.top>last+2){rows.push([rect.top-originTop,k]);last=rect.top;}
+ }
+ return rows.length?rows:[[div.getBoundingClientRect().top-originTop,0]];
+}
 function measureNoteLines(){
  const note=$('#personForm').elements.note,box=$('#noteReading'),rows=[...box.querySelectorAll(':scope > span > div')];
  const css=getComputedStyle(note),mirror=document.createElement('div');
@@ -298,31 +314,51 @@ function measureNoteLines(){
  const lines=note.value.split('\n');
  mirror.replaceChildren(...lines.map(line=>{const div=document.createElement('div');div.textContent=line||' ';return div;}));
  document.body.append(mirror);
- const top=[...mirror.children].map(div=>[div.offsetTop,div.offsetHeight]);
+ const mirrorTop=mirror.getBoundingClientRect().top;
+ const top=[...mirror.children].map(div=>({len:div.textContent.length,rows:noteRowsOf(div,mirrorTop)}));
  mirror.remove();
  const boxTop=box.getBoundingClientRect().top-box.scrollTop;
- const read=rows.map(div=>{const r=div.getBoundingClientRect();return [r.top-boxTop,r.height];});
+ const read=rows.map(div=>({len:div.textContent.length,rows:noteRowsOf(div,boxTop)}));
+ if(!read.length||read.length!==top.length){noteLineTops=null;return;}
+ // 원문 몇 번째 글자가 읽기의 몇 번째 글자인지: 원문 앞부분을 읽은 길이로 셉니다(해석 줄처럼
+ // 괄호 속 한자가 빠져 길이가 달라지는 줄도 같은 글자에 맞도록).
+ const readLen=(i,k)=>{const head=lines[i].slice(0,k);return head?(readingOf(head)||head).length:0;};
+ top.forEach((line,i)=>{line.rows=line.rows.map(([y,k])=>[y,k,readLen(i,k)]);});
+ read.forEach((line,i)=>{line.rows=line.rows.map(([y,k])=>{let lo=0,hi=lines[i].length;while(lo<hi){const mid=(lo+hi+1)>>1;if(readLen(i,mid)<=k)lo=mid;else hi=mid-1;}return [y,k,lo];});});
  // 첫 줄을 0으로: 위 칸의 안쪽 여백과 아래 칸의 `한글 읽기` 제목 높이 차이를 없앱니다.
- const from0=list=>list.map(([y,h])=>[y-list[0][0],h]);
- noteLineTops=read.length&&read.length===top.length?{top:from0(top),read:from0(read)}:null;
+ const shift=list=>{const y0=list[0].rows[0][0];for(const line of list)line.rows=line.rows.map(([y,k,m])=>[y-y0,k,m]);return list;};
+ // 아래 칸은 `한글 읽기` 제목만큼 글이 아래에서 시작하므로, 같은 글자가 두 칸에서 같은 높이에 보이게 그만큼 더 내립니다.
+ const extra=read[0].rows[0][0]-top[0].rows[0][0];
+ noteLineTops={top:shift(top),read:shift(read),rowH:parseFloat(css.lineHeight)||22,extra};
 }
 function syncNoteScroll(from){
  const note=$('#personForm').elements.note,box=$('#noteReading');
- if(noteSyncing||box.hidden)return;
+ if(box.hidden)return;
+ const self=from==='note'?note:box,other=from==='note'?box:note,otherKey=from==='note'?'read':'note';
+ if(noteFollowAt[from]!==null&&Math.abs(self.scrollTop-noteFollowAt[from])<2){noteFollowAt[from]=null;return;}
+ noteFollowAt[from]=null;
  if(!noteLineTops)measureNoteLines();
  if(!noteLineTops)return;
  const [src,dst]=from==='note'?[noteLineTops.top,noteLineTops.read]:[noteLineTops.read,noteLineTops.top];
- const at=from==='note'?note.scrollTop:box.scrollTop;
- let i=src.length-1;while(i>0&&src[i][0]>at)i--;
- const part=src[i][1]?Math.min(1,Math.max(0,(at-src[i][0])/src[i][1])):0;
- const to=dst[i][0]+part*dst[i][1];
- noteSyncing=true;
- if(from==='note')box.scrollTop=to;else note.scrollTop=to;
- requestAnimationFrame(()=>{noteSyncing=false;});
+ const extra=noteLineTops.extra,at=from==='note'?note.scrollTop:box.scrollTop-extra,rowH=noteLineTops.rowH;
+ // 맨 위에 보이는 화면 줄과 그 줄의 첫 글자
+ let i=src.length-1;while(i>0&&src[i].rows[0][0]>at)i--;
+ const srcRows=src[i].rows;
+ let r=srcRows.length-1;while(r>0&&srcRows[r][0]>at)r--;
+ const part=Math.min(1,Math.max(0,(at-srcRows[r][0])/rowH));
+ // 맞은편 칸에서 같은 글자
+ const k=srcRows[r][2];
+ const dstRows=dst[i].rows;
+ let d=dstRows.length-1;while(d>0&&dstRows[d][1]>k)d--;
+ const to=Math.max(0,dstRows[d][0]+part*rowH+(from==='note'?extra:0));
+ const before=other.scrollTop;
+ other.scrollTop=to;
+ if(Math.abs(other.scrollTop-before)>=1)noteFollowAt[otherKey]=other.scrollTop;
 }
 $('#personForm').elements.note.addEventListener('scroll',()=>syncNoteScroll('note'));
 $('#noteReading').addEventListener('scroll',()=>syncNoteScroll('read'));
-new ResizeObserver(()=>{noteLineTops=null;}).observe($('#personForm').elements.note);
+// 한글 읽기 칸은 위 기록 칸과 같은 높이(2026-12-12 사장님). 기록 칸 크기를 끌어 바꾸면 함께 바뀝니다.
+new ResizeObserver(()=>{noteLineTops=null;const note=$('#personForm').elements.note,box=$('#noteReading');if(note.offsetHeight)box.style.height=note.offsetHeight+'px';}).observe($('#personForm').elements.note);
 function paintPersonScript(){
  paintNoteReading();
  for(const name of PERSON_SCRIPT_FIELDS){
@@ -795,8 +831,8 @@ $('#search').oninput=()=>{
  },250);
 };
 $('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchNow(1);};
-// 가계도·족보책에서 같은 검색어로 Enter·[검색]을 다시 누르면 찾은 사람 중 다음 사람에게,
-// Shift+Enter는 앞사람에게 갑니다(2026-12-12 사장님: 김조처럼 찾은 사람이 많을 때).
+// 가계도·족보책에서 같은 검색어로 Enter·[검색]을 다시 누르면 찾은 사람 중 다음 사람에게 가고,
+// 마지막 다음에는 첫 사람으로 돌아갑니다. Shift+Enter는 앞사람에게(2026-12-12 사장님: 김조처럼 찾은 사람이 많을 때, 이전도 두기로).
 let searchStep={q:'',book:null,at:0};
 function searchNow(step=1){
  const q=$('#search').value.toLowerCase().trim();
@@ -869,7 +905,7 @@ function paintSearchNotice(q,people,waiting,at=0){
  searchNotice.innerHTML=(view==='people'||waiting
   ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중 <strong>${people.length.toLocaleString('ko-KR')}명</strong>`
    +(waiting?` · Enter 또는 [검색]을 누르면 ${view==='people'?'목록에 보입니다':'그 위치로 옮깁니다'}.`:'')+'</span>'
-  :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?(people.length>1?`<strong>${(at+1).toLocaleString('ko-KR')} / ${people.length.toLocaleString('ko-KR')}</strong>번째 · `:'')+'<strong>'+esc(displayName(people[at]||people[0]).primary)+'</strong> 위치로 이동'+(people.length>1?' <small>· Enter 다음 · Shift+Enter 이전</small>':''):'결과 없음'}</span>`)
+  :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?(people.length>1?`<strong>${(at+1).toLocaleString('ko-KR')} / ${people.length.toLocaleString('ko-KR')}</strong>번째 · `:'')+'<strong>'+esc(displayName(people[at]||people[0]).primary)+'</strong>'+((via=>via?` <small>(${esc(via.kind)} ${esc(via.hanja||via.korean)}${via.hanja&&via.korean?'('+esc(via.korean)+')':''}${withRo(via.korean||'')} 찾음)</small>`:'')(searchHitVia(people[at]||people[0],q)))+' 위치로 이동'+(people.length>1?' <small>· Enter 다음 · Shift+Enter 이전</small>':''):'결과 없음'}</span>`)
   // [전체 보기] 단추는 두지 않습니다(사장님 요청): 검색 칸을 비우면 바로 전체로 돌아갑니다.
   ;
 }
@@ -889,7 +925,8 @@ function findInDrawing(){
  // A sheet still to be made rings its person when it is added.
  bookFound=person;
  bookFoundMarked=!person;
- if(!person||document.querySelector(`[data-book-person="${person.id}"]`)){markFound(person,'[data-book-person]');bookFoundMarked=true;}
+ if(!person||bookNodeOf(person)){markFound(person,'[data-book-person]');bookFoundMarked=true;}
+ else document.querySelectorAll('.found').forEach(node=>node.classList.remove('found'));
 }
 function searchChanged(){
  if(book&&(view==='tree'||view==='book')&&$('#view .zoom-scroll'))findInDrawing();
@@ -964,9 +1001,49 @@ const BOOK_SHEET_GAP=26;
 // Whom the book is to ring, once that person's sheet is made; a search changes
 // it while the book is still being made.
 let bookFound=null,bookFoundMarked=true;
+// 시집·장가온 사람은 족보책에 따로 칸이 없고 배우자 칸에 함께 적힙니다. 그런 사람을 찾으면
+// 그 배우자 칸으로 갑니다(2026-12-12: 김조 검색의 卞金祚壻).
+let bookHostOf=new Map();
+function bookNodeOf(person){
+ if(!person)return null;
+ const own=document.querySelector(`[data-book-person="${person.id}"]`);
+ if(own)return own;
+ const host=bookHostOf.get(person.id);
+ return host?document.querySelector(`[data-book-person="${host}"]`):null;
+}
+// 긴 족보책 나누기(2026-12-12): 브라우저는 약 3,355만 px보다 긴 화면을 그리지 못해, 30만 명
+// 족보책(45,003장)은 33,800장 뒤가 보이지 않았습니다. 장을 1만 장(확대 300%에서도 한계 안)씩
+// 한 부분으로 묶어 지금 부분만 화면에 둡니다. 따로 단추 줄은 두지 않고, 끝까지 내리면 다음 부분,
+// 맨 위에서 더 올리면 앞 부분으로 이어지며, 검색한 사람이 다른 부분에 있으면 그 부분으로 바꿉니다.
+const BOOK_PART=10000;
+let bookPart=0;
+function showBookPart(index){
+ const groups=document.querySelectorAll('#view .book-group');
+ if(![...groups].some(g=>Number(g.dataset.part)===index))return false;
+ bookPart=index;
+ groups.forEach(g=>g.classList.toggle('book-off',Number(g.dataset.part)!==index));
+ refitZoom();
+ return true;
+}
+function bindBookParts(frame){
+ let lastTop=frame.scrollTop,moving=false;
+ frame.addEventListener('scroll',()=>{
+  const top=frame.scrollTop,goingUp=top<lastTop;lastTop=top;
+  if(moving)return;
+  const atEnd=!goingUp&&top+frame.clientHeight>=frame.scrollHeight-1,atStart=goingUp&&top<=0;
+  if(!atEnd&&!atStart)return;
+  moving=true;
+  if(atEnd&&showBookPart(bookPart+1))frame.scrollTop=8;
+  else if(atStart&&bookPart>0&&showBookPart(bookPart-1))frame.scrollTop=frame.scrollHeight-frame.clientHeight-8;
+  lastTop=frame.scrollTop;
+  requestAnimationFrame(()=>{moving=false;});
+ },{passive:true});
+}
 function renderBook(found){
  const run=++bookRun,box=$('#view');
  bookFound=found;bookFoundMarked=!found;
+ bookPart=0;
+ let sheetsSoFar=0;
  let shown=false,firstShown;
  const showing=new Promise(done=>{firstShown=done;});
  const progress=count=>{bookMadeCount=count;return `<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;};
@@ -976,7 +1053,9 @@ function renderBook(found){
   // into view, and 4,138 sheets asked one by one took three quarters of the
   // processor while the book was scrolled. Far off, only the box is asked.
   const many=(sheets.match(/<section class="book-sheet"/g)||[]).length;
-  if(many)sheets=`<div class="book-group" style="contain-intrinsic-size:auto 680px auto ${many*bookSheetHeight+(many-1)*BOOK_SHEET_GAP}px">${sheets}</div>`;
+  const part=Math.floor(sheetsSoFar/BOOK_PART);
+  sheetsSoFar+=many;
+  if(many)sheets=`<div class="book-group${part!==bookPart?' book-off':''}" data-part="${part}" style="contain-intrinsic-size:auto 680px auto ${many*bookSheetHeight+(many-1)*BOOK_SHEET_GAP}px">${sheets}</div>`;
   if(!shown){
    box.innerHTML=bookOptionsHTML()+wrapZoom(sheets+progress(count));
    // Read before the zoom is put on, so it is the sheet's own height.
@@ -984,6 +1063,8 @@ function renderBook(found){
    if(first)bookSheetHeight=first;
    bindNoteOptions();
    bindZoom('book');
+   const frame=$('#view .zoom-scroll');
+   if(frame)bindBookParts(frame);
    shown=true;
    firstShown();
   }else{
@@ -992,7 +1073,7 @@ function renderBook(found){
    line.outerHTML=progress(count);
    refitZoom();
   }
-  if(!bookFoundMarked&&bookFound&&document.querySelector(`[data-book-person="${bookFound.id}"]`)){bookFoundMarked=true;markFound(bookFound,'[data-book-person]');}
+  if(!bookFoundMarked&&bookFound&&bookNodeOf(bookFound)){bookFoundMarked=true;markFound(bookFound,'[data-book-person]');}
  };
  bookReady=makeBook(book.persons,add,()=>run!==bookRun||view!=='book').then(total=>{
   if(total===null)return;
@@ -1014,14 +1095,53 @@ function renderBook(found){
 // composed and took the cursor out of the box. So the words wait, and are
 // selected once the typing is done — Enter, or leaving the box.
 let searchHitShown=false,searchHitWaiting=null;
+// 찾은 사람이 무엇으로 걸렸는지: 본이름이 아니라 자·호·초명으로 걸렸으면(김*웅 → 초명 光雄)
+// 그 자·호·초명 글자를 드래그한 것처럼 표시합니다(2026-12-12 사장님: 이름이 잡히면 이상해 보임).
+let searchHitPerson=null;
+function searchHitTargets(person,query){
+ const {rest:q}=searchGeneration(String(query||'').toLowerCase().trim());
+ if(!person||!q)return [];
+ const flat=v=>String(v||'').replace(/\s+/g,'').toLowerCase();
+ const fits=q.includes('*')?(re=>v=>!!re&&re.test(flat(v)))(searchWildcard(q)):(v=>flat(v).includes(flat(q)));
+ const korean=familyName(person.korean_name),hanja=familyName(person.hanja_name);
+ const own=[person.korean_name,person.hanja_name,...(String(person.korean_name||'').match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/g)||[])].filter(Boolean);
+ const ownHit=own.find(fits);
+ if(ownHit)return [ownHit];
+ const via=searchHitVia(person,query);
+ return via?[via.hanja,via.korean].filter(Boolean):[];
+}
+// 본이름이 아니라 자·호·초명으로 걸렸으면 그 이름({kind,hanja,korean}), 아니면 null.
+// 받침 있는 낱말 뒤 `으로`, 없거나 ㄹ 받침이면 `로`(광웅으로, 태보로, 신헌으로, 달로).
+function withRo(word){const c=String(word).trim().slice(-1).charCodeAt(0)-0xac00;if(!(c>=0&&c<11172))return '(으)로';const end=c%28;return end&&end!==8?'으로':'로';}
+function searchHitVia(person,query){
+ const {rest:q}=searchGeneration(String(query||'').toLowerCase().trim());
+ if(!person||!q)return null;
+ const flat=v=>String(v||'').replace(/\s+/g,'').toLowerCase();
+ const fits=q.includes('*')?(re=>v=>!!re&&re.test(flat(v)))(searchWildcard(q)):(v=>flat(v).includes(flat(q)));
+ const own=[person.korean_name,person.hanja_name,...(String(person.korean_name||'').match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/g)||[])].filter(Boolean);
+ if(own.some(fits))return null;
+ const korean=familyName(person.korean_name),hanja=familyName(person.hanja_name);
+ return otherNames(person).find(name=>[name.korean,name.korean&&korean+name.korean,name.hanja,name.hanja&&hanja+name.hanja].filter(Boolean).some(fits))||null;
+}
 function searchHitRange(node){
  const q=$('#search').value.trim().toLowerCase();
  if(!node||!q)return null;
- const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
- for(let text=walker.nextNode();text;text=walker.nextNode()){
-  const at=text.data.toLowerCase().indexOf(q);
-  if(at>=0){const range=new Range();range.setStart(text,at);range.setEnd(text,at+q.length);return range;}
- }
+ const find=word=>{
+  const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+  for(let text=walker.nextNode();text;text=walker.nextNode()){
+   const at=text.data.toLowerCase().indexOf(word);
+   if(at>=0){const range=new Range();range.setStart(text,at);range.setEnd(text,at+word.length);return range;}
+  }
+  return null;
+ };
+ // 적은 그대로 보이면 그 글자, 아니면 걸린 이름(본이름·자·호·초명) 글자.
+ const plain=!q.includes('*')&&searchGeneration(q).rest===q?find(q):null;
+ if(plain)return plain;
+ const targets=searchHitTargets(searchHitPerson,q);
+ for(const word of targets){const range=find(String(word).toLowerCase());if(range)return range;}
+ // 자·호·초명으로 걸렸는데 그 글자가 화면 칸에 없으면(가계도 카드) 이름을 칠하지 않습니다.
+ // 무엇으로 걸렸는지는 검색 안내 줄에 적습니다.
+ if(searchHitVia(searchHitPerson,q))return null;
  const name=node.querySelector('strong');
  if(!name)return null;
  const range=new Range();range.selectNodeContents(name);return range;
@@ -1052,9 +1172,11 @@ function paintSearchHit(node){
 function markFound(person,selector){
  document.querySelectorAll('.found').forEach(node=>node.classList.remove('found'));
  if(selector==='[data-tree-person]')treeShown.found=person?person.id:null;
+ searchHitPerson=person||null;
  paintSearchHit(null);
  if(!person)return;
  let node=document.querySelector(`${selector.slice(0,-1)}="${person.id}"]`);
+ if(!node&&selector==='[data-book-person]')node=bookNodeOf(person);
  // The tree puts in only the cards near what is in view: one further off is
  // brought into view first.
  if(!node&&selector==='[data-tree-person]'&&treeShown.bringNear){
@@ -1062,6 +1184,9 @@ function markFound(person,selector){
   node=document.querySelector(`${selector.slice(0,-1)}="${person.id}"]`);
  }
  if(!node)return;
+ // 족보책의 다른 부분에 있는 사람이면 그 부분을 화면에 둡니다.
+ const away=node.closest('.book-group.book-off');
+ if(away)showBookPart(Number(away.dataset.part));
  node.classList.add('found');
  paintSearchHit(node);
  const frame=node.closest('.zoom-scroll');
@@ -1349,9 +1474,49 @@ function searchText(person){
   name.korean,name.korean&&korean+name.korean,name.hanja&&hanja+name.hanja]);
  return [person.korean_name,person.hanja_name,person.note,...others].filter(Boolean).join(' ').toLowerCase();
 }
+function searchNames(person){
+ const korean=familyName(person.korean_name),hanja=familyName(person.hanja_name);
+ return [person.korean_name,person.hanja_name,...otherNames(person).flatMap(name=>[
+  name.korean,name.korean&&korean+name.korean,name.hanja,name.hanja&&hanja+name.hanja])]
+  .filter(Boolean).map(name=>String(name).replace(/\s+/g,'').toLowerCase())
+  // 한 칸에 한글과 한자가 붙어 들어온 이름(김충태金忠泰)은 한글·한자 부분으로도 맞춰 봅니다.
+  .flatMap(name=>{const parts=name.match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/g)||[];return parts.length>1?[name,...parts]:[name];});
+}
 // Spaces are not held against a search: 김 용학 finds 김용학.
+// 별표(*)는 모르는 글자 자리입니다(2026-12-12 사장님: 김*웅으로 김철웅·김영웅, 김영*으로 김영수).
+// 별표 자리에는 한 글자 이상이 있어야 합니다(김*유에 김유는 나오지 않음, 사장님).
+// 별표가 있으면 이름(한글·한자·자·호·초명 등)에서만, 이름 처음부터 끝까지 맞춰 봅니다.
+let searchPattern={q:null,re:null};
+function searchWildcard(q){
+ if(searchPattern.q!==q){
+  const parts=q.replace(/\s+/g,'').split('*').map(part=>part.replace(/[.+?^${}()|[\]\\]/g,'\\$&'));
+  searchPattern={q,re:parts.some(Boolean)?new RegExp('^'+parts.join('[^\\s]+')+'$'):null};
+ }
+ return searchPattern.re;
+}
+// 이름 뒤에 `20세`·`20세대`·`20대`를 붙이면 그 세대의 사람만 찾습니다(2026-12-12 사장님: 성과 끝
+// 글자, 몇 세대까지만 기억날 때 — `김*웅 20세`, `김*태 * 5*대*`). 세대에도 별표를 쓸 수 있어
+// `5*대`는 50~59세·500세…(별표 자리는 한 자리 이상), 혼자 적힌 별표는 건너뜁니다. 세대만 넣어도 그 세대 사람이 모두 나옵니다.
+let searchGenerationOf={q:null,rest:'',generation:null};
+function searchGeneration(q){
+ if(searchGenerationOf.q!==q){
+  let generation=null;
+  const rest=q.split(/\s+/).filter(word=>{
+   const m=word.replace(/\*+$/,'').match(/^([\d*]*\d[\d*]*)(세대|세|대)$/);
+   if(m&&generation===null){generation=new RegExp('^'+m[1].replace(/\*+/g,'\\d+')+'$');return false;}
+   return !/^\*+$/.test(word);
+  }).join(' ');
+  searchGenerationOf={q,rest,generation};
+ }
+ return searchGenerationOf;
+}
 function searchMatches(person,query){
- const text=searchText(person),q=String(query||'').toLowerCase().trim();
+ const asked=String(query||'').toLowerCase().trim();
+ const {rest:q,generation}=searchGeneration(asked);
+ if(generation&&!generation.test(String(person.generation)))return false;
+ if(!q)return true;
+ if(q.includes('*')){const re=searchWildcard(q);return re?searchNames(person).some(name=>re.test(name)):true;}
+ const text=searchText(person);
  return text.includes(q)||text.replace(/\s+/g,'').includes(q.replace(/\s+/g,''));
 }
 function personCard(person){
@@ -1510,6 +1675,7 @@ async function makeBook(people,add,cancelled=()=>false){
  // and the book stopped at 255 of 4,138 sheets while another window was on top.
  const pause=()=>new Promise(done=>{const channel=new MessageChannel();channel.port1.onmessage=()=>done();channel.port2.postMessage(0);});
  const {byId,surname,married,hostOf}=spouseHosts();
+ bookHostOf=hostOf;
  const printed=outsideTheLine(hostOf);
  const fatherOf=fatherIndex(byId);
  const keys=new Map(book.persons.map(p=>[p.id,columnKey(p,byId,fatherOf)]));
@@ -1854,7 +2020,7 @@ function bindZoom(key){
  // A bar left floating over the window from before this drawing goes; only
  // the new one stays.
  document.querySelectorAll('body > .zoom-bar').forEach(old=>old.remove());
- if(bar)$('#viewTools').append(bar);
+ if(bar){$('#viewTools').querySelectorAll('.zoom-bar').forEach(old=>old.remove());$('#viewTools').append(bar);}
  bindFrame();
  const wasAt=zoomScrollAt.get(key);
  body.style.transform='none';
@@ -2069,14 +2235,14 @@ function renderTree(people){
  // Solid for this book's own line, dashed for a forebear of someone who married
  // in — a different clan, and no part of the 계대 this book records. Easy to read
  // once said, impossible to guess until then, so it is said beside the drawing.
- $('#view').innerHTML=options+treePartsHTML(part)+wrapZoom(treeCanvasHTML(layout,whole,part),marriedIn.length?treeLegendHTML():'');
- bindTreeParts(part);
+ $('#view').innerHTML=options+wrapZoom(treeCanvasHTML(layout,whole,part),marriedIn.length?treeLegendHTML():'');
  treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part});
 }
 // 화면 가계도 나누기(2026-12-12 사장님: 30만 명·표시 항목 모두에서 검색한 사람 자리로 가지 못함).
 // 브라우저는 한 요소를 약 3,355만 px보다 넓게 그리지 못해, 그보다 넓은 가계도의 오른쪽은 비어
-// 보였습니다. 1,000만 px(확대 300%에서도 한계 안)씩 나누어 한 부분씩 그리고, 위의 단추로
-// 부분을 고릅니다. 검색한 사람이 다른 부분에 있으면 그 부분으로 바꿉니다. 인쇄는 나누지 않음.
+// 보였습니다. 1,000만 px(확대 300%에서도 한계 안)씩 나누어 한 부분씩 그립니다. 단추 줄은 두지 않고
+// (사장님: 줄이 늘면 가계도가 밑으로 밀림) 끝까지 끌어 가면 이어진 부분을 보던 자리에서 이어 그리고,
+// 검색한 사람이 다른 부분에 있으면 그 부분으로 바꿉니다. 인쇄는 나누지 않음.
 const TREE_PART_W=10000000;
 const treePartAt=new Map();
 function treePartFor(layout){
@@ -2095,19 +2261,6 @@ function treePartFor(layout){
  // 앞뒤로 카드 몇 장만큼 겹쳐 그려, 경계에 걸친 가족이 잘려 보이지 않게 합니다.
  const pad=Math.min(from,layout.nodeW*3),shift=from-pad,end=Math.min(layout.width,to+layout.nodeW*3);
  return {index,count,size:TREE_PART_W,from,to,shift,width:end-shift};
-}
-function treePartsHTML(part){
- if(!part)return '';
- const buttons=Array.from({length:part.count},(_,i)=>`<button type="button" class="secondary${i===part.index?' on':''}" data-tree-part="${i}" aria-pressed="${i===part.index}">${i+1}</button>`).join('');
- return `<div class="view-parts" role="group" aria-label="가계도 부분"><span>가계도가 넓어 <strong>${part.count}부분</strong>으로 나눠 보여 줍니다 · 왼쪽부터</span>${buttons}<small>검색하면 그 사람이 있는 부분으로 바뀝니다.</small></div>`;
-}
-function bindTreeParts(part){
- if(!part)return;
- document.querySelectorAll('[data-tree-part]').forEach(button=>button.onclick=()=>{
-  treePartAt.set(book.id,Number(button.dataset.treePart));
-  zoomScrollAt.delete('tree');
-  drawing(()=>renderTree(book.persons),'가계도를 그리는 중입니다.');
- });
 }
 // The drawing as markup: the lines and cards all in when whole, else the empty
 // frame the screen fills with what is in view.
@@ -2392,6 +2545,29 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=nul
   paint(true);
  };
  frame.addEventListener('scroll',()=>paint(),{passive:true});
+ // 나뉜 가계도: 오른쪽·왼쪽 끝까지 끌어 가면 다음·앞 부분을 그려, 보던 자리에서 이어 봅니다.
+ if(part){
+  const drawnAt=performance.now();
+  let moving=false;
+  frame.addEventListener('scroll',()=>{
+   if(moving||performance.now()-drawnAt<1000)return;
+   const atEnd=frame.scrollLeft+frame.clientWidth>=frame.scrollWidth-2,atStart=frame.scrollLeft<=1;
+   const next=atEnd&&part.index<part.count-1?part.index+1:atStart&&part.index>0?part.index-1:null;
+   if(next===null)return;
+   moving=true;
+   const zoom=zoomOf(),x=(frame.scrollLeft+frame.clientWidth/2)/zoom+shift,y=(frame.scrollTop+frame.clientHeight/2)/zoom;
+   treePartAt.set(book.id,next);
+   zoomScrollAt.delete('tree');
+   drawing(()=>{
+    renderTree(book.persons);
+    const again=$('#view .zoom-scroll'),now=treeShown.part;
+    if(!again||!now)return;
+    again.scrollLeft=(x-now.shift)*zoom-again.clientWidth/2;
+    again.scrollTop=y*zoom-again.clientHeight/2;
+    treeShown.paint?.(true);
+   },'가계도 이어진 부분을 그리는 중입니다.');
+  },{passive:true});
+ }
  zoomMoved=()=>paint();
  treeShown.watch=new ResizeObserver(()=>paint());
  treeShown.watch.observe(frame);
