@@ -3115,6 +3115,7 @@ function openPrintLayer(kind){
  $('#printScale').value=String(treePrintScale());
  $('#printShow').hidden=true;
  printStatus('인쇄할 장을 만드는 중입니다…');
+ $('#printWaitText').textContent=kind==='tree'?'가계도 장을 만드는 중입니다…':'족보책 장을 만드는 중입니다…';
  printBusy(true);
  $('#printLayer').hidden=false;
  document.body.classList.add('print-preview');
@@ -3142,12 +3143,13 @@ function closePrintLayer(){
  $('#printLayer').hidden=true;
  document.body.classList.remove('print-preview','print-tree','print-waiting');
  document.querySelector('.tree-print-pages')?.remove();
+ treeSheetsWatch?.disconnect();treeSheetsWatch=null;treeSheetsHeld=null;
 }
 $('#printLayerClose').onclick=closePrintLayer;
 $('#printRange').addEventListener('focus',()=>{document.querySelector('[name=printPages][value=some]').checked=true;});
 async function startPrint(target){
  await printLoadPrinters();
- if(!printDirect){stampSheets();window.print();return;}
+ if(!printDirect){document.querySelectorAll('.tree-print-pages .tree-page').forEach(treeSheetFill);stampSheets();window.print();return;}
  const choice=document.querySelector('[name=printPages]:checked').value,some=choice==='some';
  const pages=some?$('#printRange').value.trim():choice==='current'?String(printCurrentSheet()||1):choice==='odd'||choice==='even'?choice:'';
  if(some&&!pages){printStatus('인쇄할 페이지를 적어 주십시오. 예: 1-5, 8','error');$('#printRange').focus();return;}
@@ -3194,9 +3196,7 @@ async function printPrepare(kind,bookId){
  if(kind==='book'){view='book';render();await bookReady;}
  else{
   view='tree';
-  const pages=treePrintHTML();
-  document.querySelector('.tree-print-pages')?.remove();
-  $('#view').insertAdjacentHTML('beforeend',pages);
+  treeSheetsPut(treePrintHTML(),false);
   document.body.classList.add('print-tree');
  }
  stampSheets();
@@ -3345,7 +3345,7 @@ function treePrintHTML(){
  try{return treePrintPages();}finally{treeFactsHeld=null;render();}
 }
 function treePrintPages(){
- if(!book.persons.length)return '';
+ if(!book.persons.length)return [];
  const all=treeLayout(book.persons);
  const W=all.width,H=all.height;
  const tall=TREE_SHEET.height/H<TREE_READABLE;
@@ -3363,7 +3363,6 @@ function treePrintPages(){
  // A tree too large for one sheet to show anything — 5,181 people came out a
  // hairline down its edge — has no whole-tree sheet; the branch sheets follow.
  const withOverview=best.scale>=0.05;
- const overviewDrawing=withOverview?treeCanvasHTML(all,true):'';
  // 배율(2026-12-12 사장님 요청): 종이에 맞춤이면 갈래마다 한 장에 맞춰 줄이고, 100%·125%·150%면
  // 그 크기 그대로 그려 한 장에 안 들어가는 갈래를 가로·세로 여러 장에 나눕니다.
  const fixed=treePrintScale();
@@ -3407,34 +3406,78 @@ function treePrintPages(){
  const page=`tree-page${tall?' tall':''}`;
  const head=(number,note='')=>`<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number} / ${total} · <span class="sheet-date"></span></span></div>`;
  const k=best.scale;
- const drawnWhole=`<div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${overviewDrawing}</div>`;
- const overview=!withOverview?'':`<section class="tree-page${best.paper===TREE_SHEET_TALL?' tall':''}">${head(1)}`
+ const sheets=[];
+ if(withOverview)sheets.push({cls:`tree-page${best.paper===TREE_SHEET_TALL?' tall':''}`,inner:()=>head(1)
   +(best.turned
-   ?`<div class="tree-turned" style="width:${Math.ceil(H*k)}px;height:${Math.ceil(W*k)}px"><div class="tree-turned-inner" style="width:${Math.ceil(W*k)}px;height:${Math.ceil(H*k)}px;transform:translateX(${Math.ceil(H*k)}px) rotate(90deg)">${drawnWhole}</div></div>`
-   :drawnWhole)
-  +'</section>';
- const pages=tiles.map((tile,index)=>{
+   ?`<div class="tree-turned" style="width:${Math.ceil(H*k)}px;height:${Math.ceil(W*k)}px"><div class="tree-turned-inner" style="width:${Math.ceil(W*k)}px;height:${Math.ceil(H*k)}px;transform:translateX(${Math.ceil(H*k)}px) rotate(90deg)"><div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${treeCanvasHTML(all,true)}</div></div></div>`
+   :`<div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${treeCanvasHTML(all,true)}</div>`)});
+ // Each sheet is markup made when it is wanted: the preview puts in only the
+ // sheets near what is in view, and the program's own browser only those it is
+ // printing. Put in all at once, 2,092 sheets took the browser 5 to 18 seconds.
+ tiles.forEach((tile,index)=>sheets.push({cls:page,inner:()=>{
   const {part,x,y,w,h,zoom}=tile;
   const whole=!x&&!y&&w===part.width&&h===part.height;
   const labels=(part.levelMarks||[]).filter(level=>level.y>=y&&level.y<y+h)
    .map(level=>`<span class="tree-tile-level" style="top:${level.y-14-y}px">${esc(level.text)}</span>`).join('');
-  const note=tile.place||'';
   const drawing=whole?treeCanvasHTML(part,true):treeTileHTML(part,x,y,w,h);
-  return `<section class="${page}">${head(index+1+first,note)}<div class="tree-tile tree-tile-part" style="zoom:${zoom};width:${w+G}px;height:${h}px">`
-   +`<div class="tree-tile-shift" style="left:${G}px;top:0;width:${w}px;height:${h}px;overflow:hidden"><div style="position:absolute;left:${-x}px;top:${-y}px">${drawing}</div></div>${labels}</div></section>`;
- }).join('');
- return `<div class="tree-print-pages">${overview}${pages}</div>`;
+  return `${head(index+1+first,tile.place||'')}<div class="tree-tile tree-tile-part" style="zoom:${zoom};width:${w+G}px;height:${h}px">`
+   +`<div class="tree-tile-shift" style="left:${G}px;top:0;width:${w}px;height:${h}px;overflow:hidden"><div style="position:absolute;left:${-x}px;top:${-y}px">${drawing}</div></div>${labels}</div>`;
+ }}));
+ return sheets;
+}
+// The tree's sheets in the preview: every one stands in its place at its size,
+// and only those near what is in view are drawn.
+let treeSheetsHeld=null,treeSheetsWatch=null,printStamp='';
+function treeSheetFill(section){
+ if(section.dataset.drawn)return;
+ const sheet=treeSheetsHeld?.[Number(section.dataset.sheet)];
+ if(!sheet)return;
+ section.innerHTML=sheet.inner();
+ section.dataset.drawn='1';
+ section.querySelectorAll('.sheet-date').forEach(one=>{one.textContent=printStamp;});
+}
+function treeSheetEmpty(section){
+ if(!section.dataset.drawn)return;
+ section.innerHTML='';
+ delete section.dataset.drawn;
+}
+function treeSheetsPut(sheets,watch=true){
+ treeSheetsWatch?.disconnect();
+ document.querySelector('.tree-print-pages')?.remove();
+ treeSheetsHeld=sheets;
+ printStamp=new Date().toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+ $('#view').insertAdjacentHTML('beforeend',`<div class="tree-print-pages">${sheets.map((sheet,i)=>`<section class="${sheet.cls}" data-sheet="${i}"></section>`).join('')}</div>`);
+ const frame=document.querySelector('.tree-print-pages');
+ // The program's own browser draws the sheets it prints itself (printKeep).
+ if(!watch)return;
+ treeSheetsWatch=new IntersectionObserver(entries=>{
+  for(const entry of entries)(entry.isIntersecting?treeSheetFill:treeSheetEmpty)(entry.target);
+ },{root:frame,rootMargin:'1200px 0px'});
+ frame.querySelectorAll('section').forEach(section=>treeSheetsWatch.observe(section));
+}
+// Only the sheets asked for, drawn and shown; the rest set aside. The program's
+// own browser calls this before each share of the PDF (backend/printing.py).
+async function printKeep(kind,keep){
+ const on=new Set(keep),last=Math.max(...keep);
+ const all=document.querySelectorAll(kind==='tree'?'.tree-print-pages .tree-page':'#view .book-sheet');
+ all.forEach((one,i)=>{
+  const kept=on.has(i+1);
+  if(kind==='tree')(kept?treeSheetFill:treeSheetEmpty)(one);
+  one.style.display=kept?'':'none';
+  one.style.breakAfter=i+1===last?'auto':'';
+ });
+ await document.fonts.ready;
+ await Promise.all([...document.images].filter(img=>!img.complete).map(img=>new Promise(done=>{img.onload=img.onerror=done;})));
+ return all.length;
 }
 async function treePrintBuild(){
  await nextPaint();
- document.querySelector('.tree-print-pages')?.remove();
- const pages=treePrintHTML();
+ const sheets=treePrintHTML();
  if(printLayerKind!=='tree')return;
- if(!pages){closePrintLayer();message('인쇄할 인물이 없습니다.','error');return;}
- $('#view').insertAdjacentHTML('beforeend',pages);
- stampSheets();
+ if(!sheets.length){closePrintLayer();message('인쇄할 인물이 없습니다.','error');return;}
+ treeSheetsPut(sheets);
  document.body.classList.add('print-tree');
- printLayerReady(document.querySelectorAll('.tree-print-pages .tree-page').length);
+ printLayerReady(sheets.length);
 }
 $('#printTree').onclick=async()=>{
  view='tree';$('#search').value='';

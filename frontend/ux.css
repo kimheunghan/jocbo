@@ -3061,6 +3061,48 @@ button {
   padding: 6px 10px;
 }
 
+/* 장을 만드는 동안 미리보기 자리: 종이색 바탕에 돌아가는 표시와 글. 뒤 화면이 비치지 않습니다. */
+.print-wait {
+  display: none;
+}
+
+body.print-preview.print-waiting .print-wait {
+  position: fixed;
+  z-index: 73;
+  top: 84px;
+  left: 320px;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: #e7e3d7;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* 표시는 인쇄 창 안에 있어 미리보기 칸보다 아래에 깔리므로, 만드는 동안은 칸을 감춥니다. */
+body.print-preview.print-waiting .zoom-scroll,
+body.print-preview.print-waiting .tree-print-pages {
+  visibility: hidden;
+}
+
+.print-wait i {
+  width: 34px;
+  height: 34px;
+  border: 3px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+  will-change: transform;
+}
+
 .tree-print-cont {
   color: #8a5a00;
   font-weight: 700;

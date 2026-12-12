@@ -161,10 +161,6 @@ def chunks(pages, parts=1):
     return [pages[i:i + size] for i in range(0, len(pages), size)]
 
 
-# 장 하나가 종이 한 장인 요소: printPrepare가 세는 것과 같습니다.
-SHEETS = {'book': '#view .book-sheet', 'tree': '.tree-print-pages .tree-page'}
-
-
 def trimmed(data, pages):
     """숨긴 장 뒤에 빈 종이가 하나 붙어 나오면 떼어 냅니다."""
     from pypdf import PdfReader, PdfWriter
@@ -334,10 +330,7 @@ class Job:
                     try:
                         # 이 덩이의 장만 남기고 나머지는 숨깁니다: 브라우저는 PDF를 만들 때마다
                         # 문서 전체를 다시 배치하므로, 556장 중 5장도 556장 몫의 시간이 걸렸습니다.
-                        tab.js('((sel,keep)=>{const on=new Set(keep),last=Math.max(...keep);'
-                               'document.querySelectorAll(sel).forEach((s,i)=>{'
-                               's.style.display=on.has(i+1)?"":"none";s.style.breakAfter=(i+1===last)?"auto":"";});'
-                               '})(%s,%s)' % (json.dumps(SHEETS[self.kind]), json.dumps(run)))
+                        tab.js('printKeep(%s,%s)' % (json.dumps(self.kind), json.dumps(run)))
                         r = tab.call('Page.printToPDF', preferCSSPageSize=True, printBackground=True,
                                      transferMode='ReturnAsBase64')
                     except Exception as e:
