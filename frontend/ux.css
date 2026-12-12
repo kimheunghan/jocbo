@@ -391,8 +391,10 @@ button.busy {
   justify-content: center;
   gap: 10px 18px;
   margin: 16px 0;
-  color: var(--muted);
+  /* 뒤 배경 그림 위에서도 읽히게 진한 글자로. */
+  color: var(--ink);
   font-size: 13px;
+  font-weight: 600;
 }
 
 .pager-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -415,7 +417,7 @@ button.busy {
   align-items: center;
   gap: 6px;
   margin: 0;
-  color: var(--muted);
+  color: var(--ink);
   font-size: 13px;
 }
 
