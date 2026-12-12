@@ -1847,7 +1847,9 @@ async function makeBook(people,add,cancelled=()=>false){
   const BATCH=500;
   for(let at=0;at<htmls.length;at+=BATCH){
    await measureBookEntries(htmls.slice(at,at+BATCH));
-   bookWork.done+=Math.max(0,Math.min(at+BATCH,htmls.length)-Math.max(at,repeated));
+   // 진행의 절반은 재기, 절반은 장 만들기(2026-12-13 사장님 창: 재기만 셈해 30만 명에서 재기가 끝난 뒤
+   // 장을 만드는 몇 분 동안 `약 1초 남음`이 계속 나옴).
+   bookWork.done+=0.5*Math.max(0,Math.min(at+BATCH,htmls.length)-Math.max(at,repeated));
    await pause();if(cancelled())return null;
   }
   await measureBookCuts(htmls,room);
@@ -1911,7 +1913,9 @@ async function makeBook(people,add,cancelled=()=>false){
    await pause();
    return !cancelled();
   };
-  for(let sheet=0;sheet<Math.max(1,Math.ceil(reach/room));sheet++){
+  const sheets=Math.max(1,Math.ceil(reach/room)),fresh=0.5*Math.max(0,group.length-repeated),before=bookWork.done;
+  for(let sheet=0;sheet<sheets;sheet++){
+   bookWork.done=before+fresh*sheet/sheets;
    const rows=[];
    let any=false;
    for(let offset=0;offset<BOOK_ROWS;offset++){
@@ -1947,6 +1951,7 @@ async function makeBook(people,add,cancelled=()=>false){
    if(made.length>=100&&!await putMade())return null;
   }
   if(!await putMade())return null;
+  bookWork.done=before+fresh;
   if(top+BOOK_ROWS-1<=last){await pause();if(cancelled())return null;}
  }
  saveStoredWidths();
