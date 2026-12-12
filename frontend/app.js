@@ -935,7 +935,7 @@ function showInPages(list,items,toHTML,bind,key,unit,total){
 // (another view, a switch turned) stops the one under way. Resolves once the
 // first sheets show, so the redraw notice comes down then; bookReady resolves
 // when the last sheet is in, for printing.
-let bookRun=0,bookReady=Promise.resolve();
+let bookRun=0,bookReady=Promise.resolve(),bookMadeCount=0,bookWork={done:0,total:0};
 // A sheet on screen, head and foot with it, and the gap between two (ux.css);
 // the height is read again off the first sheet shown, to the fraction of a pixel.
 let bookSheetHeight=968;
@@ -948,7 +948,7 @@ function renderBook(found){
  bookFound=found;bookFoundMarked=!found;
  let shown=false,firstShown;
  const showing=new Promise(done=>{firstShown=done;});
- const progress=count=>`<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;
+ const progress=count=>{bookMadeCount=count;return `<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;};
  const add=(sheets,count)=>{
   // Each batch of sheets in a box of its own, kept its size while away from the
   // view: the browser asks of every such box at every frame whether it has come
@@ -1493,6 +1493,7 @@ async function makeBook(people,add,cancelled=()=>false){
  const fatherOf=fatherIndex(byId);
  const keys=new Map(book.persons.map(p=>[p.id,columnKey(p,byId,fatherOf)]));
  const columns=people.filter(p=>!printed.has(p.id)).sort((a,b)=>compareKeys(keys.get(a.id),keys.get(b.id)));
+ bookWork={done:0,total:columns.length};
  if(!columns.length)return 0;
  let first=Infinity,last=-Infinity;
  for(const p of columns){first=Math.min(first,p.generation);last=Math.max(last,p.generation);}
@@ -1559,8 +1560,12 @@ async function makeBook(people,add,cancelled=()=>false){
   // This group's columns measured, 50 at a time with a pause between, so the
   // page keeps answering the reader's scrolling while a large group is measured.
   const htmls=group.map(p=>entryHTML.get(p.id));
+  // 남은 시간 어림(인쇄 미리보기): 칸 재기가 가장 오래 걸리므로 잰 사람 수로 셉니다. 앞 묶음의 마지막
+  // 세대를 다시 싣는 첫 줄은 이미 센 사람이라 빼고 셉니다.
+  const repeated=top>first?(byGeneration.get(top)||[]).length:0;
   for(let at=0;at<htmls.length;at+=50){
    await measureBookEntries(htmls.slice(at,at+50));
+   bookWork.done+=Math.max(0,Math.min(at+50,htmls.length)-Math.max(at,repeated));
    await pause();if(cancelled())return null;
   }
   // Each person's column stands where the book would set it: the first child
@@ -3423,6 +3428,33 @@ function printShowCurrent(){
 document.addEventListener('scroll',event=>{
  if(printLayerKind&&event.target instanceof Element&&event.target.matches('.zoom-scroll,.tree-print-pages'))printShowCurrent();
 },true);
+let printWaitTimer=null;
+// 끝날 시각: 오후 9:42
+function clockAt(ms){return new Date(ms).toLocaleTimeString('ko-KR',{hour:'numeric',minute:'2-digit'});}
+// 족보책: 지금까지 잰 사람의 비율로 남은 시간과 끝날 시각을 어림합니다(5초 지나고 2% 넘게 했을 때부터).
+function bookLeft(sec){
+ const {done,total}=bookWork;
+ if(sec<5||!total||done/total<0.02)return '';
+ const left=Math.max(1,Math.round(sec*(total-done)/done));
+ return ` · 약 ${left>=60?Math.ceil(left/60)+'분':left+'초'} 남음(${clockAt(Date.now()+left*1000)}쯤 끝남)`;
+}
+// 가계도 인쇄 장 만들기의 어림 시간(시험: 23,519명 약 10초, 30만 명 아래 잰 값).
+function treePrintGuess(people){const sec=Math.round(people/TREE_PRINT_PER_SEC);return sec<60?`${Math.max(10,Math.ceil(sec/10)*10)}초쯤`:`${Math.ceil(sec/60)}분쯤`;}
+const TREE_PRINT_PER_SEC=3000;
+function printWaitStart(kind){
+ // 인쇄할 장을 만드는 동안: 족보책은 만든 장 수와 지난 초를, 가계도는(한 번에 셈하느라 그동안 숫자를
+ // 바꿀 수 없어) 인원으로 어림한 시간을 미리 알립니다(2026-12-12 사장님: 30만 명은 오래 걸리는데 표시가 없음).
+ const people=book?.persons?.length||0,started=Date.now();
+ bookMadeCount=0;
+ const tick=()=>{
+  if(printLayerKind!==kind||!document.body.classList.contains('print-waiting')){clearInterval(printWaitTimer);return;}
+  const sec=Math.floor((Date.now()-started)/1000),passed=sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:'';
+  $('#printWaitText').textContent=kind==='tree'
+   ?`가계도 장을 만드는 중입니다…${people>=20000?` 인물 ${people.toLocaleString('ko-KR')}명은 ${treePrintGuess(people)} 걸려 ${clockAt(started+people/TREE_PRINT_PER_SEC*1000)}쯤 끝납니다. 그동안 화면이 멈춘 듯 보여도 기다려 주십시오.`:''}${passed}`
+   :`족보책 장을 만드는 중입니다…${bookMadeCount?` ${bookMadeCount.toLocaleString('ko-KR')}장까지 완료`:''}${passed}${bookLeft(sec)}`;
+ };
+ clearInterval(printWaitTimer);printWaitTimer=setInterval(tick,1000);tick();
+}
 function openPrintLayer(kind){
  printLayerKind=kind;
  $('#printLayerTitle').textContent=kind==='tree'?'가계도 인쇄 / PDF':'족보책 인쇄 / PDF';
@@ -3433,7 +3465,6 @@ function openPrintLayer(kind){
  $('#printScale').value=String(treePrintScale());
  $('#printShow').hidden=true;
  printStatus('인쇄할 장을 만드는 중입니다…');
- $('#printWaitText').textContent=kind==='tree'?'가계도 장을 만드는 중입니다…':'족보책 장을 만드는 중입니다…';
  printBusy(true);
  $('#printLayer').hidden=false;
  document.body.classList.add('print-preview');
@@ -3441,6 +3472,7 @@ function openPrintLayer(kind){
  // book's frame showed under 가계도 인쇄 until the tree's sheets were in.
  document.body.classList.toggle('print-tree',kind==='tree');
  document.body.classList.toggle('print-waiting',true);
+ printWaitStart(kind);
  $('#printLayerClose').focus();
  printLoadPrinters();
 }
@@ -3809,8 +3841,10 @@ $('#printScale').onchange=async()=>{
  if(printLayerKind!=='tree')return;
  printBusy(true);
  document.body.classList.add('print-waiting');
+ printWaitStart('tree');
  $('#printLayerInfo').textContent='';
  printStatus('인쇄할 장을 만드는 중입니다…');
+ await nextPaint();
  await treePrintBuild();
 };
 window.addEventListener('afterprint',()=>{
