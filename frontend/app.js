@@ -1873,13 +1873,58 @@ function bindZoom(key){
  $('[data-zoom="fit"]').onclick=()=>apply((scroll.clientWidth-26)/base.w);
  $('[data-zoom-print]').onclick=()=>{setViewFull(false);(key==='tree'?$('#printTree'):$('#print')).click();};
 }
+// What the whole book says about everyone, worked out once. Printing lays the
+// tree out hundreds of times over, one group of people after another, and
+// holds these for all of them rather than going through the whole book each time.
+let treeFactsHeld=null;
+function treeFacts(){
+ if(treeFactsHeld)return treeFactsHeld;
+ const hosts=spouseHosts();
+ // A 配 keeps the 세 they married into; it is their own forebears who have none.
+ const outside=new Set([...outsideTheLine(hosts.hostOf)].filter(id=>!hosts.hostOf.has(id)));
+ const fatherOf=fatherIndex(hosts.byId);
+ const keys=new Map();
+ const key=id=>{if(!keys.has(id))keys.set(id,columnKey(hosts.byId.get(id),hosts.byId,fatherOf));return keys.get(id);};
+ const parentLinks=new Map();
+ for(const link of book.relations){
+  if(link.kind!=='parent')continue;
+  if(!parentLinks.has(link.target_id))parentLinks.set(link.target_id,[]);
+  parentLinks.get(link.target_id).push(link.source_id);
+ }
+ let roles=null;
+ return {hosts,outside,key,parentLinks,roles:()=>roles||(roles=personRoles())};
+}
 function renderTree(people){
  const options=treeOptionsHTML();
  if(!people.length){$('#view').innerHTML=options+'<p class="empty">표시할 인물이 없습니다.</p>';bindTreeOptions();return;}
- const {byId,married,hostOf}=spouseHosts();
- const beyond=outsideTheLine(hostOf);
- // A 配 keeps the 세 they married into; it is their own forebears who have none.
- const outside=new Set([...beyond].filter(id=>!hostOf.has(id)));
+ const layout=treeLayout(people);
+ const {lines,pos,placedCards,cardOf,marriedIn,nodeW,nodeH}=layout;
+ // On screen only what is in view and around it is put in: 23,519 people made
+ // 250,000 elements, and the browser took seconds over every one of them each
+ // time the tree was drawn, and stayed heavy after. Printing draws it whole.
+ const whole=drawWholeTree;
+ treeShown.watch?.disconnect();
+ treeShown={found:treeShown.found,paint:null,pos,watch:null};
+ // Solid for this book's own line, dashed for a forebear of someone who married
+ // in — a different clan, and no part of the 계대 this book records. Easy to read
+ // once said, impossible to guess until then, so it is said beside the drawing.
+ $('#view').innerHTML=options+wrapZoom(treeCanvasHTML(layout,whole),marriedIn.length?treeLegendHTML():'');
+ treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole});
+}
+// The drawing as markup: the lines and cards all in when whole, else the empty
+// frame the screen fills with what is in view.
+function treeCanvasHTML(layout,whole){
+ const {width,height,lines,labels,placedCards,cardOf}=layout;
+ return `<div class="tree-canvas" style="width:${width}px;height:${height}px">`
+  +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${whole?lines.map(line=>line.html).join(''):''}</g>${labels}</svg>`
+  +`<div class="tree-cards">${whole?placedCards.map(cardOf).join(''):''}</div></div>`;
+}
+// Where everyone stands, and the lines between them: worked out without drawing
+// anything, so printing can measure a group of people by it alone.
+function treeLayout(people){
+ const facts=treeFacts();
+ const {byId,married,hostOf}=facts.hosts;
+ const outside=facts.outside;
  const visible=new Set(people.map(p=>p.id));
  const units=new Map(),unitOf=new Map();
  for(const p of people){
@@ -1890,14 +1935,11 @@ function renderTree(people){
   }
  }
  for(const unit of units.values())for(const member of unit.members)unitOf.set(member.id,unit);
- const fatherOf=fatherIndex(byId);
- const keys=new Map(book.persons.map(p=>[p.id,columnKey(p,byId,fatherOf)]));
- const byBookOrder=(a,b)=>compareKeys(keys.get(a.host.id),keys.get(b.host.id));
+ const byBookOrder=(a,b)=>compareKeys(facts.key(a.host.id),facts.key(b.host.id));
  const parentsOf=new Map();
- for(const link of book.relations){
-  if(link.kind!=='parent'||!visible.has(link.source_id)||!visible.has(link.target_id))continue;
-  if(!parentsOf.has(link.target_id))parentsOf.set(link.target_id,new Set());
-  parentsOf.get(link.target_id).add(link.source_id);
+ for(const p of people){
+  const from=(facts.parentLinks.get(p.id)||[]).filter(id=>visible.has(id));
+  if(from.length)parentsOf.set(p.id,new Set(from));
  }
  // Children hang off the marriage they belong to, not off the person, so a second
  // marriage gets its own group and its own descent line.
@@ -2043,8 +2085,8 @@ function renderTree(people){
   return `<button type="button" class="tree-add ${kind}${unavailable?' off':''}" data-add="${kind}" data-person="${id}" title="${label}" aria-label="${label}">${glyph}</button>`;
  };
  // 혼인으로 들어온 사람(配·繼配·壻)과 입양된 사람(系子·養女)은 이름 옆에 작게 표시합니다.
- const roles=personRoles();
  const cardOf=p=>{
+  const roles=facts.roles();
   const at=pos.get(p.id),photo=photoOf(p.id);
   const tone=(treeOptions.gender&&p.gender!=='미상'?(p.gender==='남'?' male':' female'):'')
    +(outside.has(p.id)?' outside':'')+(treeShown.found===p.id?' found':'');
@@ -2060,19 +2102,10 @@ function renderTree(people){
    +'</div>';
  };
  const placedCards=people.filter(p=>pos.has(p.id));
- // On screen only what is in view and around it is put in: 23,519 people made
- // 250,000 elements, and the browser took seconds over every one of them each
- // time the tree was drawn, and stayed heavy after. Printing draws it whole.
- const whole=drawWholeTree;
- treeShown.watch?.disconnect();
- treeShown={found:treeShown.found,paint:null,pos,watch:null};
- // Solid for this book's own line, dashed for a forebear of someone who married
- // in — a different clan, and no part of the 계대 this book records. Easy to read
- // once said, impossible to guess until then, so it is said beside the drawing.
- $('#view').innerHTML=options+wrapZoom(`<div class="tree-canvas" style="width:${width}px;height:${height}px">`
-  +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${whole?lines.map(line=>line.html).join(''):''}</g>${labels}</svg>`
-  +`<div class="tree-cards">${whole?placedCards.map(cardOf).join(''):''}</div></div>`,
-  marriedIn.length?treeLegendHTML():'');
+ const levelMarks=levels.map((generation,index)=>({y:padY+index*(nodeH+rowGap)+34,text:`${generation}세대`}));
+ return {width,height,pos,lines,labels,levelMarks,placedCards,cardOf,marriedIn,nodeW,nodeH};
+}
+function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole}){
  bindTreeOptions();
  bindZoom('tree');
  const canvas=$('.tree-canvas'),frame=$('.zoom-scroll'),body=$('.zoom-body');
@@ -3050,12 +3083,8 @@ function treeBranches(limit){
  const widths=new Map();
  const width=ids=>{
   const key=[...ids].sort((a,b)=>a-b).join(',');
-  // Only the drawing's size is wanted here, which needs no card put in.
-  if(!widths.has(key)){
-   const was=drawWholeTree;drawWholeTree=false;
-   try{renderTree(book.persons.filter(p=>ids.has(p.id)));}finally{drawWholeTree=was;}
-   const canvas=$('.tree-canvas');widths.set(key,canvas?canvas.offsetWidth:0);
-  }
+  // Only the drawing's size is wanted here: it is worked out, not drawn.
+  if(!widths.has(key))widths.set(key,treeLayout(treePeople(ids)).width);
   return widths.get(key);
  };
  const sheets=[];
@@ -3083,16 +3112,25 @@ function treeBranches(limit){
  share(new Set(),roots);
  return sheets;
 }
+// The people of a group in the book's own order, as the whole tree has them.
+let treeBookOrder=null;
+function treePeople(ids){
+ if(!treeBookOrder||treeBookOrder.persons!==book.persons)
+  treeBookOrder={persons:book.persons,at:new Map(book.persons.map((p,index)=>[p.id,index]))};
+ const at=treeBookOrder.at;
+ return [...ids].filter(id=>at.has(id)).sort((a,b)=>at.get(a)-at.get(b)).map(id=>book.persons[at.get(id)]);
+}
 function treePrintHTML(){
- // Paper takes the whole drawing, every card in it, not just what was in view.
- drawWholeTree=true;
- try{return treePrintPages();}finally{drawWholeTree=false;render();}
+ // The pages are worked out, not drawn on screen one after another; what the
+ // whole book says about everyone is gone through once for all of them.
+ view='tree';render();
+ treeFactsHeld=null;treeFactsHeld=treeFacts();
+ try{return treePrintPages();}finally{treeFactsHeld=null;render();}
 }
 function treePrintPages(){
- view='tree';render();
- const full=$('.tree-canvas');
- if(!full)return '';
- const W=full.offsetWidth,H=full.offsetHeight;
+ if(!book.persons.length)return '';
+ const all=treeLayout(book.persons);
+ const W=all.width,H=all.height;
  const tall=TREE_SHEET.height/H<TREE_READABLE;
  const sheet=tall?TREE_SHEET_TALL:TREE_SHEET;
  const scale=Math.min(1,sheet.height/H);
@@ -3102,13 +3140,11 @@ function treePrintPages(){
  // read.
  const paper=TREE_SHEET_TALL,turned=W>H;
  const best={paper,turned,scale:turned?Math.min(paper.width/H,paper.height/W,1):Math.min(paper.width/W,paper.height/H,1)};
- const overviewDrawing=full.outerHTML;
+ const overviewDrawing=treeCanvasHTML(all,true);
  const branches=treeBranches(sheet.width/scale-TREE_GUTTER);
  const parts=branches.map(ids=>{
-  renderTree(book.persons.filter(p=>ids.has(p.id)));
-  const canvas=$('.tree-canvas');
-  const levels=[...canvas.querySelectorAll('.level-label')].map(label=>({y:Number(label.getAttribute('y')),text:label.textContent}));
-  return {html:canvas.outerHTML,w:canvas.offsetWidth,h:canvas.offsetHeight,levels};
+  const part=treeLayout(treePeople(ids));
+  return {html:treeCanvasHTML(part,true),w:part.width,h:part.height,levels:part.levelMarks};
  });
  const title=esc(scriptText(book.title))+' 가계도';
  const total=parts.length+1;

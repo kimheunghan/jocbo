@@ -348,11 +348,17 @@ def get_book(bid: int, uid=Depends(auth)):
     with engine.connect() as c:
         return book_detail(c, bid, uid)
 
+def in_book(bid):
+    """The ids of a book's people, as a subquery for IN."""
+    return select(persons.c.id).where(persons.c.book_id == bid).scalar_subquery()
+
 def book_detail(c, bid, uid):
     """The book with everyone in it, as the page and the share site show it."""
     book = dict(own_book(c, bid, uid))
     book['persons'] = [dict(row) for row in c.execute(select(persons).where(persons.c.book_id == bid).order_by(persons.c.generation, persons.c.id)).mappings()]
-    ids = [p['id'] for p in book['persons']]
+    # The book's people asked for by the book, not as a list of ids: SQLite takes
+    # at most 32,766 values in one statement, and a book may hold 100,000 people.
+    ids = in_book(bid)
     book['relations'] = list(c.execute(select(relations).where(relations.c.source_id.in_(ids)).order_by(relations.c.id)).mappings())
     book['files'] = list(c.execute(select(files.c.id, files.c.person_id, files.c.name).where(files.c.person_id.in_(ids))).mappings())
     book['scans'] = list(c.execute(select(scans.c.id, scans.c.name).where(scans.c.book_id == bid).order_by(scans.c.id)).mappings())
@@ -626,12 +632,18 @@ def merge_into_book(bid: int, data: ImportFamily, uid=Depends(auth)):
             else:
                 values = {field: person[field] for field in PERSON_COLUMNS}
                 ids[person['key']] = c.execute(persons.insert().values(book_id=bid, **values)).inserted_primary_key[0]
-        inside = list(plan['matched'].values())
+        # The links are found through the book, not by lists of ids: SQLite takes
+        # at most 32,766 values in one statement, and a file of 23,519 people
+        # reflected into its book was refused.
+        inside = set(plan['matched'].values())
         if inside:
-            c.execute(delete(relations).where(relations.c.source_id.in_(inside), relations.c.target_id.in_(inside)))
-        all_ids = list(ids.values())
+            gone = [r.id for r in c.execute(select(relations.c.id, relations.c.source_id, relations.c.target_id)
+                                            .where(relations.c.source_id.in_(in_book(bid))))
+                    if r.source_id in inside and r.target_id in inside]
+            for at in range(0, len(gone), 500):
+                c.execute(delete(relations).where(relations.c.id.in_(gone[at:at + 500])))
         kept = {(r['kind'], r['source_id'], r['target_id'])
-                for r in c.execute(select(relations).where(relations.c.source_id.in_(all_ids) | relations.c.target_id.in_(all_ids))).mappings()}
+                for r in c.execute(select(relations).where(relations.c.source_id.in_(in_book(bid)) | relations.c.target_id.in_(in_book(bid)))).mappings()}
         for a, b, order in spouses:
             x, y = sorted((ids[a], ids[b]))
             if ('spouse', x, y) not in kept:
@@ -646,7 +658,7 @@ def merge_into_book(bid: int, data: ImportFamily, uid=Depends(auth)):
         everyone = [{'key': str(p['id']), 'generation': p['generation'], 'korean_name': p['korean_name'], 'hanja_name': p['hanja_name']}
                     for p in c.execute(select(persons.c.id, persons.c.generation, persons.c.korean_name, persons.c.hanja_name)
                                        .where(persons.c.book_id == bid)).mappings()]
-        links = list(c.execute(select(relations).where(relations.c.source_id.in_([int(p['key']) for p in everyone]))).mappings())
+        links = list(c.execute(select(relations).where(relations.c.source_id.in_(in_book(bid)))).mappings())
         before = {p['key']: p['generation'] for p in everyone}
         try:
             exchange.settle_generations(everyone, [(str(r['source_id']), str(r['target_id'])) for r in links if r['kind'] == 'parent'],
