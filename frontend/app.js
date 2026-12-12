@@ -244,9 +244,8 @@ function paintScriptToggle(){
 }
 // A person's 본관 is a stored hanja value like the book's, so it reads in the
 // chosen script and remembers what it was shown as before it is saved.
-// The 기록 / 생애 box is not among them: a box being written in shows what is
-// stored, as it is, so an edit made while it read in hangul cannot overwrite the
-// 원문's hanja.
+// The 기록 / 생애 box is turned by paintNoteScript instead, and locked while it
+// reads in hangul, so an edit cannot overwrite the 원문's hanja.
 const PERSON_SCRIPT_FIELDS=['bon_gwan'];
 function setPersonScriptField(name,value){
  const input=$('#personForm').elements[name];
@@ -266,23 +265,33 @@ function paintGenderScript(){
 function setPersonScriptFields(person){
  setPersonScriptField('bon_gwan',person.bon_gwan);
  const note=$('#personForm').elements.note;
- if(note)note.value=person.note||'';
+ if(note){note.readOnly=false;note.value=person.note||'';note.dataset.stored=note.value;paintNoteScript();}
  paintGenderScript();
 }
-// 기록/생애 칸은 원문 그대로 두고(고치다 한자를 덮어쓰지 않게), 창이 한글로 보기일 때만 칸 아래에
-// 한글 읽기를 따로 보여 줍니다(2026-12-12 사장님). 읽기 칸은 고칠 수 없고 저장되지 않습니다.
-async function paintNoteReading(){
- const box=$('#noteReading'),text=$('#personForm').elements.note.value;
- if(dialogScriptMode!=='hangul'||!/[一-鿿]/.test(text)){box.hidden=true;return;}
- try{await loadHanjaDict();}catch{box.hidden=true;return;}
- const read=readingOf(text);
- box.hidden=!read||$('#personForm').elements.note.value!==text||dialogScriptMode!=='hangul';
- box.querySelector('span').textContent=read;
+// 기록/생애: 한글로 보기이면 칸 전체를 한글 음으로 바꿔 보여 주고 그동안은 고칠 수 없게 잠급니다
+// (2026-12-12 사장님). 원문은 dataset.stored에 두고 저장도 원문으로 — 한글 상태에서 고쳐 저장하면
+// 원문 한자가 한글로 덮어써지던 문제(12-04 고객 문의)가 다시 생기지 않게. 고치려면 한자로 보기로.
+async function paintNoteScript(){
+ const note=$('#personForm').elements.note;
+ if(dialogScriptMode==='hangul'){
+  if(!note.readOnly)note.dataset.stored=note.value;
+  const stored=note.dataset.stored;
+  if(/[一-鿿]/.test(stored)){try{await loadHanjaDict();}catch{}}
+  if(dialogScriptMode!=='hangul'||note.dataset.stored!==stored)return;
+  note.value=readingOf(stored)||stored;
+  note.readOnly=true;
+ }else if(note.readOnly){
+  note.value=note.dataset.stored||'';
+  note.readOnly=false;
+ }
+ note.classList.toggle('note-read',note.readOnly);
+ $('#noteHanja').disabled=note.readOnly;
+ $('#noteLocked').hidden=!note.readOnly;
 }
-let noteReadingTimer=null;
-$('#personForm').elements.note.addEventListener('input',()=>{clearTimeout(noteReadingTimer);noteReadingTimer=setTimeout(paintNoteReading,250);});
+// 저장·바뀐 곳 비교에 쓰는 기록: 한글로 보는 동안에는 원문.
+function noteStored(){const note=$('#personForm').elements.note;return note.readOnly?note.dataset.stored||'':note.value;}
 function paintPersonScript(){
- paintNoteReading();
+ paintNoteScript();
  for(const name of PERSON_SCRIPT_FIELDS){
   const input=$('#personForm').elements[name];
   if(input)setPersonScriptField(name,input.dataset.stored??input.value);
@@ -2418,7 +2427,6 @@ function editPerson(id){
  paintPersonFiles(p?id:null);
  setPersonScriptFields(p||{bon_gwan:book.bon_gwan||'',note:''});
  paintDateBoxes(f);
- paintNoteReading();
  // The relation window reopens this one in place, so it may already be up.
  if(!$('#personDialog').open)$('#personDialog').showModal();
  personSnapshot=personState();
@@ -2427,7 +2435,7 @@ function editPerson(id){
 // What the form held when it opened, so an unsaved edit is not thrown away
 // silently when the relation window takes the form over.
 let personSnapshot='';
-function personState(){return JSON.stringify(formData($('#personForm')));}
+function personState(){const data=formData($('#personForm'));data.note=noteStored();return JSON.stringify(data);}
 let relativeAnchorId=null;
 async function openRelativeKinds(){
  const anchor=book.persons.find(p=>p.id===Number($('#personForm').elements.id.value));
@@ -2939,7 +2947,7 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
  const problem=dateProblem(name=>f.elements[name]);
  if(problem){dialogError(problem[1],problem[0]);return;}
  if(!f.reportValidity())return;
- const birth=f.elements.birth_date,death=f.elements.death_date;const data=formData(f),id=data.id;delete data.id;data.generation=Number(data.generation);for(const name of PERSON_SCRIPT_FIELDS){const box=f.elements[name];if(box&&box.dataset.shown!==undefined&&box.value===box.dataset.shown)data[name]=box.dataset.stored;}const relative=pendingRelative;
+ const birth=f.elements.birth_date,death=f.elements.death_date;const data=formData(f),id=data.id;delete data.id;data.note=noteStored();data.generation=Number(data.generation);for(const name of PERSON_SCRIPT_FIELDS){const box=f.elements[name];if(box&&box.dataset.shown!==undefined&&box.value===box.dataset.shown)data[name]=box.dataset.stored;}const relative=pendingRelative;
  const who=data.korean_name;
  const question=relative
   ?`${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 ${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록`

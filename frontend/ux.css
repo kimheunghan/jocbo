@@ -3519,22 +3519,6 @@ dialog .form-error { position: relative; padding-right: 44px; }
 /* 인물 창 한글/한자 버튼 옆: 버튼이 바꾸는 칸을 알려 줍니다(기록/생애는 원문 그대로). */
 .script-scope { color: #7a6f5c; font-size: 13px; line-height: 1.4; }
 
-/* 기록/생애 아래의 한글 읽기(한글로 보기일 때만, 고칠 수 없음) */
-.note-reading {
-  display: block;
-  max-height: 160px;
-  overflow: auto;
-  margin-top: 6px;
-  padding: 8px 10px;
-  border: 1px dashed #c9cfc7;
-  border-radius: 6px;
-  background: #f6f7f3;
-  color: #3d4a42;
-  font-size: 14px;
-  font-weight: 400;
-  line-height: 1.6;
-  white-space: pre-wrap;
-  user-select: text;
-}
-.note-reading[hidden] { display: none; }
-.note-reading b { display: block; margin-bottom: 2px; color: #7a6f5c; font-size: 12px; }
+/* 기록/생애를 한글로 보는 동안(읽기만, 원문은 그대로 저장) */
+#personNote.note-read { background: #f6f7f3; color: #3d4a42; }
+.note-locked { margin-left: 8px; color: #7a6f5c; font-size: 12px; font-weight: 400; }
