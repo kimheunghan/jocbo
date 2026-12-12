@@ -3685,9 +3685,19 @@ function bookLeft(sec){
  const left=Math.max(1,Math.round(sec*(total-done)/done));
  return ` · 약 ${left>=60?Math.ceil(left/60)+'분':left+'초'} 남음(${clockAt(Date.now()+left*1000)}쯤 끝남)`;
 }
-// 가계도 인쇄 장 만들기의 어림 시간(시험: 23,519명 약 10초, 30만 명 아래 잰 값).
-function treePrintGuess(people){const sec=Math.round(people/TREE_PRINT_PER_SEC);return sec<60?`${Math.max(10,Math.ceil(sec/10)*10)}초쯤`:`${Math.ceil(sec/60)}분쯤`;}
-const TREE_PRINT_PER_SEC=3000;
+// 가계도 인쇄 장 만들기의 어림 시간. 인원이 늘면 한 사람에 드는 시간도 늘어(23,519명 8초,
+// 30만 명 432초 — 2026-12-12 표시 항목 모두 켜고 잼) 8초×(인원/23,519)^1.57로 어림합니다.
+function treePrintSeconds(people){return Math.max(5,8*Math.pow(people/23519,1.57));}
+function treePrintGuess(people){const sec=Math.round(treePrintSeconds(people));return sec<60?`${Math.max(10,Math.ceil(sec/10)*10)}초쯤`:`${Math.ceil(sec/60)}분쯤`;}
+// 만드는 중에 화면에 넘겨 주는 진행: 갈래로 나눈 인원(앞 절반), 장마다 배치한 수(뒤 절반).
+let treePrintWork={people:0,placed:0,tiles:0,tilesDone:0};
+function treePrintLeft(sec){
+ const w=treePrintWork;
+ const f=w.people?0.5*Math.min(1,w.placed/w.people)+(w.tiles?0.5*w.tilesDone/w.tiles:0):(w.tiles?w.tilesDone/w.tiles:0);
+ if(sec<10||f<0.03)return '';
+ const left=Math.max(1,Math.round(sec*(1-f)/f));
+ return ` · ${Math.round(f*100)}% · 약 ${left>=60?Math.ceil(left/60)+'분':left+'초'} 남음(${clockAt(Date.now()+left*1000)}쯤 끝남)`;
+}
 function printWaitStart(kind){
  // 인쇄할 장을 만드는 동안: 족보책은 만든 장 수와 지난 초를, 가계도는(한 번에 셈하느라 그동안 숫자를
  // 바꿀 수 없어) 인원으로 어림한 시간을 미리 알립니다(2026-12-12 사장님: 30만 명은 오래 걸리는데 표시가 없음).
@@ -3697,7 +3707,7 @@ function printWaitStart(kind){
   if(printLayerKind!==kind||!document.body.classList.contains('print-waiting')){clearInterval(printWaitTimer);return;}
   const sec=Math.floor((Date.now()-started)/1000),passed=sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:'';
   $('#printWaitText').textContent=kind==='tree'
-   ?`가계도 장을 만드는 중입니다…${people>=20000?` 인물 ${people.toLocaleString('ko-KR')}명은 ${treePrintGuess(people)} 걸려 ${clockAt(started+people/TREE_PRINT_PER_SEC*1000)}쯤 끝납니다. 그동안 화면이 멈춘 듯 보여도 기다려 주십시오.`:''}${passed}`
+   ?`가계도 장을 만드는 중입니다…${people>=20000?` 인물 ${people.toLocaleString('ko-KR')}명은 ${treePrintGuess(people)} 걸립니다.`:''}${passed}${treePrintLeft(sec)||(people>=20000&&sec<10?` (${clockAt(started+treePrintSeconds(people)*1000)}쯤 끝남)`:'')}`
    :`족보책 장을 만드는 중입니다…${bookMadeCount?` ${bookMadeCount.toLocaleString('ko-KR')}장까지 완료`:''}${passed}${bookLeft(sec)}`;
  };
  clearInterval(printWaitTimer);printWaitTimer=setInterval(tick,1000);tick();
@@ -3793,7 +3803,7 @@ async function printPrepare(kind,bookId){
  if(kind==='book'){view='book';render();await bookReady;}
  else{
   view='tree';
-  treeSheetsPut(treePrintHTML(),false);
+  treeSheetsPut(await treePrintHTML(),false);
   document.body.classList.add('print-tree');
  }
  stampSheets();
@@ -3833,7 +3843,18 @@ const TREE_READABLE=0.75;
 // The strip at a sheet's left that holds the 世 of its rows, clear of the cards.
 const TREE_GUTTER=64;
 const TREE_PART_LARGEST=2;
-function treeBranches(limit){
+// 30만 명 가계도는 인쇄 장을 나누는 데 몇 분이 걸립니다. 그동안 화면을 쉬지 않고 붙잡으면
+// 브라우저가 `응답 없는 페이지` 창을 띄우므로(2026-12-12 사장님), 40ms마다 한 번씩 화면에
+// 차례를 넘깁니다. 인쇄 창을 닫으면 그 자리에서 멈춥니다.
+const TREE_PRINT_STOP=Symbol('tree print stopped');
+let treePrintBreath=0,treePrintCancelled=()=>false;
+async function treePrintBreathe(){
+ if(performance.now()-treePrintBreath<40)return;
+ await new Promise(done=>{const channel=new MessageChannel();channel.port1.onmessage=()=>done();channel.port2.postMessage(0);});
+ treePrintBreath=performance.now();
+ if(treePrintCancelled())throw TREE_PRINT_STOP;
+}
+async function treeBranches(limit){
  const {hostOf}=spouseHosts();
  const byId=new Map(book.persons.map(p=>[p.id,p]));
  const parentsOf=new Map(),childrenOf=new Map();
@@ -3874,16 +3895,17 @@ function treeBranches(limit){
  const sheets=[];
  // The families under one head, shared out over as few sheets as they fill,
  // each sheet with the head and the forebears above it.
- const share=(heads,branches)=>{
+ const share=async(heads,branches)=>{
   let group=new Set();
-  const flush=()=>{if(group.size){sheets.push(new Set([...heads,...group]));group=new Set();}};
+  const flush=()=>{if(group.size){sheets.push(new Set([...heads,...group]));treePrintWork.placed+=group.size;group=new Set();}};
   for(const branch of branches){
+   await treePrintBreathe();
    const whole=line(branch);
    if(width(new Set([...heads,...whole]))>limit){
     flush();
     const above=new Set([...heads,branch,...mates(branch)]);
     const kids=kidsOf(branch);
-    if(kids.length)share(above,kids);else sheets.push(new Set([...heads,...whole]));
+    if(kids.length)await share(above,kids);else{sheets.push(new Set([...heads,...whole]));treePrintWork.placed+=whole.size;}
     continue;
    }
    if(group.size&&width(new Set([...heads,...group,...whole]))>limit)flush();
@@ -3893,7 +3915,7 @@ function treeBranches(limit){
  };
  const roots=book.persons.filter(p=>!hostOf.has(p.id)&&!(parentsOf.get(p.id)||new Set()).size)
   .sort((a,b)=>a.generation-b.generation||a.id-b.id).map(p=>p.id);
- share(new Set(),roots);
+ await share(new Set(),roots);
  return sheets;
 }
 // The people of a group in the book's own order, as the whole tree has them.
@@ -3934,14 +3956,17 @@ function treeTileHTML(layout,x,y,w,h){
   +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${drawn}</g>${labels}</svg>`
   +`<div class="tree-cards">${cards}</div></div>`;
 }
-function treePrintHTML(){
+async function treePrintHTML(cancelled=()=>false){
  // The pages are worked out, not drawn on screen one after another; what the
  // whole book says about everyone is gone through once for all of them.
  view='tree';render();
  treeFactsHeld=null;treeFactsHeld=treeFacts();
- try{return treePrintPages();}finally{treeFactsHeld=null;render();}
+ treePrintCancelled=cancelled;treePrintBreath=performance.now();
+ try{return await treePrintPages();}
+ catch(err){if(err===TREE_PRINT_STOP)return [];throw err;}
+ finally{treeFactsHeld=null;treePrintCancelled=()=>false;render();}
 }
-function treePrintPages(){
+async function treePrintPages(){
  if(!book.persons.length)return [];
  const all=treeLayout(book.persons);
  const W=all.width,H=all.height;
@@ -3966,7 +3991,12 @@ function treePrintPages(){
  const G=TREE_GUTTER;
  const tiles=[];
  if(!fixed){
-  for(const ids of treeBranches(sheet.width/scale-G)){
+  treePrintWork={people:book.persons.length,placed:0,tiles:0,tilesDone:0};
+  const branches=await treeBranches(sheet.width/scale-G);
+  treePrintWork.placed=treePrintWork.people;treePrintWork.tiles=branches.length;
+  for(const ids of branches){
+   await treePrintBreathe();
+   treePrintWork.tilesDone++;
    const part=treeLayout(treePeople(ids));
    // Each sheet draws its own share as large as the sheet holds it, up to
    // twice the screen's size: a small branch no longer sits tiny in a corner.
@@ -3978,9 +4008,13 @@ function treePrintPages(){
   // its row and column so they can be laid side by side.
   const tw=sheet.width/fixed-G,th=sheet.height/fixed;
   const boxes=all.placedCards.map(p=>all.pos.get(p.id));
-  treeCuts(boxes.map(a=>[a.y,a.y+all.nodeH]),all.height,th).forEach(([y0,y1],row)=>{
+  const rows=treeCuts(boxes.map(a=>[a.y,a.y+all.nodeH]),all.height,th);
+  treePrintWork={people:0,placed:0,tiles:rows.length,tilesDone:0};
+  for(const [row,[y0,y1]] of rows.entries()){
+   await treePrintBreathe();
+   treePrintWork.tilesDone++;
    const inRow=boxes.filter(a=>a.y<y1&&a.y+all.nodeH>y0);
-   if(!inRow.some(a=>a.y+all.nodeH/2>=y0&&a.y+all.nodeH/2<y1))return;
+   if(!inRow.some(a=>a.y+all.nodeH/2>=y0&&a.y+all.nodeH/2<y1))continue;
    const lines=all.lines.filter(l=>l.y2>=y0&&l.y1<=y1);
    const cards=all.placedCards.filter(p=>{const a=all.pos.get(p.id);return a.y<y1&&a.y+all.nodeH>y0;});
    const rowLayout={...all,lines,placedCards:cards};
@@ -3989,7 +4023,7 @@ function treePrintPages(){
     if(!inRow.some(a=>a.x+all.nodeW/2>=x0&&a.x+all.nodeW/2<x1&&a.y+all.nodeH/2>=y0&&a.y+all.nodeH/2<y1))return;
     tiles.push({part:rowLayout,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed,place:`${row+1}째 줄 · ${col+1}째 칸`});
    });
-  });
+  }
   // Every scale begins on the sheet of the first generation, as a 족보 is read;
   // the rest follow row by row. At 50% the top row reaches down several
   // generations and its leftmost sheet, far from the 시조, came first.
@@ -4067,10 +4101,17 @@ async function printKeep(kind,keep){
  await Promise.all([...document.images].filter(img=>!img.complete).map(img=>new Promise(done=>{img.onload=img.onerror=done;})));
  return all.length;
 }
+// 만드는 중에 배율을 바꾸면 하던 것은 멈추고 새 배율로 다시 만듭니다(한 번에 하나만).
+let treePrintRun=0,treePrintGoing=null;
 async function treePrintBuild(){
+ const run=++treePrintRun;
+ if(treePrintGoing)await treePrintGoing.catch(()=>{});
+ if(run!==treePrintRun)return;
  await nextPaint();
- const sheets=treePrintHTML();
- if(printLayerKind!=='tree')return;
+ treePrintGoing=treePrintHTML(()=>printLayerKind!=='tree'||run!==treePrintRun);
+ let sheets;
+ try{sheets=await treePrintGoing;}finally{treePrintGoing=null;}
+ if(printLayerKind!=='tree'||run!==treePrintRun)return;
  if(!sheets.length){closePrintLayer();message('인쇄할 인물이 없습니다.','error');return;}
  treeSheetsPut(sheets);
  document.body.classList.add('print-tree');
