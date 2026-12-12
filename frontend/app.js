@@ -1048,7 +1048,7 @@ function renderBook(found){
  const run=++bookRun,box=$('#view');
  bookFound=found;bookFoundMarked=!found;
  bookPart=0;
- let sheetsSoFar=0;
+ let sheetsSoFar=0,refitAt=0;
  let shown=false,firstShown;
  const showing=new Promise(done=>{firstShown=done;});
  const progress=count=>{bookMadeCount=count;return `<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;};
@@ -1079,7 +1079,9 @@ function renderBook(found){
    const line=$('.zoom-body .book-progress');
    line.insertAdjacentHTML('beforebegin',sheets);
    line.outerHTML=progress(count);
-   refitZoom();
+   // 화면 크기 다시 재기는 1.5초에 한 번만: 잴 때마다 쌓인 장 전체를 다시 배치해, 장이 늘수록
+   // 100장 붙이는 데 드는 시간이 늘었습니다(2026-12-13 사장님: 30만 명 5초에 100장). 끝나면 한 번 더 잽니다.
+   if(performance.now()-refitAt>1500){refitZoom();refitAt=performance.now();}
   }
   if(!bookFoundMarked&&bookFound&&bookNodeOf(bookFound)){bookFoundMarked=true;markFound(bookFound,'[data-book-person]');}
  };
@@ -3836,7 +3838,7 @@ function printWaitStart(kind){
  const people=book?.persons?.length||0,started=Date.now();
  bookMadeCount=0;
  const tick=()=>{
-  if(printLayerKind!==kind||!document.body.classList.contains('print-waiting')){clearInterval(printWaitTimer);return;}
+  if(printLayerKind!==kind||!printMaking){clearInterval(printWaitTimer);return;}
   const sec=Math.floor((Date.now()-started)/1000),passed=sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:'';
   $('#printWaitText').textContent=kind==='tree'
    ?`가계도 장을 만드는 중입니다…${passed}${treePrintLeft(sec)||(sec>=2?' · 남은 시간을 재는 중…':'')}`
@@ -3844,8 +3846,11 @@ function printWaitStart(kind){
  };
  clearInterval(printWaitTimer);printWaitTimer=setInterval(tick,1000);tick();
 }
+// 인쇄할 장을 아직 만드는 중인지(대기 화면을 걷은 뒤에도 끝날 때까지 참).
+let printMaking=false;
 function openPrintLayer(kind){
  printLayerKind=kind;
+ printMaking=true;
  $('#printLayerTitle').textContent=kind==='tree'?'가계도 인쇄 / PDF':'족보책 인쇄 / PDF';
  $('#printLayerInfo').textContent='';
  $('#printAllCount').textContent='';
@@ -3866,6 +3871,8 @@ function openPrintLayer(kind){
  printLoadPrinters();
 }
 function printLayerReady(count){
+ printMaking=false;
+ document.body.classList.remove('print-making');
  $('#printLayerInfo').textContent=`모두 ${count}장 · A4`;
  $('#printAllCount').textContent=`(${count}장)`;
  document.body.classList.remove('print-waiting');
@@ -3875,12 +3882,13 @@ function printLayerReady(count){
 }
 function closePrintLayer(){
  if(!printLayerKind)return;
+ printMaking=false;
  // A print or PDF still being made stops with the window.
  if(printJob){api('/print/'+printJob,'DELETE').catch(()=>{});printJob=null;}
  clearTimeout(printTimer);
  printLayerKind=null;
  $('#printLayer').hidden=true;
- document.body.classList.remove('print-preview','print-tree','print-waiting');
+ document.body.classList.remove('print-preview','print-tree','print-waiting','print-making');
  document.querySelector('.tree-print-pages')?.remove();
  treeSheetsWatch?.disconnect();treeSheetsWatch=null;treeSheetsHeld=null;
  // 미리보기 동안 숨은 채로 다시 그린 가계도는 크기를 0으로 재어, 닫은 뒤 카드 없이 세대 글자만
@@ -3957,10 +3965,20 @@ async function bookDone(){
 // Every sheet has to be made before the paper is: the button waits until the
 // last one is in, and the sheets show in the layer meanwhile.
 $('#print').onclick=async()=>{
+ // 족보책 화면에 이미 만든(또는 만드는 중인) 책이 있으면 그대로 씁니다. 전에는 인쇄를 누를 때마다
+ // 처음부터 다시 만들어 30만 명은 몇 분씩 걸렸습니다(2026-12-13 사장님). 검색 표시가 있으면 지우려고 새로 만듭니다.
+ const reuse=view==='book'&&!$('#search').value.trim()&&!!$('#view .book-sheet');
  view='book';$('#search').value='';
  openPrintLayer('book');
  await nextPaint();
- render();
+ if(!reuse)render();
+ else if(bookPart!==0)showBookPart(0);
+ // 만든 장부터 바로 미리보기에 보입니다. 진행은 미리보기 아래쪽에, 인쇄·PDF 단추는 다 만들 때까지 잠급니다.
+ (async()=>{
+  while(printLayerKind==='book'&&printMaking&&!$('#view .book-sheet'))await new Promise(done=>setTimeout(done,100));
+  // 대기 화면을 걷으면 같은 진행 표시가 미리보기 아래쪽 띠로 내려갑니다(ux.css print-making).
+  if(printLayerKind==='book'&&printMaking){document.body.classList.add('print-making');document.body.classList.remove('print-waiting');}
+ })();
  // The preview opens on the first sheet, whole, wherever the book was scrolled to.
  const frame=$('#view .zoom-scroll');
  if(frame)frame.scrollTo(0,0);

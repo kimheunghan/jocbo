@@ -3198,6 +3198,36 @@ body.print-preview.print-waiting .print-wait {
   font-weight: 700;
 }
 
+/* 족보책: 첫 장이 생기면 대기 화면을 걷고 미리보기를 보이며, 같은 진행 표시는 미리보기 아래쪽 띠로 둡니다. */
+body.print-preview.print-making .print-wait {
+  position: fixed;
+  z-index: 73;
+  left: 320px;
+  right: 20px;
+  bottom: 20px;
+  height: 44px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 0 0 12px 12px;
+  background: rgba(231, 227, 215, 0.96);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 700;
+  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+}
+
+body.print-preview.print-making .print-wait i {
+  width: 18px;
+  height: 18px;
+  border-width: 2px;
+}
+
 /* 표시는 인쇄 창 안에 있어 미리보기 칸보다 아래에 깔리므로, 만드는 동안은 칸을 감춥니다. */
 body.print-preview.print-waiting .zoom-scroll,
 body.print-preview.print-waiting .tree-print-pages {
@@ -3258,6 +3288,13 @@ body.print-preview.print-waiting .tree-print-pages {
     background: #e7e3d7;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
     overscroll-behavior: contain;
+  }
+
+  /* 족보책 장을 다 만들 때까지 미리보기 아래쪽을 비워 진행 띠를 둡니다(띠는 미리보기보다 아래 층이라
+     겹치면 가려짐). */
+  body.print-preview.print-making .zoom-scroll {
+    bottom: 64px;
+    border-radius: 0;
   }
 
   /* The sheets stand in the middle of the layer, as on a desk. */
