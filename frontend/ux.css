@@ -1165,6 +1165,18 @@ body.view-full .zoom-bar .zoom-script {
 
 /* Trim the empty space around 一 (top, then bottom in vertical text) to about
    the gap between other characters; trimmed any further, 一 would touch them. */
+/* 세로쓰기 속 숫자: 두 자리까지는 한 칸에 가로로, 세 자리부터는 한 글자씩 세워 씁니다. */
+.genealogy-person b.num-across {
+  font-weight: inherit;
+  text-combine-upright: all;
+}
+
+.genealogy-person b.num-upright {
+  font-weight: inherit;
+  text-orientation: upright;
+  letter-spacing: 0;
+}
+
 .genealogy-person b.thin-one {
   margin-inline: -0.3em -0.37em;
   font-weight: inherit;

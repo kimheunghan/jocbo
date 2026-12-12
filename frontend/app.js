@@ -77,7 +77,12 @@ try{
  dialogScriptMode=localStorage.getItem('jocbo.dialogScript')==='hangul'?'hangul':'hanja';
  noteBreaks=localStorage.getItem('jocbo.noteBreaks')!=='0';
 }catch{}
-function noteText(text){return scriptMode==='hangul'?(readingOf(text)||text):text;}
+// 한글로 보기에서도 `원문:` 줄은 한자 그대로 둡니다(2026-12-04 고객 문의: 원문까지 음독으로 바뀌어
+// 바로 아래 `음독:` 줄과 같은 글이 두 번 나옴).
+function noteText(text){
+ if(scriptMode!=='hangul')return text;
+ return String(text??'').split('\n').map(line=>/^\s*원문\s*[:：]/.test(line)?line:(readingOf(line)||line)).join('\n');
+}
 async function loadHanjaDict(){
  if(hanjaReadings)return hanjaReadings;
  hanjaReadings=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전을 불러오지 못했습니다.');return r.json();});
@@ -1048,6 +1053,9 @@ function renderBook(found){
  const showing=new Promise(done=>{firstShown=done;});
  const progress=count=>{bookMadeCount=count;return `<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;};
  const add=(sheets,count)=>{
+  // 그사이 다른 보기(가계도 인쇄 등)로 바뀌었거나 새로 만들기 시작했으면 붙이지 않습니다. 전에는 사라진
+  // 족보책 자리에 붙이려다 `Cannot read properties of null` 오류가 떴습니다(2026-12-13 사장님 창, 30만 명).
+  if(run!==bookRun||view!=='book'||(shown&&!$('.zoom-body .book-progress')))return;
   // Each batch of sheets in a box of its own, kept its size while away from the
   // view: the browser asks of every such box at every frame whether it has come
   // into view, and 4,138 sheets asked one by one took three quarters of the
@@ -1321,7 +1329,10 @@ function lineName(person,surname){
 // around it than its neighbours do; it is marked so the sheet can close the gap.
 // … (말줄임표) stands on end in a column and its small dots run together into
 // (:), so the sheet sets the vertical ︙ instead; the record keeps its …
-function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<b class="thin-one">一</b>');}
+// 세로쓰기 속 아라비아 숫자(2026-12-13 사장님: 숫자가 오른쪽으로 누움): 두 자리까지는 한 칸에
+// 가로로(23), 세 자리부터는 한 글자씩 세워(1390) 씁니다. &#39; 같은 글자 표기 속 숫자는 건드리지 않습니다.
+function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<b class="thin-one">一</b>')
+ .replace(/&#\d+;|\d+/g,m=>m[0]==='&'?m:`<b class="${m.length<=2?'num-across':'num-upright'}">${m}</b>`);}
 function personEntry(person,spouses,surname,adopted=adoptedIds()){
  const hangul=scriptMode==='hangul';
  // 입양된 사람은 系子(양자)·養女(양녀)로 적습니다.
@@ -1690,6 +1701,55 @@ async function measureBookEntries(htmls){
  widthsChanged=true;
  probe.remove();
 }
+// 한 장 폭보다 긴 기록(2026-12-13: 고객 족보 4,126장 중 89장에서 글씨가 잘림)은 다음 장으로 이어
+// 싣습니다. 줄 사이에서만 끊도록, 줄마다 오른쪽 끝에서 떨어진 자리를 재어 끊을 곳을 정합니다.
+const entryCuts=new Map();
+// 이어진 장의 첫 줄도 보통 기록처럼 장 오른쪽 선에서 띄웁니다(2026-12-13 사장님: 선에 붙어 보임).
+const BOOK_RUN_PAD=4;
+async function measureBookCuts(htmls,room){
+ const unknown=[...new Set(htmls)].filter(html=>!entryCuts.has(html)&&(knownWidth(html)||0)>room);
+ if(!unknown.length)return;
+ const probe=document.createElement('div');
+ probe.style.cssText='position:absolute;left:-20000px;top:0;visibility:hidden';
+ const rest=Array.from({length:BOOK_ROWS-1},()=>bookRow('')).join('');
+ probe.innerHTML=unknown.map(html=>bookSheet(bookRow(html)+rest)).join('');
+ await Promise.all(['400','700'].map(weight=>document.fonts.load(`${weight} 11px "Noto Serif KR"`,probe.textContent).catch(()=>{})));
+ await document.fonts.ready;
+ document.body.append(probe);
+ probe.querySelectorAll('[data-book-person]').forEach((one,index)=>{
+  const box=one.getBoundingClientRect(),width=Math.ceil(box.width);
+  const lines=[];
+  const walk=document.createTreeWalker(one,NodeFilter.SHOW_TEXT);
+  for(let node;(node=walk.nextNode());){
+   const range=document.createRange();range.selectNodeContents(node);
+   // 한 칸에 가로로 넣은 숫자(23)는 상자가 좁고 줄 가운데에서 비켜 있어 줄 자리를 셀 때 뺍니다.
+   if(node.parentElement.classList.contains('num-across'))continue;
+   for(const r of range.getClientRects())if(r.width)lines.push(box.right-(r.left+r.right)/2);
+  }
+  // 줄은 가운데 자리로 가립니다. 글자 상자(15px)가 줄 간격(13.5px)보다 넓어 이웃 줄 상자가
+  // 겹치므로, 상자 끝으로 줄 사이를 찾으면 줄 한가운데를 자름(2026-12-13 사장님 창).
+  // 한 줄 안에서도 한자·한글·숫자 조각의 가운데가 3~5px씩 달라, 줄 간격(13.5px 이상)의 절반보다
+  // 가까운 조각은 한 줄로 묶습니다.
+  lines.sort((a,b)=>a-b);
+  const rows=[];
+  for(const c of lines){const last=rows[rows.length-1];if(last&&c-last.lo<=7)last.hi=c;else rows.push({lo:c,hi:c});}
+  // 장마다 들어갈 만큼 줄을 채우고, 두 줄 사이의 한가운데에서 끊어 다음 줄부터 다음 장에 싣습니다.
+  // 이어진 장은 오른쪽 여백(BOOK_RUN_PAD)만큼 덜 싣습니다.
+  const cuts=[0];
+  while(width-cuts[cuts.length-1]+(cuts.length>1?BOOK_RUN_PAD:0)>room){
+   const from=cuts[cuts.length-1],fits=from?room-BOOK_RUN_PAD:room;
+   let cut=0;
+   for(let j=0;j+1<rows.length;j++){
+    const mid=Math.floor((rows[j].hi+rows[j+1].lo)/2);
+    if(mid-from>fits)break;
+    if(rows[j].lo>from)cut=mid;
+   }
+   cuts.push(cut>from+room/4?cut:from+fits);
+  }
+  entryCuts.set(unknown[index],cuts);
+ });
+ probe.remove();
+}
 // The book, made a group of 世 rows at a time: BOOK_ROWS rows to a sheet, the
 // last row of a group repeated as the first of the next. A group needs only its
 // own people's widths, so each group's sheets are handed to add() as soon as
@@ -1718,7 +1778,11 @@ async function makeBook(people,add,cancelled=()=>false){
  const adopted=adoptedIds();
  const entryHTML=new Map(columns.map(p=>[p.id,personEntry(p,married.get(p.id)||[],surname,adopted)]));
  const room=bookRoom();
- const widthOf=id=>knownWidth(entryHTML.get(id))||40;
+ // 이어 싣는 기록은 앞 장들을 통째로 차지하고, 마지막 장에서는 남은 줄 폭만큼 차지합니다.
+ const widthOf=id=>{
+  const html=entryHTML.get(id),width=knownWidth(html)||40,cuts=entryCuts.get(html);
+  return cuts&&cuts.length>1?(cuts.length-1)*room+width-cuts[cuts.length-1]+BOOK_RUN_PAD:width;
+ };
  // Whose column each one hangs under: the father, or else the parent on record
  // — through the one they married where that parent married into the line.
  const inBook=new Set(columns.map(p=>p.id)),parentOf=new Map();
@@ -1786,6 +1850,8 @@ async function makeBook(people,add,cancelled=()=>false){
    bookWork.done+=Math.max(0,Math.min(at+BATCH,htmls.length)-Math.max(at,repeated));
    await pause();if(cancelled())return null;
   }
+  await measureBookCuts(htmls,room);
+  if(cancelled())return null;
   // Each person's column stands where the book would set it: the first child
   // begins under the parent and brothers and sisters follow to the left, each
   // with all of their line below them. The next brother starts only past the
@@ -1802,7 +1868,8 @@ async function makeBook(people,add,cancelled=()=>false){
   };
   // A column is never cut between two sheets: one that would cross the edge of
   // a sheet starts on the next, and so does a whole family that would fit on one.
-  const fits=(r,w)=>w>=room||Math.floor(r/room)===Math.floor((r+w-1)/room);
+  // 한 장보다 긴 기록은 장의 첫머리에서 시작해 다음 장으로 이어집니다.
+  const fits=(r,w)=>w>room?r%room===0:Math.floor(r/room)===Math.floor((r+w-1)/room);
   const next=r=>Math.ceil(r/room)*room;
   const place=(person,r)=>{
    const w=widthOf(person.id),whole=block(person);
@@ -1826,9 +1893,12 @@ async function makeBook(people,add,cancelled=()=>false){
   const onSheet=new Map();
   for(const p of group){
    if(!at.has(p.id))continue;
-   const cell=`${Math.floor(at.get(p.id)/room)}:${p.generation}`;
-   if(!onSheet.has(cell))onSheet.set(cell,[]);
-   onSheet.get(cell).push(p);
+   const cuts=entryCuts.get(entryHTML.get(p.id))||[0];
+   cuts.forEach((_,piece)=>{
+    const cell=`${Math.floor(at.get(p.id)/room)+piece}:${p.generation}`;
+    if(!onSheet.has(cell))onSheet.set(cell,[]);
+    onSheet.get(cell).push({p,piece});
+   });
   }
   // What will not go on one sheet runs on over the next, the rows repeated.
   // 100장 만들 때마다 바로 화면에 붙이고 차례를 넘깁니다(2026-12-12: 30만 명은 한 묶음이 수천 장이라,
@@ -1847,7 +1917,15 @@ async function makeBook(people,add,cancelled=()=>false){
    for(let offset=0;offset<BOOK_ROWS;offset++){
     const generation=top+offset;
     const entries=(onSheet.get(`${sheet}:${generation}`)||[])
-     .map(p=>{any=true;return entryHTML.get(p.id).replace('<section class="genealogy-person"',`<section class="genealogy-person placed" style="right:${at.get(p.id)-sheet*room}px"`);}).join('');
+     .map(({p,piece})=>{
+      any=true;
+      const html=entryHTML.get(p.id),cuts=entryCuts.get(html);
+      // 이어 싣는 기록은 이 장에 들 줄만 보이게, 앞뒤 장에 실린 줄은 가립니다.
+      const style=cuts&&cuts.length>1
+       ?`right:${(piece?BOOK_RUN_PAD:0)-cuts[piece]}px;clip-path:inset(0 ${cuts[piece]}px 0 ${piece+1<cuts.length?`calc(100% - ${cuts[piece+1]}px)`:'0px'})`
+       :`right:${at.get(p.id)-sheet*room}px`;
+      return html.replace('<section class="genealogy-person"',`<section class="genealogy-person placed" style="${style}"`);
+     }).join('');
     rows.push(`<section class="genealogy-generation"><h3>${bookWord(hanjaNumber(generation)+'世',generation+'세')}</h3><div class="genealogy-entries">${entries}</div></section>`);
    }
    if(!any&&sheet>0)continue;
@@ -3735,16 +3813,9 @@ function bookLeft(sec){
  const left=Math.max(1,Math.round(sec*(total-done)/done));
  return ` · 약 ${left>=60?Math.ceil(left/60)+'분':left+'초'} 남음(${clockAt(Date.now()+left*1000)}쯤 끝남)`;
 }
-// 가계도 인쇄 장 만들기의 어림 시간. 인원이 늘면 한 사람에 드는 시간도 늘어(23,519명 8초,
-// 30만 명 432초 — 2026-12-12 표시 항목 모두 켜고 잼) 8초×(인원/23,519)^1.57로 어림합니다.
-// 배율을 50%·100%처럼 정해 두면 가계도를 갈래로 나누지 않고 종이 크기로 자르기만 하므로 훨씬
-// 빠릅니다(30만 명 5~14초, 2026-12-13 잼). 그때는 14초×(인원/30만 명)으로 어림합니다(사장님:
-// 50%에서 5초에 끝나는데 8분쯤이라고 나옴).
-function treePrintSeconds(people){
- if(treePrintScale())return Math.max(5,14*people/300000);
- return Math.max(5,8*Math.pow(people/23519,1.57));
-}
-function treePrintGuess(people){const sec=Math.round(treePrintSeconds(people));return sec<60?`${Math.max(10,Math.ceil(sec/10)*10)}초쯤`:`${Math.ceil(sec/60)}분쯤`;}
+// 가계도 인쇄는 시작할 때 인원으로 어림한 시간을 보이지 않습니다(2026-12-13 사장님: 10초라더니
+// 1분 넘게 걸림 — 배율·표시 항목·PC마다 걸리는 시간이 크게 달라 인원만으로는 맞힐 수 없음).
+// 실제로 나아간 비율로 남은 시간을 매초 다시 셉니다(treePrintLeft).
 // 만드는 중에 화면에 넘겨 주는 진행: 갈래로 나눈 인원(앞 절반), 장마다 배치한 수(뒤 절반).
 let treePrintWork={people:0,placed:0,tiles:0,tilesDone:0};
 function treePrintLeft(sec){
@@ -3763,7 +3834,7 @@ function printWaitStart(kind){
   if(printLayerKind!==kind||!document.body.classList.contains('print-waiting')){clearInterval(printWaitTimer);return;}
   const sec=Math.floor((Date.now()-started)/1000),passed=sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:'';
   $('#printWaitText').textContent=kind==='tree'
-   ?`가계도 장을 만드는 중입니다…${people>=20000?` 인물 ${people.toLocaleString('ko-KR')}명은 ${treePrintGuess(people)} 걸립니다.`:''}${passed}${treePrintLeft(sec)||(people>=20000&&sec<10?` (${clockAt(started+treePrintSeconds(people)*1000)}쯤 끝남)`:'')}`
+   ?`가계도 장을 만드는 중입니다…${passed}${treePrintLeft(sec)||(sec>=2?' · 남은 시간을 재는 중…':'')}`
    :`족보책 장을 만드는 중입니다…${bookMadeCount?` ${bookMadeCount.toLocaleString('ko-KR')}장까지 완료`:''}${passed}${bookLeft(sec)}`;
  };
  clearInterval(printWaitTimer);printWaitTimer=setInterval(tick,1000);tick();
@@ -3922,7 +3993,9 @@ async function treePrintBreathe(){
  treePrintBreath=performance.now();
  if(treePrintCancelled())throw TREE_PRINT_STOP;
 }
-async function treeBranches(limit){
+// keepAbove: 장마다 다시 그리는 윗대를 몇 대까지 둘지(종이에 맞춤은 시조부터 모두). 고정 배율은
+// 시조부터 모두 그리면 깊은 집안의 장 위쪽이 조상 한 줄로만 몇 장씩 차므로 바로 윗대 2대만 둡니다.
+async function treeBranches(limit,keepAbove=Infinity){
  const {hostOf}=spouseHosts();
  const byId=new Map(book.persons.map(p=>[p.id,p]));
  const parentsOf=new Map(),childrenOf=new Map();
@@ -3972,22 +4045,33 @@ async function treeBranches(limit){
   return widths.get(key);
  };
  const sheets=[];
+ // 장에 넣을 윗대: 그 장 사람 중 가장 윗세대보다 keepAbove대 위까지, 그리고 아직 어느 장에도
+ // 그리지 않은 윗대는 모두. 그래서 시조부터의 윗대가 처음 나오는 장에 한 번은 이어서 그려집니다
+ // (2026-12-13 사장님 창: 부모 1대만 남기니 1~3세대가 어느 장에도 없고 첫 장이 4세대부터였음).
+ const drawn=new Set();
+ const withHeads=(heads,members)=>{
+  if(keepAbove===Infinity||!heads.size)return new Set([...heads,...members]);
+  let top=Infinity;for(const id of members){const g=genOf.get(id);if(g<top)top=g;}
+  const kept=[...heads].filter(id=>!drawn.has(id)||genOf.get(id)>=top-keepAbove);
+  return new Set([...kept,...members]);
+ };
+ const put=set=>{set.forEach(id=>drawn.add(id));sheets.push(set);};
  // The families under one head, shared out over as few sheets as they fill,
  // each sheet with the head and the forebears above it.
  const share=async(heads,branches)=>{
   let group=new Set();
-  const flush=()=>{if(group.size){sheets.push(new Set([...heads,...group]));treePrintWork.placed+=group.size;group=new Set();}};
+  const flush=()=>{if(group.size){put(withHeads(heads,group));treePrintWork.placed+=group.size;group=new Set();}};
   for(const branch of branches){
    await treePrintBreathe();
    const whole=line(branch);
-   if(width(new Set([...heads,...whole]))>limit){
+   if(width(withHeads(heads,whole))>limit){
     flush();
     const above=new Set([...heads,branch,...mates(branch)]);
     const kids=kidsOf(branch);
-    if(kids.length)await share(above,kids);else{sheets.push(new Set([...heads,...whole]));treePrintWork.placed+=whole.size;}
+    if(kids.length)await share(above,kids);else{put(withHeads(heads,whole));treePrintWork.placed+=whole.size;}
     continue;
    }
-   if(group.size&&width(new Set([...heads,...group,...whole]))>limit)flush();
+   if(group.size&&width(withHeads(heads,new Set([...group,...whole])))>limit)flush();
    whole.forEach(id=>group.add(id));
   }
   flush();
@@ -4100,43 +4184,30 @@ async function treePrintPages(){
    tiles.push({part,x:0,y:0,w:part.width,h:part.height,zoom:Math.min(TREE_PART_LARGEST,sheet.width/(part.width+G),sheet.height/part.height)});
   }
  }else{
-  // The whole tree as one large drawing cut into sheets, everyone once, as a
-  // poster is printed: sheets with no one on them are left out, and each says
-  // its row and column so they can be laid side by side.
+  // 고정 배율도 갈래로 나눕니다(2026-12-13 사장님: 큰 그림을 벽보처럼 자르니 30만 명에서 윗대끼리
+  // 수천 장씩 떨어져 장마다 카드 한두 장이나 선만 있는 빈 종이가 되고, 1·2·3·4세대가 이어 보이지
+  // 않음). 종이에 맞춤처럼 장마다 그 장 사람만 모아 새로 배치하므로 아버지 바로 아래에 자녀가 서고,
+  // 글자 크기는 고른 배율 그대로입니다. 한 장에 넣는 폭은 그 배율로 종이 가로에 들어가는 만큼이고,
+  // 윗대는 바로 위 2대만 다시 그립니다. 그래도 종이보다 길거나 넓은 갈래는 사람이 선 곳만 이어지는
+  // 장으로 나누고 `이어짐`을 적습니다.
   const tw=sheet.width/fixed-G,th=sheet.height/fixed;
-  const boxes=all.placedCards.map(p=>all.pos.get(p.id));
-  const rows=treeCuts(boxes.map(a=>[a.y,a.y+all.nodeH]),all.height,th);
-  treePrintWork={people:0,placed:0,tiles:rows.length,tilesDone:0};
-  for(const [row,[y0,y1]] of rows.entries()){
+  treePrintWork={people:book.persons.length,placed:0,tiles:0,tilesDone:0};
+  const branches=await treeBranches(tw,1);
+  treePrintWork.placed=treePrintWork.people;treePrintWork.tiles=branches.length;
+  for(const ids of branches){
    await treePrintBreathe();
    treePrintWork.tilesDone++;
-   const inRow=boxes.filter(a=>a.y<y1&&a.y+all.nodeH>y0);
-   if(!inRow.some(a=>a.y+all.nodeH/2>=y0&&a.y+all.nodeH/2<y1))continue;
-   const lines=all.lines.filter(l=>l.y2>=y0&&l.y1<=y1);
-   const cards=all.placedCards.filter(p=>{const a=all.pos.get(p.id);return a.y<y1&&a.y+all.nodeH>y0;});
-   const rowLayout={...all,lines,placedCards:cards};
-   // 이 줄에 서 있는 사람(카드 가운데가 이 줄 안)을 가운데 x 순으로 정렬해 두고, 칸마다 나눠 찾기로
-   // 그 칸에 선 사람 중 가장 윗세대를 봅니다(칸마다 모두 훑지 않음).
-   const standing=cards.map(p=>{const a=all.pos.get(p.id);return {x:a.x+all.nodeW/2,y:a.y+all.nodeH/2,g:p.generation};})
-    .filter(c=>c.y>=y0&&c.y<y1).sort((p,q)=>p.x-q.x);
-   const topIn=(x0,x1)=>{
-    let lo=0,hi=standing.length;
-    while(lo<hi){const mid=(lo+hi)>>1;if(standing[mid].x<x0)lo=mid+1;else hi=mid;}
-    let top=null;
-    for(let i=lo;i<standing.length&&standing[i].x<x1;i++)if(top===null||standing[i].g<top)top=standing[i].g;
-    return top;
-   };
-   treeCuts(inRow.map(a=>[a.x,a.x+all.nodeW]),all.width,tw).forEach(([x0,x1],col)=>{
-    // A sheet is kept when someone stands on it, not when a card's edge reaches in.
-    const generation=topIn(x0,x1);
-    if(generation===null)return;
-    tiles.push({part:rowLayout,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed,place:`${row+1}째 줄 · ${col+1}째 칸`,generation});
-   });
+   const part=treeLayout(treePeople(ids));
+   if(part.width<=tw+1&&part.height<=th+1){tiles.push({part,x:0,y:0,w:part.width,h:part.height,zoom:fixed});continue;}
+   const boxes=part.placedCards.map(p=>part.pos.get(p.id));
+   const centers=boxes.map(a=>({x:a.x+part.nodeW/2,y:a.y+part.nodeH/2}));
+   const cols=treeCuts(boxes.map(a=>[a.x,a.x+part.nodeW]),part.width,tw);
+   const rows=treeCuts(boxes.map(a=>[a.y,a.y+part.nodeH]),part.height,th);
+   const pieces=[];
+   for(const [y0,y1] of rows)for(const [x0,x1] of cols)
+    if(centers.some(c=>c.x>=x0&&c.x<x1&&c.y>=y0&&c.y<y1))pieces.push({part,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed});
+   pieces.forEach((piece,i)=>{if(pieces.length>1)piece.place=`이어짐 ${i+1}/${pieces.length}`;tiles.push(piece);});
   }
-  // 장은 세대 순서로 놓습니다(2026-12-13 사장님: 인쇄 미리보기가 세대별 순서대로 나와야 함 — 전에는
-  // 시조 장 다음부터 큰 그림의 왼쪽에서 오른쪽으로 놓여 30만 명에서 1·2세대 다음에 6세대, 5세대,
-  // 4세대 순으로 나왔음). 장에 선 사람 중 가장 윗세대가 같으면 위 줄부터, 왼쪽부터.
-  tiles.sort((a,b)=>a.generation-b.generation||a.y-b.y||a.x-b.x);
  }
  const title=esc(scriptText(book.title))+' 가계도';
  const first=withOverview?1:0,total=tiles.length+first;
