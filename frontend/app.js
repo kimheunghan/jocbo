@@ -885,7 +885,10 @@ function renderBook(found){
 // selected once the typing is done — Enter, or leaving the box.
 let searchHitShown=false,searchHitWaiting=null;
 function paintSearchHit(node){
- if(node&&document.activeElement===$('#search')){searchHitWaiting=node;return;}
+ // In the box the selection is the box's cursor: nothing is selected, nor taken
+ // away — clearing the words selected before cleared the cursor with them. The
+ // press into the box has already let those words go.
+ if(document.activeElement===$('#search')){searchHitShown=false;searchHitWaiting=node||null;return;}
  searchHitWaiting=null;
  const selection=window.getSelection();
  if(!selection)return;
