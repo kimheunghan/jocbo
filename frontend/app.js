@@ -788,18 +788,8 @@ function paintSearchNotice(q,people,waiting){
   ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length}명 중 <strong>${people.length}명</strong>`
    +(waiting?` · Enter 또는 [검색]을 누르면 ${view==='people'?'목록에 보입니다':'그 위치로 옮깁니다'}.`:'')+'</span>'
   :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?'<strong>'+esc(displayName(people[0]).primary)+'</strong> 위치로 이동':'결과 없음'}</span>`)
-  // 아직 찾지 않은 때(waiting)는 목록이 이미 전체라 [전체 보기]가 없습니다(사장님 요청).
-  +(waiting?'':'<button type="button" id="clearSearch">전체 보기</button>');
- if(waiting)return;
- // Clearing the box puts the list back and takes the ring off the tree.
- $('#clearSearch').onclick=()=>{
-  $('#search').value='';
-  $('#relationForm').elements.source_id.value='';
-  zoomScrollAt.delete(view);
-  searchChanged();
-  const frame=$('.zoom-scroll');
-  if(frame)frame.scrollTo(0,0);
- };
+  // [전체 보기] 단추는 두지 않습니다(사장님 요청): 검색 칸을 비우면 바로 전체로 돌아갑니다.
+  ;
 }
 // The tree and the book already drawn are not drawn again for a search: the
 // one found is only brought into view and ringed. Drawing the whole book again
@@ -2312,15 +2302,18 @@ function paintRelativeBanner(){
   .map(m=>`<option value="${m.id}">${name(m)}</option>`).join('')
   +'<option value="">배우자 없이 (이 사람만)</option>';
  mate.value=chosenMate;
- const pick=$('#relativePick'),chosenPick=pick.value;
- // 고를 사람은 그 관계에 맞는 세대(부모는 한 세대 위, 배우자는 같은 세대, 자녀는 한 세대 아래)를 앞에 둡니다.
- const fitting={parent:anchor.generation-1,spouse:anchor.generation,child:anchor.generation+1,sibling:anchor.generation}[kind];
- pick.innerHTML=book.persons.filter(p=>p.id!==anchor.id)
-  .map((p,index)=>({p,index})).sort((a,b)=>(a.p.generation!==fitting)-(b.p.generation!==fitting)||a.index-b.index).map(({p})=>p)
-  .map(p=>`<option value="${p.id}">${esc(bothNames(p,dialogScriptMode))} (${p.generation}세대)</option>`).join('');
- pick.value=chosenPick;
- if(pick.selectedIndex<0&&pick.options.length)pick.selectedIndex=0;
+ // 고른 사람은 그대로 두고 이름만 창의 표기로 다시 씁니다.
+ relativePicker.refresh();
 }
+// 고를 사람은 그 관계에 맞는 세대(부모는 한 세대 위, 배우자는 같은 세대, 자녀는 한 세대 아래)를 앞에 둡니다.
+function relativePool(){
+ if(!pendingRelative||!book)return [];
+ const {kind,anchor}=pendingRelative;
+ const fitting={parent:anchor.generation-1,spouse:anchor.generation,child:anchor.generation+1,sibling:anchor.generation}[kind];
+ const others=book.persons.filter(p=>p.id!==anchor.id);
+ return [...others.filter(p=>p.generation===fitting),...others.filter(p=>p.generation!==fitting)];
+}
+const relativePicker=makePersonPicker($('#relativePickWrap .person-picker'),{pool:relativePool,mode:()=>dialogScriptMode});
 // Registering someone new and picking someone already recorded are both offered
 // at once; a single toggle kept whichever one it was not showing out of sight.
 function setRelativeMode(pick){
@@ -2345,7 +2338,7 @@ async function linkRelative(otherId){
 $('#relativeLink').onclick=async()=>{
  dialogError();
  const otherId=Number($('#relativePick').value);
- if(!otherId){dialogError('연결할 인물을 선택하세요.',$('#relativePick'));return;}
+ if(!otherId){dialogError('연결할 인물을 이름으로 찾아 고르십시오.',relativePicker.input);return;}
  const {kind,anchor}=pendingRelative;
  try{
   await busy($('#relativeLink'),'연결 중…',()=>linkRelative(otherId));
@@ -2891,17 +2884,81 @@ $('#fileList').onclick=async event=>{
 const openRelationRows=new Set();
 // The box of every person is made again only when the people or the script
 // change: a search only picks another of them.
-let relationOptionsFor={persons:null,mode:null};
-function renderRelations(){if(!book)return;const anchor=$('#relationForm').elements.source_id;const kept=anchor.value;
- if(relationOptionsFor.persons!==book.persons||relationOptionsFor.mode!==scriptMode){
-  anchor.innerHTML='<option value="">인물 선택</option>'+book.persons.map(p=>`<option value="${p.id}">${esc(bothNames(p))} (${p.generation}세대)</option>`).join('');
-  relationOptionsFor={persons:book.persons,mode:scriptMode};
+// 사람을 이름으로 찾아 고르는 칸(2026-12-12 사장님 요청: 사람이 많으면 고르기 칸을 뒤질 수 없음).
+// 글자를 치면 칸 바로 아래에 맞는 사람이 50명까지 펼쳐지고(세대·아버지 이름을 함께 적어 동명이인을
+// 가림), 화살표·Enter·마우스로 고릅니다. 고른 사람의 번호는 숨은 칸(hidden)에 둡니다.
+const PICK_SHOWN=50;
+let relationSearchSeen={q:null,book:null};
+let pickFathers={relations:null,of:new Map()};
+function pickFather(id){
+ if(pickFathers.relations!==book.relations){
+  const of=new Map();
+  for(const r of book.relations){
+   if(r.kind!=='parent')continue;
+   const parent=personById(r.source_id);
+   if(parent&&(parent.gender==='남'||!of.has(r.target_id)))of.set(r.target_id,parent);
+  }
+  pickFathers={relations:book.relations,of};
  }
+ return pickFathers.of.get(id)||null;
+}
+function makePersonPicker(box,{pool,mode,onPick,hint}){
+ const input=box.querySelector('.picker-input'),hidden=box.querySelector('input[type="hidden"]'),list=box.querySelector('.picker-list');
+ let shown=[],active=-1,typed=false;
+ const label=p=>`${bothNames(p,mode())} (${p.generation}세대)`;
+ const line=p=>{const f=pickFather(p.id);return `<strong>${esc(bothNames(p,mode()))}</strong><small>${p.generation}세대${f?' · 父 '+esc(bothNames(f,mode())):''}</small>`;};
+ const close=()=>{list.hidden=true;input.setAttribute('aria-expanded','false');active=-1;};
+ const paintActive=()=>list.querySelectorAll('li[data-id]').forEach((li,i)=>{li.setAttribute('aria-selected',String(i===active));if(i===active)li.scrollIntoView({block:'nearest'});});
+ const open=()=>{
+  if(!book){close();return;}
+  // 치기 전에는 위 인물 검색의 검색어로(있으면), 아니면 앞에서부터 보여 줍니다.
+  const q=(typed?input.value:(hint&&hint())||'').toLowerCase().trim();
+  const all=pool();
+  const found=[];let total=0;
+  for(const p of all){if(!q||searchMatches(p,q)){total++;if(found.length<PICK_SHOWN)found.push(p);}}
+  shown=found;active=found.findIndex(p=>String(p.id)===hidden.value);if(active<0&&typed)active=found.length?0:-1;
+  list.innerHTML=found.length
+   ?found.map(p=>`<li role="option" data-id="${p.id}" aria-selected="false">${line(p)}</li>`).join('')
+    +(total>found.length?`<li class="picker-more">${total.toLocaleString('ko-KR')}명 중 ${found.length}명 · 더 좁혀 입력하십시오</li>`:'')
+   :'<li class="picker-more">맞는 사람 없음</li>';
+  list.hidden=false;input.setAttribute('aria-expanded','true');paintActive();
+ };
+ const set=id=>{
+  const p=id?personById(Number(id)):null;
+  hidden.value=p?String(p.id):'';
+  input.value=p?label(p):'';
+  typed=false;
+ };
+ const pick=p=>{set(p.id);close();onPick&&onPick(p);};
+ input.addEventListener('focus',()=>{input.select();open();});
+ input.addEventListener('input',()=>{typed=true;open();});
+ input.addEventListener('keydown',event=>{
+  if(event.isComposing)return;
+  if(event.key==='ArrowDown'||event.key==='ArrowUp'){
+   event.preventDefault();
+   if(list.hidden){open();return;}
+   if(shown.length){active=(active+(event.key==='ArrowDown'?1:-1)+shown.length)%shown.length;paintActive();}
+  }else if(event.key==='Enter'){
+   // 목록이 펼쳐져 있으면 Enter는 고르기만 하고, 칸이 든 폼을 보내지 않습니다.
+   if(!list.hidden&&shown[active]){event.preventDefault();pick(shown[active]);}
+   else if(!list.hidden)event.preventDefault();
+  }else if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();set(hidden.value);close();}
+ });
+ // 마우스를 누르는 순간 고릅니다(칸을 벗어나는 blur보다 먼저).
+ list.addEventListener('pointerdown',event=>{const li=event.target.closest('li[data-id]');if(!li)return;event.preventDefault();pick(personById(Number(li.dataset.id)));});
+ // 고르지 않고 칸을 벗어나면 앞서 고른 사람으로 돌아갑니다.
+ input.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement!==input){set(hidden.value);close();}},0);});
+ return {set,get value(){return hidden.value;},input,refresh(){if(document.activeElement!==input)set(hidden.value);}};
+}
+function renderRelations(){if(!book)return;const anchor=$('#relationForm').elements.source_id;const kept=anchor.value;
  // Whoever was searched for is the one the reader has in mind, so the form
  // starts from them rather than from the first name in the book.
+ // 위 검색어가 바뀌었을 때만 그 첫 사람으로 바꿉니다. 아래 칸에서 다른 사람을 고르면 그대로 둡니다.
  const q=$('#search').value.toLowerCase().trim();
- const found=q?book.persons.find(p=>searchMatches(p,q)):null;
- anchor.value=found?String(found.id):kept;
+ const fresh=q!==relationSearchSeen.q||book!==relationSearchSeen.book;
+ relationSearchSeen={q,book};
+ const found=fresh&&q?book.persons.find(p=>searchMatches(p,q)):null;
+ sourcePicker.set(found?found.id:(kept&&personById(Number(kept))?kept:''));
  $('#relationForm').querySelector('button').disabled=!book.persons.length;
  // A search is about one family. The book holds other branches that never meet
  // it, and listing those under a name the reader just searched for is noise.
@@ -3054,7 +3111,7 @@ function renderLoose(){
  box.querySelector('[data-loose-toggle]').onclick=()=>{box.dataset.closed=closed?'':'1';renderLoose();};
  box.querySelectorAll('[data-loose-link]').forEach(b=>b.onclick=()=>{
   const item=items[Number(b.dataset.looseLink)];
-  $('#relationForm').elements.source_id.value=String(item.person.id);
+  sourcePicker.set(item.person.id);
   $('#relationForm').elements.kind.value=item.kind;
   addRelative(item.kind,item.person.id,true);
  });
@@ -3105,7 +3162,11 @@ function directLine(id){
 // button opens the same registration the tree cards use, already set to the one
 // that was picked — so a new person can be entered or an existing one chosen.
 // Choosing someone in the box narrows the list to them at once.
-$('#relationForm').elements.source_id.onchange=renderRelations;
+// 족보 순서는 족보가 바뀔 때만 다시 셉니다(글자마다 30만 명을 줄 세우지 않게).
+let sourceOrder={persons:null,list:[]};
+const sourcePicker=makePersonPicker($('#relationForm .person-picker'),{
+ pool:()=>{if(!book)return [];if(sourceOrder.persons!==book.persons)sourceOrder={persons:book.persons,list:inBookOrder(book.persons)};return sourceOrder.list;},mode:()=>scriptMode,onPick:()=>renderRelations(),
+ hint:()=>$('#search').value});
 $('#relationForm').onsubmit=e=>{
  e.preventDefault();
  const form=$('#relationForm'),id=Number(form.elements.source_id.value);

@@ -426,6 +426,41 @@ button.busy {
 /* 가린 글 칸(API 키): 눈 단추로 보이기 전까지 점으로. */
 .secret-field:not(.secret-shown) { -webkit-text-security: disc; }
 
+/* 이름으로 찾아 고르는 칸: 후보는 칸 바로 아래에 펼쳐집니다(창을 새로 띄우지 않음). */
+.person-picker { position: relative; margin-top: 6px; }
+.person-picker .picker-input { width: 100%; margin: 0; }
+
+.picker-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 320px;
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-lift);
+}
+
+.picker-list li[data-id] {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.picker-list li[data-id] small { color: var(--ink-soft); font-size: 12px; }
+.picker-list li[data-id]:hover,
+.picker-list li[aria-selected="true"] { background: var(--green-wash); }
+.picker-list .picker-more { padding: 7px 10px; color: var(--ink-soft); font-size: 12px; }
+
 /* 인물 검색 칸 오른쪽 [검색]. */
 .search-control { display: flex; gap: 7px; margin-top: 6px; }
 .search-control input { flex: 1; min-width: 0; margin: 0; }
