@@ -484,7 +484,7 @@ def import_template(format: Literal['xlsx', 'ged'] = 'xlsx', uid=Depends(auth)):
 async def import_preview(file: UploadFile, uid=Depends(auth)):
     data = await file.read(MAX_IMPORT + 1)
     if len(data) > MAX_IMPORT:
-        raise HTTPException(413, '파일은 20MB까지 불러올 수 있습니다.')
+        raise HTTPException(413, f'파일은 {MAX_IMPORT // (1024 * 1024)}MB까지 불러올 수 있습니다.')
     if not data:
         raise HTTPException(400, '빈 파일입니다.')
     return preview_family(file.filename, data, uid)
@@ -543,7 +543,8 @@ def preview_family(name, data, uid):
                 family['target'] = {'id': bid, 'title': detail['title'], 'plan': plan}
     return family
 
-MAX_IMPORT = 20 * 1024 * 1024
+# 30만 명 족보: 한 사람에 기록이 길면 400바이트쯤이라 약 120MB.
+MAX_IMPORT = 200 * 1024 * 1024
 PERSON_COLUMNS = [field for field, _ in exchange.PERSON_FIELDS]
 
 class ImportPerson(Person):

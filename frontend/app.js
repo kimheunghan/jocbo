@@ -840,8 +840,8 @@ function showInPages(list,items,toHTML,bind,key,unit,total){
  const from=(page-1)*size,part=items.slice(from,from+size);
  list.innerHTML=part.map(toHTML).join('');
  bind([...list.children]);
- // A list that fits the smallest page needs no pages.
- if(items.length<=PAGE_SIZES[0])return;
+ // 짧은 목록(검색 결과 5명 등)에도 쪽 줄을 둡니다: 숨기면 없어진 것으로 보입니다(사장님 지적).
+ if(!items.length)return;
  const near=[...new Set([1,page-2,page-1,page,page+1,page+2,pages])].filter(n=>n>=1&&n<=pages).sort((a,b)=>a-b);
  let numbers='',last=0;
  for(const n of near){

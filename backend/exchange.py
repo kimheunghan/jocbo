@@ -31,9 +31,9 @@ MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 
 LIMITS = {'korean_name': 100, 'hanja_name': 100, 'bon_gwan': 200, 'note': 10000}
 BOOK_LIMITS = {'title': 200, 'clan_name': 200, 'bon_gwan': 200, 'branch_name': 200, 'volume': 50,
                'founder': 200, 'page': 50, 'lineage': 200, 'page_breaks': 200, 'description': 5000}
-# A safety cap, not a sales limit: 23,519 people came in one customer's file,
-# and a 20MB GEDCOM holds about 50,000.
-MAX_PEOPLE = 100000
+# A safety cap, not a sales limit: 25,508 people came in one customer's file, and a
+# 大同譜 running back to early Joseon holds far more (2026-12-12 사장님: 30만 명까지).
+MAX_PEOPLE = 300000
 
 
 class ExchangeError(ValueError):
@@ -1449,7 +1449,7 @@ def book_info(rows):
 
 # ── xlsx · csv 읽기 ───────────────────────────────────────────────────
 
-MAX_PART = 60 * 1024 * 1024
+MAX_PART = 400 * 1024 * 1024
 
 
 def _xml(z, name):
