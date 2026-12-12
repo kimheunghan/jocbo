@@ -698,6 +698,26 @@ async function paintShare(){
 $('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
 $('#bookSelect').onchange=run(refresh);
 $('#search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(searchChanged,250);};
+// Typing done: Enter looks at once and selects the words found; leaving the box
+// selects them too.
+$('#search').addEventListener('keydown',event=>{
+ if(event.key!=='Enter'||event.isComposing)return;
+ event.preventDefault();
+ clearTimeout(searchTimer);
+ // Out of the box first, so the one found is brought into the middle of the
+ // window, the page moving if need be, and its words selected.
+ $('#search').blur();
+ searchChanged();
+});
+// A press inside the drawing is the reader's own sweep or drag: the words found
+// are not selected over it.
+let pressedInDrawing=false;
+document.addEventListener('pointerdown',event=>{pressedInDrawing=!!event.target.closest?.('.zoom-scroll');},true);
+$('#search').addEventListener('focus',()=>{pressedInDrawing=false;});
+$('#search').addEventListener('blur',()=>{
+ const waiting=searchHitWaiting;
+ if(waiting?.isConnected&&!pressedInDrawing)setTimeout(()=>{if(document.activeElement!==$('#search'))paintSearchHit(waiting);},0);
+});
 // Chrome fills the saved sign-in e-mail into the search box whatever autocomplete
 // says, and then the list shows nobody. It leaves a read-only box alone, so the box
 // is read-only until it is taken hold of, and again once it is left empty.
@@ -859,8 +879,14 @@ function renderBook(found){
 // as if the reader had swept them with the mouse (2026-12-12): ready to copy,
 // and let go by a click elsewhere. Where the words are not written as typed
 // (김중남 typed, only 金仲南 shown) the name is selected.
-let searchHitShown=false;
+// While the search box is being typed in, the page has only one selection and
+// it is the box's: taking it for the words found broke a hangul syllable being
+// composed and took the cursor out of the box. So the words wait, and are
+// selected once the typing is done — Enter, or leaving the box.
+let searchHitShown=false,searchHitWaiting=null;
 function paintSearchHit(node){
+ if(node&&document.activeElement===$('#search')){searchHitWaiting=node;return;}
+ searchHitWaiting=null;
  const selection=window.getSelection();
  if(!selection)return;
  // Only a selection this made is taken away, never one the reader made.
@@ -901,6 +927,15 @@ function markFound(person,selector){
  if(!frame){node.scrollIntoView({block:'center',inline:'center'});return;}
  // scrollIntoView would drag the page about too, so the frame is moved on its own.
  const spot=node.getBoundingClientRect(),within=frame.getBoundingClientRect();
+ // While the search box is typed in, the page stays where it is — moving it took
+ // the box out of sight under the reader's hands — and the one found is set in
+ // the middle of the part of the frame that the window shows.
+ if(document.activeElement===$('#search')){
+  const top=Math.max(within.top,0),bottom=Math.min(within.bottom,window.innerHeight);
+  frame.scrollLeft+=spot.left-within.left-(within.width-spot.width)/2;
+  if(bottom-top>40)frame.scrollTop+=spot.top-top-(bottom-top-spot.height)/2;
+  return;
+ }
  frame.scrollLeft+=spot.left-within.left-(within.width-spot.width)/2;
  frame.scrollTop+=spot.top-within.top-(within.height-spot.height)/2;
  // The frame may be taller than the window, or the page scrolled elsewhere:
