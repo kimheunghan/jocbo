@@ -794,8 +794,17 @@ $('#search').oninput=()=>{
   if(q)paintSearchNotice(q,book.persons.filter(p=>searchMatches(p,q)),true);
  },250);
 };
-$('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchNow();};
-function searchNow(){return searchAsTyped()?searchChanged():drawing(searchChanged,'찾는 중입니다.');}
+$('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchNow(1);};
+// 가계도·족보책에서 같은 검색어로 Enter·[검색]을 다시 누르면 찾은 사람 중 다음 사람에게,
+// Shift+Enter는 앞사람에게 갑니다(2026-12-12 사장님: 김조처럼 찾은 사람이 많을 때).
+let searchStep={q:'',book:null,at:0};
+function searchNow(step=1){
+ const q=$('#search').value.toLowerCase().trim();
+ if(book&&q&&(view==='tree'||view==='book')&&$('#view .zoom-scroll')&&searchStep.q===q&&searchStep.book===book.id&&searchStep.count)
+  searchStep.at=((searchStep.at+step)%searchStep.count+searchStep.count)%searchStep.count;
+ else searchStep={q,book:book?.id??null,at:0,count:0};
+ return searchAsTyped()?searchChanged():drawing(searchChanged,'찾는 중입니다.');
+}
 // Enter looks at once. The cursor stays in the box, at the end of what was typed,
 // so the next name is typed straight after Backspace; leaving the box selects the
 // words found.
@@ -803,7 +812,7 @@ $('#search').addEventListener('keydown',event=>{
  if(event.key!=='Enter'||event.isComposing)return;
  event.preventDefault();
  clearTimeout(searchTimer);
- searchNow();
+ searchNow(event.shiftKey?-1:1);
 });
 // A press inside the drawing is the reader's own sweep or drag: the words found
 // are not selected over it.
@@ -834,9 +843,17 @@ function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||
 function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
 function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
  const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q));
+ if(view==='tree'||view==='book'){
+  // 가계도·족보책은 찾은 사람 중 지금 차례인 사람에게(Enter로 다음).
+  const ordered=q?inBookOrder(people):[];
+  if(searchStep.q!==q||searchStep.book!==book.id)searchStep={q,book:book.id,at:0,count:0};
+  searchStep.count=ordered.length;if(searchStep.at>=ordered.length)searchStep.at=0;
+  paintSearchNotice(q,ordered,false,searchStep.at);
+  const person=q?ordered[searchStep.at]||null:null;
+  if(view==='tree'){renderTree(book.persons);markFound(person,'[data-tree-person]');return;}
+  return renderBook(person);
+ }
  paintSearchNotice(q,people);
- if(view==='tree'){renderTree(book.persons);markFound(q?people[0]:null,'[data-tree-person]');return;}
- if(view==='book')return renderBook(q?people[0]:null);
  if(!people.length){$('#view').innerHTML='<p class="empty">등록된 인물 없음</p>';return;}
  $('#view').innerHTML='<div class="cards"></div>';
  showInPages($('#view .cards'),inBookOrder(people),personCard,
@@ -846,13 +863,13 @@ function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classLis
 // family, so they keep everyone and move to the person who was found instead.
 // waiting: 큰 족보에서 입력만 하고 아직 Enter·[검색]을 누르지 않은 때. 찾은 인원 수는 그대로 보이고
 // (세는 데 23,519명도 0.1초 안), 목록·그림은 누를 때 바뀐다고 덧붙입니다.
-function paintSearchNotice(q,people,waiting){
+function paintSearchNotice(q,people,waiting,at=0){
  searchNotice.hidden=!q;
  if(!q)return;
  searchNotice.innerHTML=(view==='people'||waiting
   ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중 <strong>${people.length.toLocaleString('ko-KR')}명</strong>`
    +(waiting?` · Enter 또는 [검색]을 누르면 ${view==='people'?'목록에 보입니다':'그 위치로 옮깁니다'}.`:'')+'</span>'
-  :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?'<strong>'+esc(displayName(people[0]).primary)+'</strong> 위치로 이동':'결과 없음'}</span>`)
+  :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?(people.length>1?`<strong>${(at+1).toLocaleString('ko-KR')} / ${people.length.toLocaleString('ko-KR')}</strong>번째 · `:'')+'<strong>'+esc(displayName(people[at]||people[0]).primary)+'</strong> 위치로 이동'+(people.length>1?' <small>· Enter 다음 · Shift+Enter 이전</small>':''):'결과 없음'}</span>`)
   // [전체 보기] 단추는 두지 않습니다(사장님 요청): 검색 칸을 비우면 바로 전체로 돌아갑니다.
   ;
 }
@@ -861,9 +878,13 @@ function paintSearchNotice(q,people,waiting){
 // at every letter typed kept the processor busy for as long as one typed.
 function findInDrawing(){
  const q=$('#search').value.toLowerCase().trim();
- const people=q?book.persons.filter(p=>searchMatches(p,q)):[];
- paintSearchNotice(q,people);
- const person=people[0]||null;
+ // 찾은 사람은 족보 순서(세대·집안 차례)로 하나씩 갑니다.
+ const people=q?inBookOrder(book.persons.filter(p=>searchMatches(p,q))):[];
+ if(searchStep.q!==q||searchStep.book!==book.id)searchStep={q,book:book.id,at:0,count:0};
+ searchStep.count=people.length;
+ if(searchStep.at>=people.length)searchStep.at=0;
+ paintSearchNotice(q,people,false,searchStep.at);
+ const person=people[searchStep.at]||null;
  if(view==='tree'){markFound(person,'[data-tree-person]');return;}
  // A sheet still to be made rings its person when it is added.
  bookFound=person;
@@ -2037,24 +2058,63 @@ function renderTree(people){
  if(!people.length){$('#view').innerHTML=options+'<p class="empty">표시할 인물이 없습니다.</p>';bindTreeOptions();return;}
  const layout=treeLayout(people);
  const {lines,pos,placedCards,cardOf,marriedIn,nodeW,nodeH}=layout;
+ const part=treePartFor(layout);
+ layout.setShift(part?part.shift:0);
  // On screen only what is in view and around it is put in: 23,519 people made
  // 250,000 elements, and the browser took seconds over every one of them each
  // time the tree was drawn, and stayed heavy after. Printing draws it whole.
  const whole=drawWholeTree;
  treeShown.watch?.disconnect();
- treeShown={found:treeShown.found,paint:null,pos,watch:null};
+ treeShown={found:treeShown.found,paint:null,pos,watch:null,part};
  // Solid for this book's own line, dashed for a forebear of someone who married
  // in — a different clan, and no part of the 계대 this book records. Easy to read
  // once said, impossible to guess until then, so it is said beside the drawing.
- $('#view').innerHTML=options+wrapZoom(treeCanvasHTML(layout,whole),marriedIn.length?treeLegendHTML():'');
- treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole});
+ $('#view').innerHTML=options+treePartsHTML(part)+wrapZoom(treeCanvasHTML(layout,whole,part),marriedIn.length?treeLegendHTML():'');
+ bindTreeParts(part);
+ treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part});
+}
+// 화면 가계도 나누기(2026-12-12 사장님: 30만 명·표시 항목 모두에서 검색한 사람 자리로 가지 못함).
+// 브라우저는 한 요소를 약 3,355만 px보다 넓게 그리지 못해, 그보다 넓은 가계도의 오른쪽은 비어
+// 보였습니다. 1,000만 px(확대 300%에서도 한계 안)씩 나누어 한 부분씩 그리고, 위의 단추로
+// 부분을 고릅니다. 검색한 사람이 다른 부분에 있으면 그 부분으로 바꿉니다. 인쇄는 나누지 않음.
+const TREE_PART_W=10000000;
+const treePartAt=new Map();
+function treePartFor(layout){
+ const count=Math.ceil(layout.width/TREE_PART_W);
+ if(count<=1||drawWholeTree)return null;
+ let index=treePartAt.get(book.id);
+ if(index===undefined){
+  // 처음에는 1세대가 있는 부분.
+  let root=null;
+  for(const [,at] of layout.pos)if(!root||at.y<root.y||(at.y===root.y&&at.x<root.x))root=at;
+  index=root?Math.floor(root.x/TREE_PART_W):0;
+ }
+ index=Math.max(0,Math.min(count-1,index));
+ treePartAt.set(book.id,index);
+ const from=index*TREE_PART_W,to=index===count-1?layout.width:(index+1)*TREE_PART_W;
+ // 앞뒤로 카드 몇 장만큼 겹쳐 그려, 경계에 걸친 가족이 잘려 보이지 않게 합니다.
+ const pad=Math.min(from,layout.nodeW*3),shift=from-pad,end=Math.min(layout.width,to+layout.nodeW*3);
+ return {index,count,size:TREE_PART_W,from,to,shift,width:end-shift};
+}
+function treePartsHTML(part){
+ if(!part)return '';
+ const buttons=Array.from({length:part.count},(_,i)=>`<button type="button" class="secondary${i===part.index?' on':''}" data-tree-part="${i}" aria-pressed="${i===part.index}">${i+1}</button>`).join('');
+ return `<div class="view-parts" role="group" aria-label="가계도 부분"><span>가계도가 넓어 <strong>${part.count}부분</strong>으로 나눠 보여 줍니다 · 왼쪽부터</span>${buttons}<small>검색하면 그 사람이 있는 부분으로 바뀝니다.</small></div>`;
+}
+function bindTreeParts(part){
+ if(!part)return;
+ document.querySelectorAll('[data-tree-part]').forEach(button=>button.onclick=()=>{
+  treePartAt.set(book.id,Number(button.dataset.treePart));
+  zoomScrollAt.delete('tree');
+  drawing(()=>renderTree(book.persons),'가계도를 그리는 중입니다.');
+ });
 }
 // The drawing as markup: the lines and cards all in when whole, else the empty
 // frame the screen fills with what is in view.
-function treeCanvasHTML(layout,whole){
- const {width,height,lines,labels,placedCards,cardOf}=layout;
+function treeCanvasHTML(layout,whole,part=null){
+ const {height,lines,labels,placedCards,cardOf}=layout,width=part?part.width:layout.width,shift=part?part.shift:0;
  return `<div class="tree-canvas" style="width:${width}px;height:${height}px">`
-  +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${whole?lines.map(line=>line.html).join(''):''}</g>${labels}</svg>`
+  +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines"${shift?` transform="translate(${-shift} 0)"`:''}>${whole?lines.map(line=>line.html).join(''):''}</g>${labels}</svg>`
   +`<div class="tree-cards">${whole?placedCards.map(cardOf).join(''):''}</div></div>`;
 }
 // Where everyone stands, and the lines between them: worked out without drawing
@@ -2225,12 +2285,14 @@ function treeLayout(people){
   return `<button type="button" class="tree-add ${kind}${unavailable?' off':''}" data-add="${kind}" data-person="${id}" title="${label}" aria-label="${label}">${glyph}</button>`;
  };
  // 혼인으로 들어온 사람(配·繼配·壻)과 입양된 사람(系子·養女)은 이름 옆에 작게 표시합니다.
+ // 화면 가계도가 여러 부분으로 나뉘면 지금 부분의 왼쪽 끝을 0으로 놓고 그립니다(브라우저 폭 한계).
+ let shiftX=0;
  const cardOf=p=>{
   const roles=facts.roles();
   const at=pos.get(p.id),photo=photoOf(p.id);
   const tone=(treeOptions.gender&&p.gender!=='미상'?(p.gender==='남'?' male':' female'):'')
    +(outside.has(p.id)?' outside':'')+(treeShown.found===p.id?' found':'');
-  return `<div class="tree-node" data-tree-node="${p.id}" style="left:${at.x}px;top:${at.y}px;width:${nodeW}px;height:${nodeH}px">`
+  return `<div class="tree-node" data-tree-node="${p.id}" style="left:${at.x-shiftX}px;top:${at.y}px;width:${nodeW}px;height:${nodeH}px">`
    +`<div class="tree-card${tone}" data-tree-person="${p.id}" role="button" tabindex="0">`
    +(treeOptions.photo?`<span class="tree-photo">${photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:''}</span>`:'')
    +`<strong>${esc(displayName(p).primary)}${roles.has(p.id)?`<em class="tree-role">${esc(roles.get(p.id))}</em>`:''}</strong>`
@@ -2243,9 +2305,10 @@ function treeLayout(people){
  };
  const placedCards=people.filter(p=>pos.has(p.id));
  const levelMarks=levels.map((generation,index)=>({y:padY+index*(nodeH+rowGap)+34,text:`${generation}세대`}));
- return {width,height,pos,lines,labels,levelMarks,placedCards,cardOf,marriedIn,nodeW,nodeH};
+ return {width,height,pos,lines,labels,levelMarks,placedCards,cardOf,marriedIn,nodeW,nodeH,setShift:x=>{shiftX=x;}};
 }
-function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole}){
+function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=null}){
+ const shift=part?part.shift:0;
  bindTreeOptions();
  const firstLook=!zoomScrollAt.has('tree');
  bindZoom('tree');
@@ -2257,11 +2320,12 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole}){
   const zoom=Number((body.style.transform.match(/scale\(([\d.]+)\)/)||[])[1])||1;
   let seen=false,root=null;
   for(const [,at] of pos){
-   if(at.x*zoom<frame.clientWidth&&at.y*zoom<frame.clientHeight){seen=true;break;}
+   if(part&&(at.x<part.from||at.x>=part.to))continue;
+   if((at.x-shift)*zoom<frame.clientWidth&&at.y*zoom<frame.clientHeight){seen=true;break;}
    if(!root||at.y<root.y||(at.y===root.y&&at.x<root.x))root=at;
   }
   if(!seen&&root){
-   frame.scrollLeft=Math.max(0,(root.x+nodeW/2)*zoom-frame.clientWidth/2);
+   frame.scrollLeft=Math.max(0,(root.x-shift+nodeW/2)*zoom-frame.clientWidth/2);
    frame.scrollTop=Math.max(0,root.y*zoom-60);
   }
  }
@@ -2292,7 +2356,7 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole}){
  const paint=(again=false)=>{
   if(!frame.isConnected){treeShown.watch?.disconnect();return;}
   const zoom=zoomOf();
-  const x1=frame.scrollLeft/zoom,y1=frame.scrollTop/zoom,x2=x1+frame.clientWidth/zoom,y2=y1+frame.clientHeight/zoom;
+  const x1=frame.scrollLeft/zoom+shift,y1=frame.scrollTop/zoom,x2=x1+frame.clientWidth/zoom,y2=y1+frame.clientHeight/zoom;
   if(!again&&painted&&x1>=painted.x1&&y1>=painted.y1&&x2<=painted.x2&&y2<=painted.y2)return;
   const mx=(x2-x1)/2,my=(y2-y1)/2;
   painted={x1:x1-mx,y1:y1-my,x2:x2+mx,y2:y2+my};
@@ -2315,8 +2379,15 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole}){
  treeShown.bringNear=id=>{
   const at=pos.get(id);
   if(!at)return;
+  // 다른 부분에 있는 사람이면 그 부분으로 바꿔 그린 뒤 옮겨 갑니다.
+  if(part&&(at.x<part.from||at.x>=part.to)){
+   treePartAt.set(book.id,Math.min(part.count-1,Math.floor(at.x/part.size)));
+   renderTree(book.persons);
+   treeShown.bringNear?.(id);
+   return;
+  }
   const zoom=zoomOf();
-  frame.scrollLeft=(at.x+nodeW/2)*zoom-frame.clientWidth/2;
+  frame.scrollLeft=(at.x-shift+nodeW/2)*zoom-frame.clientWidth/2;
   frame.scrollTop=(at.y+nodeH/2)*zoom-frame.clientHeight/2;
   paint(true);
  };

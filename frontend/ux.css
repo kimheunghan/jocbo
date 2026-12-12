@@ -3538,3 +3538,22 @@ dialog .form-error { position: relative; padding-right: 44px; }
 }
 .note-reading[hidden] { display: none; }
 .note-reading b { display: block; margin-bottom: 2px; color: #7a6f5c; font-size: 12px; }
+
+/* 넓은 가계도·긴 족보책을 나눠 보여 주는 부분 단추 줄 */
+.view-parts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 10px;
+  padding: 8px 12px;
+  border: 1px solid #d9cfb9;
+  border-radius: 8px;
+  background: #fbf6ea;
+  color: var(--ink);
+  font-size: 14px;
+}
+.view-parts > span { margin-right: 4px; }
+.view-parts button { min-width: 40px; min-height: 32px; padding: 0 10px; }
+.view-parts button.on { border-color: var(--green-deep); background: var(--green-deep); color: #fff; font-weight: 700; }
+.view-parts small { margin-left: 6px; color: #7a6f5c; }
