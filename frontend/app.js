@@ -788,7 +788,9 @@ function paintSearchNotice(q,people,waiting){
   ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length}명 중 <strong>${people.length}명</strong>`
    +(waiting?` · Enter 또는 [검색]을 누르면 ${view==='people'?'목록에 보입니다':'그 위치로 옮깁니다'}.`:'')+'</span>'
   :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?'<strong>'+esc(displayName(people[0]).primary)+'</strong> 위치로 이동':'결과 없음'}</span>`)
-  +'<button type="button" id="clearSearch">전체 보기</button>';
+  // 아직 찾지 않은 때(waiting)는 목록이 이미 전체라 [전체 보기]가 없습니다(사장님 요청).
+  +(waiting?'':'<button type="button" id="clearSearch">전체 보기</button>');
+ if(waiting)return;
  // Clearing the box puts the list back and takes the ring off the tree.
  $('#clearSearch').onclick=()=>{
   $('#search').value='';
