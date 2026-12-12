@@ -2132,12 +2132,15 @@ let refitZoom=()=>{};
 // the cards that zooming out brings into view.
 let zoomMoved=()=>{};
 function bindZoom(key){
- const scroll=$('.zoom-scroll'),sizer=$('.zoom-sizer'),body=$('.zoom-body'),level=$('.zoom-level');
+ const scroll=$('.zoom-scroll'),sizer=$('.zoom-sizer'),body=$('.zoom-body');
  zoomMoved=()=>{};
  if(!scroll)return;
  // The controls sit in the row of the view tabs, where there is room, rather
  // than on a line of their own above the drawing.
  const bar=$('#view .zoom-bar');
+ // The figure is the new bar's: an old bar still in the row of tabs comes
+ // first in the page, and it is about to go.
+ const level=bar?.querySelector('.zoom-level')||$('.zoom-level');
  // A bar left floating over the window from before this drawing goes; only
  // the new one stays.
  document.querySelectorAll('body > .zoom-bar').forEach(old=>old.remove());
