@@ -3394,6 +3394,13 @@ function treePrintPages(){
     tiles.push({part:rowLayout,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed,place:`${row+1}째 줄 · ${col+1}째 칸`});
    });
   });
+  // Every scale begins on the sheet of the first generation, as a 족보 is read;
+  // the rest follow row by row. At 50% the top row reaches down several
+  // generations and its leftmost sheet, far from the 시조, came first.
+  const topY=Math.min(...boxes.map(a=>a.y));
+  const root=boxes.find(a=>a.y===topY);
+  const at=root?tiles.findIndex(t=>root.x+all.nodeW/2>=t.x&&root.x+all.nodeW/2<t.x+t.w&&root.y+all.nodeH/2>=t.y&&root.y+all.nodeH/2<t.y+t.h):-1;
+  if(at>0)tiles.unshift(...tiles.splice(at,1));
  }
  const title=esc(scriptText(book.title))+' 가계도';
  const first=withOverview?1:0,total=tiles.length+first;
