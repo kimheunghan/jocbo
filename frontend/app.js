@@ -3310,7 +3310,7 @@ function treePeople(ids){
 // The print scale chosen in the print window: 0 fits each branch to its sheet.
 function treePrintScale(){
  const v=Number(localStorage.getItem('jocbo.treePrintScale'));
- return [1,1.25,1.5].includes(v)?v:0;
+ return [0.5,0.75,1,1.25,1.5].includes(v)?v:0;
 }
 // Where to cut a length into sheets: as near the sheet's end as can be without
 // running through a card, else at the sheet's end.
