@@ -3410,3 +3410,16 @@ body.print-preview.print-waiting .tree-print-pages {
     display: none !important;
   }
 }
+
+/* 불러오기 창 아래, 읽거나 저장하는 동안의 표시 */
+.work-note { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; color: var(--green-deep); font-weight: 600; }
+.work-note[hidden] { display: none; }
+.work-note i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+}

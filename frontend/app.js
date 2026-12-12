@@ -576,6 +576,10 @@ async function paintPlan(){
   :`무료판은 인물 ${me.free_people}명까지 등록할 수 있고, 그 이상은 정식판(유료)으로 전환해야 합니다. 지금 ${me.people}명 등록.`;
 }
 function run(fn){return async e=>{try{message('');await fn(e);}catch(err){if(!err.quiet)message(err.message,'error');}};}
+// Math.min(...list)은 목록을 함수 인자로 펼쳐 넘겨, 30만 명쯤에서 브라우저가 "Maximum call stack size
+// exceeded"로 멈춥니다(2026-12-12 30만 명 불러오기 미리보기가 뜨지 않던 원인). 인원 수만큼 커질 수 있는 목록은 이것으로.
+function lowest(list){let m=Infinity;for(const v of list)if(v<m)m=v;return m;}
+function highest(list){let m=-Infinity;for(const v of list)if(v>m)m=v;return m;}
 function formData(form){return Object.fromEntries(new FormData(form));}
 // A large book takes seconds to draw again, and the page cannot answer while it
 // does: the reader is told so first, and the notice is painted before the work.
@@ -1496,7 +1500,7 @@ async function makeBook(people,add,cancelled=()=>false){
   if(top>first&&!below&&!jumps.has(top))break;
   const inGroup=p=>p.generation>=top&&p.generation<top+BOOK_ROWS;
   const group=[];
-  for(let g=top;g<top+BOOK_ROWS;g++)group.push(...(byGeneration.get(g)||[]));
+  for(let g=top;g<top+BOOK_ROWS;g++)for(const p of byGeneration.get(g)||[])group.push(p);
   // This group's columns measured, 50 at a time with a pause between, so the
   // page keeps answering the reader's scrolling while a large group is measured.
   const htmls=group.map(p=>entryHTML.get(p.id));
@@ -3506,7 +3510,7 @@ function treeCuts(spans,length,size){
   const inside=c=>spans.some(([a,b])=>a<c&&c<b);
   if(inside(to)){
    const free=spans.map(([a])=>a).filter(c=>c>from+size/3&&c<to&&!inside(c));
-   if(free.length)to=Math.max(...free);
+   if(free.length)to=highest(free);
   }
   cuts.push([from,to]);from=to;
  }
@@ -3580,7 +3584,7 @@ function treePrintPages(){
   // Every scale begins on the sheet of the first generation, as a 족보 is read;
   // the rest follow row by row. At 50% the top row reaches down several
   // generations and its leftmost sheet, far from the 시조, came first.
-  const topY=Math.min(...boxes.map(a=>a.y));
+  const topY=lowest(boxes.map(a=>a.y));
   const root=boxes.find(a=>a.y===topY);
   const at=root?tiles.findIndex(t=>root.x+all.nodeW/2>=t.x&&root.x+all.nodeW/2<t.x+t.w&&root.y+all.nodeH/2>=t.y&&root.y+all.nodeH/2<t.y+t.h):-1;
   if(at>0)tiles.unshift(...tiles.splice(at,1));
@@ -3642,7 +3646,7 @@ function treeSheetsPut(sheets,watch=true){
 // Only the sheets asked for, drawn and shown; the rest set aside. The program's
 // own browser calls this before each share of the PDF (backend/printing.py).
 async function printKeep(kind,keep){
- const on=new Set(keep),last=Math.max(...keep);
+ const on=new Set(keep),last=highest(keep);
  const all=document.querySelectorAll(kind==='tree'?'.tree-print-pages .tree-page':'#view .book-sheet');
  all.forEach((one,i)=>{
   const kept=on.has(i+1);
@@ -3722,6 +3726,16 @@ document.querySelectorAll('[data-export]').forEach(button=>button.onclick=async(
  }catch(err){$('#exportDialog').close();message(err.message,'error');}
  finally{parts.forEach(el=>el.disabled=false);note.classList.remove('export-working');note.textContent=EXPORT_NOTE;}
 });
+// 불러오기는 30만 명이면 읽기 40초, 저장 2분 반이 걸립니다(2026-12-12 시험). 버튼 글자만 바뀌면 멈춘 줄
+// 알므로, 창 아래에 돌아가는 표시와 안내, 지난 초를 둡니다.
+async function importBusy(label,text,task){
+ const note=$('#importWorking'),started=Date.now();
+ const tick=()=>{const s=Math.floor((Date.now()-started)/1000);note.querySelector('span').textContent=text+(s>=3?` · ${s}초 지남`:'');};
+ tick();note.hidden=false;const timer=setInterval(tick,1000);
+ $('#importFile').disabled=true;
+ try{return await busy($('#importSave'),label,task);}
+ finally{clearInterval(timer);note.hidden=true;$('#importFile').disabled=false;}
+}
 let importFamily=null;
 const IMPORT_FORMATS={gedcom:'GEDCOM',xlsx:'엑셀 가계도',csv:'CSV'};
 function importError(text=''){const el=$('#importError');el.textContent=text;el.hidden=!text;}
@@ -3737,7 +3751,7 @@ $('#importFile').onchange=async()=>{
  await readImport(()=>api('/import/preview','POST',data));
 };
 async function readImport(request){
- try{importFamily=await busy($('#importSave'),'읽는 중…',request);}
+ try{importFamily=await importBusy('읽는 중…','파일을 읽는 중입니다. 인물이 많으면 1분쯤 걸립니다.',request);}
  catch(err){importFamily=null;$('#importSave').disabled=true;importError(err.message);return;}
  paintImport(importFamily);
 }
@@ -3770,7 +3784,7 @@ function importOutline(f,limit=400){
   if(pa&&!pb)guest.add(b);else if(pb&&!pa)guest.add(a);else if(!pa&&!pb)guest.add(order.get(a)<order.get(b)?b:a);
  });
  const name=p=>p.hanja_name&&p.hanja_name!==p.korean_name?`${p.hanja_name}(${p.korean_name})`:p.korean_name;
- const lines=[],seen=new Set(),base=Math.min(...f.people.map(p=>p.generation));
+ const lines=[],seen=new Set(),base=lowest(f.people.map(p=>p.generation));
  const walk=(key,depth)=>{
   const stack=[[key,depth]];
   while(stack.length&&lines.length<limit){
@@ -3800,7 +3814,7 @@ function importBody(extra={}){
 async function paintImport(f){
  $('#importTitle').value=f.book.title||'';
  const gens=f.people.map(p=>p.generation);
- const range=gens.length?` · ${Math.min(...gens)}세~${Math.max(...gens)}세`:'';
+ const range=gens.length?` · ${lowest(gens)}세~${highest(gens)}세`:'';
  $('#importSummary').innerHTML=`<strong>${esc(IMPORT_FORMATS[f.format]||'')}</strong> · 인물 ${f.people.length}명 · 부모-자녀 ${f.parents.length}건 · 부부 ${f.spouses.length}건${range}`;
  const shown=50;
  $('#importNotes').innerHTML=f.errors.map(t=>`<li class="error">${esc(t)}</li>`).join('')
@@ -3838,7 +3852,7 @@ $('#importTarget').onchange=async()=>{
  const id=$('#importTarget').value;
  importPlan=null;importError('');
  if(id){
-  try{importPlan=await busy($('#importSave'),'계산 중…',()=>api(`/books/${id}/merge/preview`,'POST',importBody()));}
+  try{importPlan=await importBusy('계산 중…','기존 족보와 견주어 바뀌는 곳을 셈하는 중입니다. 인물이 많으면 몇 분 걸립니다.',()=>api(`/books/${id}/merge/preview`,'POST',importBody()));}
   catch(err){if(!err.quiet)importError(err.message);}
  }
  paintImportMode();
@@ -3901,7 +3915,7 @@ $('#importSave').onclick=run(async()=>{
   if(!importPlan){importError('반영할 족보를 골라 주십시오.');return;}
   const target=importPlan;
   let r;
-  try{r=await busy($('#importSave'),'반영 중…',()=>api(`/books/${target.id}/merge`,'POST',importBody()));}
+  try{r=await importBusy('반영 중…','족보에 반영하는 중입니다. 인물이 많으면 몇 분 걸립니다.',()=>api(`/books/${target.id}/merge`,'POST',importBody()));}
   catch(err){if(!err.quiet)importError(err.message);return;}
   $('#importDialog').close();
   await loadBooks(target.id);
@@ -3912,7 +3926,7 @@ $('#importSave').onclick=run(async()=>{
  const title=$('#importTitle').value.trim();
  if(!title){importError('족보명을 적어 주십시오.');$('#importTitle').focus();return;}
  let r;
- try{r=await busy($('#importSave'),'저장 중…',()=>api('/books/import','POST',importBody({book:{...importFamily.book,title}})));}
+ try{r=await importBusy('저장 중…','새 족보로 저장하는 중입니다. 인물이 많으면 몇 분 걸립니다(30만 명은 2분 반쯤).',()=>api('/books/import','POST',importBody({book:{...importFamily.book,title}})));}
  catch(err){if(!err.quiet)importError(err.message);return;}
  $('#importDialog').close();
  await loadBooks(r.id);
