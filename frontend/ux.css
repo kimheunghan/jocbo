@@ -3515,3 +3515,6 @@ dialog .form-error { position: relative; padding-right: 44px; }
 }
 .form-error.success .note-close { border-color: #9db9a8; color: #285b45; }
 .form-error .note-close:hover { background: #fbe4e0; }
+
+/* 인물 창 한글/한자 버튼 옆: 버튼이 바꾸는 칸을 알려 줍니다(기록/생애는 원문 그대로). */
+.script-scope { color: #7a6f5c; font-size: 13px; line-height: 1.4; }
