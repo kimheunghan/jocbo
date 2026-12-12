@@ -2658,6 +2658,9 @@ function addRelative(kind,personId,pickFirst=false){
  $('#relativeBanner').hidden=false;
  $('#relativeMateWrap').hidden=mates.length<1;
  $('#relativeMate').onchange=event=>{pendingRelative.mateId=event.target.value?Number(event.target.value):null;};
+ // `기존 인물` 칸은 창을 열 때마다 비웁니다(2026-12-12 사장님: 앞서 다른 창에서 고른 20세대 사람이
+ // 10세대 김을광의 자녀 후보로 남아 있었음 — 모르고 연결하면 엉뚱한 사람이 이어짐).
+ relativePicker.set('');
  paintRelativeBanner();
  const form=$('#personForm');
  form.elements.generation.value=relativeGeneration(kind,anchor);
