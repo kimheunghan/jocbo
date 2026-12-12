@@ -207,7 +207,7 @@ async function toggleScript(button){
  if(turned.length>1){paintPersonScript();paintRelativeBanner();paintNewBookFields();paintScanScript();}
  // A window's switch turns that window over and leaves the page behind it alone.
  if(which==='dialog'){paintPersonScript();paintRelativeBanner();paintNewBookFields();paintScanScript();return;}
- await drawing(()=>loadBooks(book?book.id:undefined));
+ await drawing(repaintScript);
 }
 // One switch beside the view tabs, one the windows share, and the sidebar's own.
 document.querySelectorAll('[data-script-toggle]').forEach(button=>{
@@ -650,7 +650,16 @@ function validDate(value){
 }
 async function enter(){await api('/me');$('#search').value='';$('#auth').hidden=true;$('#workspace').hidden=false;$('#logout').hidden=false;// The readings are wanted the moment the workspace opens, not after a click.
  await loadHanjaDict().catch(()=>{});await loadBooks();}
-async function loadBooks(selected){const all=await api('/books');paintScriptToggle();$('#bookSelect').innerHTML=all.map(b=>`<option value="${b.id}">${esc(sideScriptText(b.title))}</option>`).join('');if(selected)$('#bookSelect').value=selected;await refresh();}
+let bookList=[];
+function paintBookOptions(){const select=$('#bookSelect'),at=select.value;select.innerHTML=bookList.map(b=>`<option value="${b.id}">${esc(sideScriptText(b.title))}</option>`).join('');if(at)select.value=at;}
+async function loadBooks(selected){bookList=await api('/books');paintScriptToggle();paintBookOptions();if(selected)$('#bookSelect').value=selected;await refresh();}
+// 한글/漢字 changes only how the names read: the book already in hand is drawn
+// again, not fetched again — fetching 23,519 people anew took seconds of its own.
+function repaintScript(){
+ paintBookOptions();
+ if(book){$('#bookTitle').textContent=scriptText(book.title);$('#shareBook').textContent=sideScriptText(book.title);paintBookFields();}
+ paintReadings();paintBookFacts();render();renderRelations();
+}
 async function refresh(){const bid=$('#bookSelect').value;book=bid?await api('/books/'+bid):null;if(book)normalizeBookGenerations();$('#bookTitle').textContent=book?scriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
 $('#authForm').onsubmit=run(async e=>{e.preventDefault();await api('/login','POST',formData(e.target));await enter();});
 $('#register').onclick=run(async()=>{if(!$('#authForm').reportValidity())return;const r=await api('/register','POST',formData($('#authForm')));message(r.message);});
@@ -688,7 +697,7 @@ async function paintShare(){
 }
 $('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
 $('#bookSelect').onchange=run(refresh);
-$('#search').oninput=()=>{render();renderRelations();};
+$('#search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(searchChanged,250);};
 // Chrome fills the saved sign-in e-mail into the search box whatever autocomplete
 // says, and then the list shows nobody. It leaves a read-only box alone, so the box
 // is read-only until it is taken hold of, and again once it is left empty.
@@ -709,25 +718,7 @@ function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||
 function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
 function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
  const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q));
- // A search narrows the list. The tree and the book are drawings of the whole
- // family, so they keep everyone and move to the person who was found instead.
- if(q){
-  searchNotice.hidden=false;
-  searchNotice.innerHTML=(view==='people'
-   ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length}명 중 <strong>${people.length}명</strong></span>`
-   :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?'<strong>'+esc(displayName(people[0]).primary)+'</strong> 위치로 이동':'결과 없음'}</span>`)
-   +'<button type="button" id="clearSearch">전체 보기</button>';
-  // Clearing the box puts the list back and takes the ring off the tree.
-  $('#clearSearch').onclick=()=>{
-   $('#search').value='';
-   $('#relationForm').elements.source_id.value='';
-   zoomScrollAt.delete(view);
-   render();
-   renderRelations();
-   const frame=$('.zoom-scroll');
-   if(frame)frame.scrollTo(0,0);
-  };
- }
+ paintSearchNotice(q,people);
  if(view==='tree'){renderTree(book.persons);markFound(q?people[0]:null,'[data-tree-person]');return;}
  if(view==='book')return renderBook(q?people[0]:null);
  if(!people.length){$('#view').innerHTML='<p class="empty">등록된 인물 없음</p>';return;}
@@ -735,6 +726,47 @@ function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classLis
  showInBatches($('#view .cards'),inBookOrder(people),personCard,
   nodes=>nodesIn(nodes,'[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person))),'cards');
 }
+// A search narrows the list. The tree and the book are drawings of the whole
+// family, so they keep everyone and move to the person who was found instead.
+function paintSearchNotice(q,people){
+ searchNotice.hidden=!q;
+ if(!q)return;
+ searchNotice.innerHTML=(view==='people'
+  ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length}명 중 <strong>${people.length}명</strong></span>`
+  :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?'<strong>'+esc(displayName(people[0]).primary)+'</strong> 위치로 이동':'결과 없음'}</span>`)
+  +'<button type="button" id="clearSearch">전체 보기</button>';
+ // Clearing the box puts the list back and takes the ring off the tree.
+ $('#clearSearch').onclick=()=>{
+  $('#search').value='';
+  $('#relationForm').elements.source_id.value='';
+  zoomScrollAt.delete(view);
+  searchChanged();
+  const frame=$('.zoom-scroll');
+  if(frame)frame.scrollTo(0,0);
+ };
+}
+// The tree and the book already drawn are not drawn again for a search: the
+// one found is only brought into view and ringed. Drawing the whole book again
+// at every letter typed kept the processor busy for as long as one typed.
+function findInDrawing(){
+ const q=$('#search').value.toLowerCase().trim();
+ const people=q?book.persons.filter(p=>searchMatches(p,q)):[];
+ paintSearchNotice(q,people);
+ const person=people[0]||null;
+ if(view==='tree'){markFound(person,'[data-tree-person]');return;}
+ // A sheet still to be made rings its person when it is added.
+ bookFound=person;
+ bookFoundMarked=!person;
+ if(!person||document.querySelector(`[data-book-person="${person.id}"]`)){markFound(person,'[data-book-person]');bookFoundMarked=true;}
+}
+function searchChanged(){
+ if(book&&(view==='tree'||view==='book')&&$('#view .zoom-scroll'))findInDrawing();
+ else render();
+ renderRelations();
+}
+// Looked for once the typing rests, not at every letter: a name in hangul is
+// composed in several keystrokes, each of which would search the whole book.
+let searchTimer=null;
 // A long list is drawn a hundred at a time, the next hundred as the reader
 // scrolls near its end, so a book of tens of thousands opens at once: drawing
 // every card of 23,519 people took half a minute. A list drawn again (after an
@@ -775,14 +807,31 @@ function showInBatches(list,items,toHTML,bind,key){
 // first sheets show, so the redraw notice comes down then; bookReady resolves
 // when the last sheet is in, for printing.
 let bookRun=0,bookReady=Promise.resolve();
+// A sheet on screen, head and foot with it, and the gap between two (ux.css);
+// the height is read again off the first sheet shown, to the fraction of a pixel.
+let bookSheetHeight=968;
+const BOOK_SHEET_GAP=26;
+// Whom the book is to ring, once that person's sheet is made; a search changes
+// it while the book is still being made.
+let bookFound=null,bookFoundMarked=true;
 function renderBook(found){
  const run=++bookRun,box=$('#view');
- let shown=false,marked=!found,firstShown;
+ bookFound=found;bookFoundMarked=!found;
+ let shown=false,firstShown;
  const showing=new Promise(done=>{firstShown=done;});
  const progress=count=>`<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;
  const add=(sheets,count)=>{
+  // Each batch of sheets in a box of its own, kept its size while away from the
+  // view: the browser asks of every such box at every frame whether it has come
+  // into view, and 4,138 sheets asked one by one took three quarters of the
+  // processor while the book was scrolled. Far off, only the box is asked.
+  const many=(sheets.match(/<section class="book-sheet"/g)||[]).length;
+  if(many)sheets=`<div class="book-group" style="contain-intrinsic-size:auto 680px auto ${many*bookSheetHeight+(many-1)*BOOK_SHEET_GAP}px">${sheets}</div>`;
   if(!shown){
    box.innerHTML=bookOptionsHTML()+wrapZoom(sheets+progress(count));
+   // Read before the zoom is put on, so it is the sheet's own height.
+   const first=$('.zoom-body .book-sheet')?.getBoundingClientRect().height;
+   if(first)bookSheetHeight=first;
    bindNoteOptions();
    bindZoom('book');
    shown=true;
@@ -793,7 +842,7 @@ function renderBook(found){
    line.outerHTML=progress(count);
    refitZoom();
   }
-  if(!marked&&document.querySelector(`[data-book-person="${found.id}"]`)){marked=true;markFound(found,'[data-book-person]');}
+  if(!bookFoundMarked&&bookFound&&document.querySelector(`[data-book-person="${bookFound.id}"]`)){bookFoundMarked=true;markFound(bookFound,'[data-book-person]');}
  };
  bookReady=makeBook(book.persons,add,()=>run!==bookRun||view!=='book').then(total=>{
   if(total===null)return;
@@ -806,12 +855,48 @@ function renderBook(found){
 }
 // A whole tree or a whole book is too large to search by eye, so the person who
 // was searched for is brought into view and ringed.
+// The words searched for are selected where they stand in the one found, just
+// as if the reader had swept them with the mouse (2026-12-12): ready to copy,
+// and let go by a click elsewhere. Where the words are not written as typed
+// (김중남 typed, only 金仲南 shown) the name is selected.
+let searchHitShown=false;
+function paintSearchHit(node){
+ const selection=window.getSelection();
+ if(!selection)return;
+ // Only a selection this made is taken away, never one the reader made.
+ if(searchHitShown){selection.removeAllRanges();searchHitShown=false;}
+ const q=$('#search').value.trim().toLowerCase();
+ if(!node||!q)return;
+ let range=null;
+ const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+ for(let text=walker.nextNode();text&&!range;text=walker.nextNode()){
+  const at=text.data.toLowerCase().indexOf(q);
+  if(at>=0){range=new Range();range.setStart(text,at);range.setEnd(text,at+q.length);}
+ }
+ if(!range){
+  const name=node.querySelector('strong');
+  if(name){range=new Range();range.selectNodeContents(name);}
+ }
+ if(!range)return;
+ selection.removeAllRanges();
+ selection.addRange(range);
+ searchHitShown=true;
+}
 function markFound(person,selector){
  document.querySelectorAll('.found').forEach(node=>node.classList.remove('found'));
+ if(selector==='[data-tree-person]')treeShown.found=person?person.id:null;
+ paintSearchHit(null);
  if(!person)return;
- const node=document.querySelector(`${selector.slice(0,-1)}="${person.id}"]`);
+ let node=document.querySelector(`${selector.slice(0,-1)}="${person.id}"]`);
+ // The tree puts in only the cards near what is in view: one further off is
+ // brought into view first.
+ if(!node&&selector==='[data-tree-person]'&&treeShown.bringNear){
+  treeShown.bringNear(person.id);
+  node=document.querySelector(`${selector.slice(0,-1)}="${person.id}"]`);
+ }
  if(!node)return;
  node.classList.add('found');
+ paintSearchHit(node);
  const frame=node.closest('.zoom-scroll');
  if(!frame){node.scrollIntoView({block:'center',inline:'center'});return;}
  // scrollIntoView would drag the page about too, so the frame is moved on its own.
@@ -1555,8 +1640,12 @@ window.addEventListener('resize',()=>fitFrame());
 const FOOT_REST_TURNS=2;
 const footRest={count:0,last:0};
 let refitZoom=()=>{};
+// Told when the zoom changes, which need not move the scroll: the tree puts in
+// the cards that zooming out brings into view.
+let zoomMoved=()=>{};
 function bindZoom(key){
  const scroll=$('.zoom-scroll'),sizer=$('.zoom-sizer'),body=$('.zoom-body'),level=$('.zoom-level');
+ zoomMoved=()=>{};
  if(!scroll)return;
  // The controls sit in the row of the view tabs, where there is room, rather
  // than on a line of their own above the drawing.
@@ -1585,6 +1674,7 @@ function bindZoom(key){
   scroll.scrollTop=py*zoom-ay;
   level.textContent=Math.round(zoom*100)+'%';
   try{localStorage.setItem('jocbo.zoom.'+key,String(zoom));}catch{}
+  zoomMoved();
  };
  apply(zoom);
  fitFrame();
@@ -1675,9 +1765,10 @@ function bindZoom(key){
  scroll.addEventListener('pointerdown',event=>{
   const middle=event.button===1;
   if(!middle&&event.button!==0)return;
-  // The book is text from edge to edge, so there a drag moves the sheets, as
- // on the tree, and Shift with it selects the text instead.
- if(!middle&&event.target.closest(KEEPS_ITS_OWN_DRAG)&&(key!=='book'||event.shiftKey))return;
+  // The book as the tree: a drag over the writing selects it, to be copied, and
+  // anywhere else — the margins, between the sheets, an empty stretch of a row —
+  // it moves the sheets. The middle button moves them from anywhere.
+  if(!middle&&event.target.closest(KEEPS_ITS_OWN_DRAG))return;
   pan={x:event.clientX,y:event.clientY,left:scroll.scrollLeft,top:scroll.scrollTop,page:window.scrollY};
   dragged=false;
  });
@@ -1853,10 +1944,13 @@ function renderTree(people){
  }
  const width=Math.max(820,cursor-unitGap+padX);
  const height=padY*2+levels.length*(nodeH+rowGap)-rowGap;
+ // Every line kept with the box it spans, so that only those near what is on
+ // screen need be put in.
  const mateLines=[...units.values()].flatMap(unit=>unit.members.filter(m=>m!==unit.host).map(mate=>{
   const a=pos.get(unit.host.id),b=pos.get(mate.id),left=a.x<b.x?a:b,right=a.x<b.x?b:a;
-  return `<path class="spouse-line" d="M ${left.x+nodeW} ${left.y+nodeH/2} H ${right.x}"/>`;
- })).join('');
+  return {x1:left.x+nodeW,y1:left.y,x2:right.x,y2:left.y+nodeH,
+   html:`<path class="spouse-line" d="M ${left.x+nodeW} ${left.y+nodeH/2} H ${right.x}"/>`};
+ }));
  const parentLines=[...units.values()].flatMap(unit=>unit.families.filter(f=>f.children.length).map(family=>{
   const host=pos.get(unit.host.id);
   // Children come from between the couple. Often only one parent is on record —
@@ -1878,21 +1972,24 @@ function renderTree(people){
   const tops=family.children.map(child=>pos.get(child.host.id));
   const bottom=host.y+nodeH,ty=Math.min(...tops.map(top=>top.y)),railY=bottom+(ty-bottom)/2;
   const centers=tops.map(top=>top.x+nodeW/2);
-  return `<path class="parent-line" d="M ${sx} ${sy} V ${railY} M ${Math.min(sx,...centers)} ${railY} H ${Math.max(sx,...centers)}"/>`
-   +centers.map((cx,index)=>`<path class="parent-line" d="M ${cx} ${railY} V ${tops[index].y}"/>`).join('');
- })).join('');
+  return {x1:Math.min(sx,...centers),y1:Math.min(sy,railY),x2:Math.max(sx,...centers),y2:Math.max(...tops.map(top=>top.y)),
+   html:`<path class="parent-line" d="M ${sx} ${sy} V ${railY} M ${Math.min(sx,...centers)} ${railY} H ${Math.max(sx,...centers)}"/>`
+   +centers.map((cx,index)=>`<path class="parent-line" d="M ${cx} ${railY} V ${tops[index].y}"/>`).join('')};
+ }));
  // Drawn like any other descent, but ending at the one card instead of a rail
  // of siblings.
  const marriedInLines=marriedIn.map(({parentUnit,member,ids})=>{
   const target=pos.get(member.id);
   const from=ids.map(id=>pos.get(id)).filter(Boolean);
-  if(!target||!from.length)return '';
+  if(!target||!from.length)return null;
   const sx=from.reduce((sum,at)=>sum+at.x+nodeW/2,0)/from.length;
   const sy=Math.max(...from.map(at=>at.y))+nodeH;
-  if(sy>=target.y)return '';
+  if(sy>=target.y)return null;
   const cx=target.x+nodeW/2,railY=sy+(target.y-sy)/2;
-  return `<path class="parent-line married-in" d="M ${sx} ${sy} V ${railY} H ${cx} V ${target.y}"/>`;
- }).join('');
+  return {x1:Math.min(sx,cx),y1:sy,x2:Math.max(sx,cx),y2:target.y,
+   html:`<path class="parent-line married-in" d="M ${sx} ${sy} V ${railY} H ${cx} V ${target.y}"/>`};
+ }).filter(Boolean);
+ const lines=[...parentLines,...marriedInLines,...mateLines];
  const labels=levels.map((generation,index)=>`<text class="level-label" x="16" y="${padY+index*(nodeH+rowGap)+34}">${generation}세대</text>`).join('');
  const photoOf=id=>treeOptions.photo?book.files.find(file=>file.person_id===id&&/\.(png|jpe?g)$/i.test(file.name)):null;
  // A sibling is reached through a shared parent, so the handle says up front when
@@ -1903,11 +2000,11 @@ function renderTree(people){
  };
  // 혼인으로 들어온 사람(配·繼配·壻)과 입양된 사람(系子·養女)은 이름 옆에 작게 표시합니다.
  const roles=personRoles();
- const cards=people.filter(p=>pos.has(p.id)).map(p=>{
+ const cardOf=p=>{
   const at=pos.get(p.id),photo=photoOf(p.id);
   const tone=(treeOptions.gender&&p.gender!=='미상'?(p.gender==='남'?' male':' female'):'')
-   +(outside.has(p.id)?' outside':'');
-  return `<div class="tree-node" style="left:${at.x}px;top:${at.y}px;width:${nodeW}px;height:${nodeH}px">`
+   +(outside.has(p.id)?' outside':'')+(treeShown.found===p.id?' found':'');
+  return `<div class="tree-node" data-tree-node="${p.id}" style="left:${at.x}px;top:${at.y}px;width:${nodeW}px;height:${nodeH}px">`
    +`<div class="tree-card${tone}" data-tree-person="${p.id}" role="button" tabindex="0">`
    +(treeOptions.photo?`<span class="tree-photo">${photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:''}</span>`:'')
    +`<strong>${esc(displayName(p).primary)}${roles.has(p.id)?`<em class="tree-role">${esc(roles.get(p.id))}</em>`:''}</strong>`
@@ -1917,29 +2014,89 @@ function renderTree(people){
    +addButton(p.id,'parent','+')+addButton(p.id,'child','+')
    +addButton(p.id,'spouse','+')+addButton(p.id,'sibling','+',!parentsOf.has(p.id))
    +'</div>';
- }).join('');
+ };
+ const placedCards=people.filter(p=>pos.has(p.id));
+ // On screen only what is in view and around it is put in: 23,519 people made
+ // 250,000 elements, and the browser took seconds over every one of them each
+ // time the tree was drawn, and stayed heavy after. Printing draws it whole.
+ const whole=drawWholeTree;
+ treeShown.watch?.disconnect();
+ treeShown={found:treeShown.found,paint:null,pos,watch:null};
  // Solid for this book's own line, dashed for a forebear of someone who married
  // in — a different clan, and no part of the 계대 this book records. Easy to read
  // once said, impossible to guess until then, so it is said beside the drawing.
  $('#view').innerHTML=options+wrapZoom(`<div class="tree-canvas" style="width:${width}px;height:${height}px">`
-  +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true">${parentLines}${marriedInLines}${mateLines}${labels}</svg>${cards}</div>`,
+  +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${whole?lines.map(line=>line.html).join(''):''}</g>${labels}</svg>`
+  +`<div class="tree-cards">${whole?placedCards.map(cardOf).join(''):''}</div></div>`,
   marriedIn.length?treeLegendHTML():'');
  bindTreeOptions();
  bindZoom('tree');
- document.querySelectorAll('[data-tree-person]').forEach(node=>{
-  const open=()=>editPerson(Number(node.dataset.treePerson));
-  node.onclick=()=>{
-   // Finishing a sweep inside the card means the reader wanted the text, not the
-   // person window. A plain click leaves the selection collapsed, so the hand
-   // shaking by a pixel never costs you the click.
-   const selection=window.getSelection();
-   if(selection&&!selection.isCollapsed&&String(selection).trim()&&node.contains(selection.anchorNode))return;
-   open();
-  };
-  node.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();open();}};
+ const canvas=$('.tree-canvas'),frame=$('.zoom-scroll'),body=$('.zoom-body');
+ const cardsBox=canvas.querySelector('.tree-cards'),linesBox=canvas.querySelector('.tree-lines');
+ // One listener on the drawing for every card, those put in later included.
+ canvas.addEventListener('click',event=>{
+  const add=event.target.closest('[data-add]');
+  if(add){addRelative(add.dataset.add,Number(add.dataset.person));return;}
+  const node=event.target.closest('[data-tree-person]');
+  if(!node)return;
+  // Finishing a sweep inside the card means the reader wanted the text, not the
+  // person window. A plain click leaves the selection collapsed, so the hand
+  // shaking by a pixel never costs you the click.
+  const selection=window.getSelection();
+  if(selection&&!selection.isCollapsed&&String(selection).trim()&&node.contains(selection.anchorNode))return;
+  editPerson(Number(node.dataset.treePerson));
  });
- document.querySelectorAll('[data-add]').forEach(node=>node.onclick=()=>addRelative(node.dataset.add,Number(node.dataset.person)));
+ canvas.addEventListener('keydown',event=>{
+  const node=event.target.closest('[data-tree-person]');
+  if(node&&(event.key==='Enter'||event.key===' ')){event.preventDefault();editPerson(Number(node.dataset.treePerson));}
+ });
+ if(whole)return;
+ const zoomOf=()=>Number((body.style.transform.match(/scale\(([\d.]+)\)/)||[])[1])||1;
+ const shown=new Map();
+ let painted=null;
+ // What is in view, and half as much again on every side, so a scroll or a drag
+ // finds the cards already there; nothing is done until the view leaves that.
+ const paint=(again=false)=>{
+  if(!frame.isConnected){treeShown.watch?.disconnect();return;}
+  const zoom=zoomOf();
+  const x1=frame.scrollLeft/zoom,y1=frame.scrollTop/zoom,x2=x1+frame.clientWidth/zoom,y2=y1+frame.clientHeight/zoom;
+  if(!again&&painted&&x1>=painted.x1&&y1>=painted.y1&&x2<=painted.x2&&y2<=painted.y2)return;
+  const mx=(x2-x1)/2,my=(y2-y1)/2;
+  painted={x1:x1-mx,y1:y1-my,x2:x2+mx,y2:y2+my};
+  const near=(a1,b1,a2,b2)=>a2>=painted.x1&&a1<=painted.x2&&b2>=painted.y1&&b1<=painted.y2;
+  linesBox.innerHTML=lines.filter(line=>near(line.x1,line.y1,line.x2,line.y2)).map(line=>line.html).join('');
+  const want=new Set();
+  for(const p of placedCards){const at=pos.get(p.id);if(near(at.x,at.y,at.x+nodeW,at.y+nodeH))want.add(p.id);}
+  // A card being used — focused from the keyboard — stays.
+  for(const [id,node] of shown)if(!want.has(id)&&!node.contains(document.activeElement)){node.remove();shown.delete(id);}
+  const added=document.createElement('template');
+  added.innerHTML=placedCards.filter(p=>want.has(p.id)&&!shown.has(p.id)).map(cardOf).join('');
+  for(const node of added.content.children)shown.set(Number(node.dataset.treeNode),node);
+  const foundBack=added.content.querySelector('.tree-card.found');
+  cardsBox.append(added.content);
+  // The card searched for, put in again after it was scrolled away: its words
+  // are selected again, unless the reader has selected something meanwhile.
+  if(foundBack&&searchHitShown&&window.getSelection()?.isCollapsed)paintSearchHit(foundBack);
+ };
+ treeShown.paint=paint;
+ treeShown.bringNear=id=>{
+  const at=pos.get(id);
+  if(!at)return;
+  const zoom=zoomOf();
+  frame.scrollLeft=(at.x+nodeW/2)*zoom-frame.clientWidth/2;
+  frame.scrollTop=(at.y+nodeH/2)*zoom-frame.clientHeight/2;
+  paint(true);
+ };
+ frame.addEventListener('scroll',()=>paint(),{passive:true});
+ zoomMoved=()=>paint();
+ treeShown.watch=new ResizeObserver(()=>paint());
+ treeShown.watch.observe(frame);
+ paint(true);
 }
+// The tree on screen: who is ringed as found, and how to put in what comes into
+// view. Printing sets drawWholeTree, for a drawing with every card in it.
+let treeShown={found:null,paint:null,pos:null,watch:null};
+let drawWholeTree=false;
 function bindTreeOptions(){
  bindNoteOptions();
  $('#treeOptions').onchange=event=>{
@@ -2566,7 +2723,14 @@ $('#fileList').onclick=async event=>{
  }catch(err){dialogError(err.message);}
 };
 const openRelationRows=new Set();
-function renderRelations(){if(!book)return;const options='<option value="">인물 선택</option>'+book.persons.map(p=>`<option value="${p.id}">${esc(bothNames(p))} (${p.generation}세대)</option>`).join('');const anchor=$('#relationForm').elements.source_id;const kept=anchor.value;anchor.innerHTML=options;
+// The box of every person is made again only when the people or the script
+// change: a search only picks another of them.
+let relationOptionsFor={persons:null,mode:null};
+function renderRelations(){if(!book)return;const anchor=$('#relationForm').elements.source_id;const kept=anchor.value;
+ if(relationOptionsFor.persons!==book.persons||relationOptionsFor.mode!==scriptMode){
+  anchor.innerHTML='<option value="">인물 선택</option>'+book.persons.map(p=>`<option value="${p.id}">${esc(bothNames(p))} (${p.generation}세대)</option>`).join('');
+  relationOptionsFor={persons:book.persons,mode:scriptMode};
+ }
  // Whoever was searched for is the one the reader has in mind, so the form
  // starts from them rather than from the first name in the book.
  const q=$('#search').value.toLowerCase().trim();
@@ -2575,7 +2739,10 @@ function renderRelations(){if(!book)return;const options='<option value="">인�
  $('#relationForm').querySelector('button').disabled=!book.persons.length;
  // A search is about one family. The book holds other branches that never meet
  // it, and listing those under a name the reader just searched for is noise.
- const chosen=book.persons.find(p=>p.id===Number(anchor.value));
+ // Read once: the box holds every person, and asked for its value at each of
+ // 23,519 people it took twelve seconds over a search.
+ const chosenId=Number(anchor.value);
+ const chosen=book.persons.find(p=>p.id===chosenId);
  const kin=chosen?directLine(chosen.id):null;
  const shown=(kin?book.relations.filter(r=>kin.has(r.source_id)&&kin.has(r.target_id)):book.relations).slice();
  // The list was in the order the relations happened to be entered, so a forebear
@@ -2839,7 +3006,12 @@ function treeBranches(limit){
  const widths=new Map();
  const width=ids=>{
   const key=[...ids].sort((a,b)=>a-b).join(',');
-  if(!widths.has(key)){renderTree(book.persons.filter(p=>ids.has(p.id)));const canvas=$('.tree-canvas');widths.set(key,canvas?canvas.offsetWidth:0);}
+  // Only the drawing's size is wanted here, which needs no card put in.
+  if(!widths.has(key)){
+   const was=drawWholeTree;drawWholeTree=false;
+   try{renderTree(book.persons.filter(p=>ids.has(p.id)));}finally{drawWholeTree=was;}
+   const canvas=$('.tree-canvas');widths.set(key,canvas?canvas.offsetWidth:0);
+  }
   return widths.get(key);
  };
  const sheets=[];
@@ -2868,6 +3040,11 @@ function treeBranches(limit){
  return sheets;
 }
 function treePrintHTML(){
+ // Paper takes the whole drawing, every card in it, not just what was in view.
+ drawWholeTree=true;
+ try{return treePrintPages();}finally{drawWholeTree=false;render();}
+}
+function treePrintPages(){
  view='tree';render();
  const full=$('.tree-canvas');
  if(!full)return '';
@@ -2889,7 +3066,6 @@ function treePrintHTML(){
   const levels=[...canvas.querySelectorAll('.level-label')].map(label=>({y:Number(label.getAttribute('y')),text:label.textContent}));
   return {html:canvas.outerHTML,w:canvas.offsetWidth,h:canvas.offsetHeight,levels};
  });
- render();
  const title=esc(scriptText(book.title))+' 가계도';
  const total=parts.length+1;
  const page=`tree-page${tall?' tall':''}`;

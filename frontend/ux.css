@@ -840,12 +840,34 @@ body.view-full .zoom-bar .zoom-script {
 }
 
 /* On screen the browser lays out only the sheets near the view and keeps a
-   sheet's room for the rest (680 × 992: head, page, foot), so a book of
+   sheet's room for the rest (680 × 968: head, page, foot), so a book of
    thousands of sheets opens without laying out every one of them. */
 @media screen {
   .book-sheet {
     content-visibility: auto;
-    contain-intrinsic-size: auto 680px auto 992px;
+    contain-intrinsic-size: auto 680px auto 968px;
+  }
+
+  /* A batch of sheets is set aside whole while far from the view (its size is
+     given where it is made), so the browser does not ask each of thousands of
+     sheets at every frame whether it has come into view. */
+  .book-group {
+    content-visibility: auto;
+  }
+
+  .book-group + .book-group {
+    margin-top: 26px;
+  }
+}
+
+/* On paper the batches are not there: the sheets follow one another as before. */
+@media print {
+  .book-group {
+    display: contents;
+  }
+
+  .book-group:not(:last-child) > .book-sheet:last-child {
+    break-after: page;
   }
 }
 
@@ -1850,11 +1872,14 @@ body.view-full .zoom-bar .zoom-script {
   background: #fff5f3;
 }
 
-/* The person a search found, ringed where they stand in the whole drawing. */
-.tree-card.found,
-.genealogy-person.found {
-  outline: 3px solid var(--gold);
-  outline-offset: 3px;
+/* The person a search found is shown by the words searched for, selected where
+   they stand as if swept with the mouse (app.js paintSearchHit) — no ring round
+   the card or the column (2026-12-12). The search box keeps the typing, and the
+   browser greys a selection made while it does; in the drawing a selection
+   keeps the system's own colours, the blue of a drag. */
+.zoom-scroll ::selection {
+  background-color: Highlight;
+  color: HighlightText;
 }
 
 #relationHint {
@@ -2269,12 +2294,16 @@ body.view-full .zoom-bar .zoom-script {
   display: inline;
 }
 
-/* In the book a drag moves the sheets; the text is selected with Shift held. */
+/* In the book, as on the tree, a drag over the writing selects it; anywhere
+   else it moves the sheets. */
 .zoom-scroll .traditional-book .genealogy-person,
 .zoom-scroll .traditional-book .genealogy-side,
 .zoom-scroll .traditional-book .genealogy-branch,
-.zoom-scroll .traditional-book .genealogy-margin,
 .zoom-scroll .traditional-book .genealogy-generation h3 {
+  cursor: text;
+}
+
+.zoom-scroll .traditional-book .genealogy-margin {
   cursor: grab;
 }
 
