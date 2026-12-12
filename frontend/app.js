@@ -1189,7 +1189,20 @@ function personRoles(){
 // one each father's children together, sons before daughters, eldest first.
 // Those who married in take no part in that order: they come after the line's
 // own people of their generation, in the order of the spouses they married.
+// The book's order is worked out once per book and kept: a list or a search then
+// only picks from it. Worked out afresh at every search it took two seconds for
+// 300,000 people.
+let bookOrderKept={persons:null,list:[],rank:new Map()};
 function inBookOrder(people){
+ if(bookOrderKept.persons!==book.persons){
+  const list=bookOrderOf(book.persons);
+  bookOrderKept={persons:book.persons,list,rank:new Map(list.map((p,i)=>[p.id,i]))};
+ }
+ if(people===book.persons)return bookOrderKept.list.slice();
+ const rank=bookOrderKept.rank;
+ return people.slice().sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity));
+}
+function bookOrderOf(people){
  const {byId,hostOf}=spouseHosts();
  const fatherOf=fatherIndex(byId),keys=new Map();
  const guest=person=>byId.has(hostOf.get(person.id))?1:0;
@@ -2164,8 +2177,24 @@ function treeLayout(people){
 }
 function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole}){
  bindTreeOptions();
+ const firstLook=!zoomScrollAt.has('tree');
  bindZoom('tree');
  const canvas=$('.tree-canvas'),frame=$('.zoom-scroll'),body=$('.zoom-body');
+ // A very wide tree (300,000 people) opened at its top left corner showed only
+ // empty paper and the 세대 labels: its 1세대 stands far to the right. The first
+ // time, when no card would be in view there, the view starts at the 1세대 card.
+ if(firstLook&&!whole&&pos.size){
+  const zoom=Number((body.style.transform.match(/scale\(([\d.]+)\)/)||[])[1])||1;
+  let seen=false,root=null;
+  for(const [,at] of pos){
+   if(at.x*zoom<frame.clientWidth&&at.y*zoom<frame.clientHeight){seen=true;break;}
+   if(!root||at.y<root.y||(at.y===root.y&&at.x<root.x))root=at;
+  }
+  if(!seen&&root){
+   frame.scrollLeft=Math.max(0,(root.x+nodeW/2)*zoom-frame.clientWidth/2);
+   frame.scrollTop=Math.max(0,root.y*zoom-60);
+  }
+ }
  const cardsBox=canvas.querySelector('.tree-cards'),linesBox=canvas.querySelector('.tree-lines');
  // One listener on the drawing for every card, those put in later included.
  canvas.addEventListener('click',event=>{
@@ -2889,6 +2918,7 @@ const openRelationRows=new Set();
 // 가림), 화살표·Enter·마우스로 고릅니다. 고른 사람의 번호는 숨은 칸(hidden)에 둡니다.
 const PICK_SHOWN=50;
 let relationSearchSeen={q:null,book:null};
+let relationsKept={relations:null,persons:null,list:[]};
 let pickFathers={relations:null,of:new Map()};
 function pickFather(id){
  if(pickFathers.relations!==book.relations){
@@ -2967,23 +2997,30 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
  const chosenId=Number(anchor.value);
  const chosen=book.persons.find(p=>p.id===chosenId);
  const kin=chosen?directLine(chosen.id):null;
- const shown=(kin?book.relations.filter(r=>kin.has(r.source_id)&&kin.has(r.target_id)):book.relations).slice();
+ let shown=(kin?book.relations.filter(r=>kin.has(r.source_id)&&kin.has(r.target_id)):book.relations).slice();
  // The list was in the order the relations happened to be entered, so a forebear
  // registered late sat under his own descendants. It reads like the book now:
  // the oldest generation first, and each person's marriage before their issue.
- const whom=new Map(book.persons.map(p=>[p.id,p]));
- const order=new Map(book.persons.map((p,index)=>[p.id,index]));
- const rank=link=>[
-  whom.get(link.source_id)?whom.get(link.source_id).generation:999,
-  order.has(link.source_id)?order.get(link.source_id):999,
-  link.kind==='spouse'?0:1,
-  whom.get(link.target_id)?whom.get(link.target_id).generation:999,
-  order.has(link.target_id)?order.get(link.target_id):999];
- shown.sort((a,b)=>{
-  const x=rank(a),y=rank(b);
-  for(let at=0;at<x.length;at++)if(x[at]!==y[at])return x[at]-y[at];
-  return 0;
- });
+ // Each relation's place is worked out once, not at every comparison, and the
+ // whole book's list is kept until the book changes (514,284 relations took 1.3 s).
+ if(!kin&&relationsKept.relations===book.relations&&relationsKept.persons===book.persons)shown=relationsKept.list.slice();
+ else{
+  const whom=new Map(book.persons.map(p=>[p.id,p]));
+  const order=new Map(book.persons.map((p,index)=>[p.id,index]));
+  const keyed=shown.map(link=>({link,k:[
+   whom.get(link.source_id)?whom.get(link.source_id).generation:999,
+   order.has(link.source_id)?order.get(link.source_id):999,
+   link.kind==='spouse'?0:1,
+   whom.get(link.target_id)?whom.get(link.target_id).generation:999,
+   order.has(link.target_id)?order.get(link.target_id):999]}));
+  keyed.sort((a,b)=>{
+   const x=a.k,y=b.k;
+   for(let at=0;at<x.length;at++)if(x[at]!==y[at])return x[at]-y[at];
+   return 0;
+  });
+  shown=keyed.map(item=>item.link);
+  if(!kin)relationsKept={relations:book.relations,persons:book.persons,list:shown.slice()};
+ }
  $('#relationScope').hidden=!chosen;
  if(chosen)$('#relationScope').textContent=`${bothNames(chosen)} 직계 · 관계 ${shown.length}건 (전체 ${book.relations.length}건)`;
  // 배우자 관계에는 혼인 순서(본처·후처)를, 부모-자녀 관계에는 입양 여부를 정하는 칸을 둡니다.
@@ -3162,10 +3199,8 @@ function directLine(id){
 // button opens the same registration the tree cards use, already set to the one
 // that was picked — so a new person can be entered or an existing one chosen.
 // Choosing someone in the box narrows the list to them at once.
-// 족보 순서는 족보가 바뀔 때만 다시 셉니다(글자마다 30만 명을 줄 세우지 않게).
-let sourceOrder={persons:null,list:[]};
 const sourcePicker=makePersonPicker($('#relationForm .person-picker'),{
- pool:()=>{if(!book)return [];if(sourceOrder.persons!==book.persons)sourceOrder={persons:book.persons,list:inBookOrder(book.persons)};return sourceOrder.list;},mode:()=>scriptMode,onPick:()=>renderRelations(),
+ pool:()=>book?inBookOrder(book.persons):[],mode:()=>scriptMode,onPick:()=>renderRelations(),
  hint:()=>$('#search').value});
 $('#relationForm').onsubmit=e=>{
  e.preventDefault();
