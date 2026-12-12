@@ -3828,7 +3828,9 @@ let treePrintWork={people:0,placed:0,tiles:0,tilesDone:0};
 function treePrintLeft(sec){
  const w=treePrintWork;
  const f=w.people?0.5*Math.min(1,w.placed/w.people)+(w.tiles?0.5*w.tilesDone/w.tiles:0):(w.tiles?w.tilesDone/w.tiles:0);
- if(sec<10||f<0.03)return '';
+ // 30만 명은 3%까지 1분이 넘어 그동안 `남은 시간을 재는 중…`만 보였습니다(2026-12-13 사장님).
+ // 조금이라도 나아갔으면 10초 뒤부터 보입니다(처음 어림은 거칠고 갈수록 맞아 갑니다).
+ if(sec<10||f<0.002)return '';
  const left=Math.max(1,Math.round(sec*(1-f)/f));
  return ` · ${Math.round(f*100)}% · 약 ${left>=60?Math.ceil(left/60)+'분':left+'초'} 남음(${clockAt(Date.now()+left*1000)}쯤 끝남)`;
 }
