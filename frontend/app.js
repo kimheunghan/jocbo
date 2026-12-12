@@ -993,7 +993,7 @@ function showInPages(list,items,toHTML,bind,key,unit,total){
 // (another view, a switch turned) stops the one under way. Resolves once the
 // first sheets show, so the redraw notice comes down then; bookReady resolves
 // when the last sheet is in, for printing.
-let bookRun=0,bookReady=Promise.resolve(),bookMadeCount=0,bookWork={done:0,total:0};
+let bookRun=0,bookMadeRun=0,bookReady=Promise.resolve(),bookMadeCount=0,bookWork={done:0,total:0};
 // A sheet on screen, head and foot with it, and the gap between two (ux.css);
 // the height is read again off the first sheet shown, to the fraction of a pixel.
 let bookSheetHeight=968;
@@ -1077,6 +1077,7 @@ function renderBook(found){
  };
  bookReady=makeBook(book.persons,add,()=>run!==bookRun||view!=='book').then(total=>{
   if(total===null)return;
+  bookMadeRun=run;
   if(total===0){box.innerHTML='<p class="empty">인쇄할 기록이 없습니다.</p>';firstShown();return;}
   $('.zoom-body .book-progress')?.remove();
   document.querySelectorAll('.zoom-body .sheet-foot').forEach((foot,index)=>{foot.textContent=`${index+1} / ${total}`;});
@@ -3736,7 +3737,13 @@ function bookLeft(sec){
 }
 // 가계도 인쇄 장 만들기의 어림 시간. 인원이 늘면 한 사람에 드는 시간도 늘어(23,519명 8초,
 // 30만 명 432초 — 2026-12-12 표시 항목 모두 켜고 잼) 8초×(인원/23,519)^1.57로 어림합니다.
-function treePrintSeconds(people){return Math.max(5,8*Math.pow(people/23519,1.57));}
+// 배율을 50%·100%처럼 정해 두면 가계도를 갈래로 나누지 않고 종이 크기로 자르기만 하므로 훨씬
+// 빠릅니다(30만 명 5~14초, 2026-12-13 잼). 그때는 14초×(인원/30만 명)으로 어림합니다(사장님:
+// 50%에서 5초에 끝나는데 8분쯤이라고 나옴).
+function treePrintSeconds(people){
+ if(treePrintScale())return Math.max(5,14*people/300000);
+ return Math.max(5,8*Math.pow(people/23519,1.57));
+}
 function treePrintGuess(people){const sec=Math.round(treePrintSeconds(people));return sec<60?`${Math.max(10,Math.ceil(sec/10)*10)}초쯤`:`${Math.ceil(sec/60)}분쯤`;}
 // 만드는 중에 화면에 넘겨 주는 진행: 갈래로 나눈 인원(앞 절반), 장마다 배치한 수(뒤 절반).
 let treePrintWork={people:0,placed:0,tiles:0,tilesDone:0};
@@ -3800,6 +3807,10 @@ function closePrintLayer(){
  document.body.classList.remove('print-preview','print-tree','print-waiting');
  document.querySelector('.tree-print-pages')?.remove();
  treeSheetsWatch?.disconnect();treeSheetsWatch=null;treeSheetsHeld=null;
+ // 미리보기 동안 숨은 채로 다시 그린 가계도는 크기를 0으로 재어, 닫은 뒤 카드 없이 세대 글자만
+ // 보였습니다(2026-12-13). 닫을 때 크기를 다시 재고 보이는 곳의 카드를 넣습니다.
+ refitZoom();
+ if(view==='tree')treeShown.paint?.(true);
 }
 $('#printLayerClose').onclick=closePrintLayer;
 $('#printRange').addEventListener('focus',()=>{document.querySelector('[name=printPages][value=some]').checked=true;});
@@ -3849,7 +3860,7 @@ async function printPrepare(kind,bookId){
  await document.fonts.ready;
  $('#search').value='';
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
- if(kind==='book'){view='book';render();await bookReady;}
+ if(kind==='book'){view='book';render();await bookDone();}
  else{
   view='tree';
   treeSheetsPut(await treePrintHTML(),false);
@@ -3862,6 +3873,11 @@ document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&printLayerKind&&!document.querySelector('dialog[open]')){event.preventDefault();closePrintLayer();}
 });
 const nextPaint=()=>new Promise(done=>requestAnimationFrame(()=>setTimeout(done,30)));
+// 지금 도는 족보책 만들기가 끝날 때까지 기다립니다. 기다리는 동안 족보책이 다시 그려져 만들기가
+// 새로 시작되면 그것을 다시 기다립니다(전에는 그만둔 앞 것을 끝난 것으로 알고 0장을 보임, 2026-12-13 사장님).
+async function bookDone(){
+ for(let ready=bookReady;;ready=bookReady){await ready;if(ready===bookReady)return;}
+}
 // Every sheet has to be made before the paper is: the button waits until the
 // last one is in, and the sheets show in the layer meanwhile.
 $('#print').onclick=async()=>{
@@ -3872,7 +3888,10 @@ $('#print').onclick=async()=>{
  // The preview opens on the first sheet, whole, wherever the book was scrolled to.
  const frame=$('#view .zoom-scroll');
  if(frame)frame.scrollTo(0,0);
- await bookReady;
+ await bookDone();
+ // 그래도 끝까지 만들지 못하고 그만두어졌으면(그사이 보기가 바뀌는 등) 다시 만들어 기다립니다.
+ // 다 만들기 전에는 장 수를 내보이지 않습니다(사장님: 0장, 시간 표시도 사라짐).
+ for(let tries=0;tries<3&&printLayerKind==='book'&&bookMadeRun!==bookRun;tries++){view='book';render();await bookDone();}
  if(printLayerKind==='book')printLayerReady(document.querySelectorAll('#view .book-sheet').length);
 };
 // The tree goes on one landscape sheet, shrunk to fit whatever its size, with
@@ -4039,7 +4058,9 @@ async function treePrintHTML(cancelled=()=>false){
   return await treePrintPages();
  }
  catch(err){if(err===TREE_PRINT_STOP)return [];throw err;}
- finally{treeFactsHeld=null;treePrintCancelled=()=>false;render();}
+ // 닫힌 가계도 인쇄가 뒤늦게 멈출 때 그사이 족보책 인쇄 창이 열려 있으면 화면을 다시 그리지
+ // 않습니다. 다시 그리면 만들던 족보책 장이 처음부터 다시 시작됩니다(2026-12-13 사장님: 족보책 인쇄가 0장).
+ finally{treeFactsHeld=null;treePrintCancelled=()=>false;if(printLayerKind!=='book')render();}
 }
 async function treePrintPages(){
  if(!book.persons.length)return [];
