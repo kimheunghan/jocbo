@@ -1777,9 +1777,12 @@ async function makeBook(people,add,cancelled=()=>false){
   // 남은 시간 어림(인쇄 미리보기): 칸 재기가 가장 오래 걸리므로 잰 사람 수로 셉니다. 앞 묶음의 마지막
   // 세대를 다시 싣는 첫 줄은 이미 센 사람이라 빼고 셉니다.
   const repeated=top>first?(byGeneration.get(top)||[]).length:0;
-  for(let at=0;at<htmls.length;at+=50){
-   await measureBookEntries(htmls.slice(at,at+50));
-   bookWork.done+=Math.max(0,Math.min(at+50,htmls.length)-Math.max(at,repeated));
+  // 한 번에 500명씩(전에는 50명): 잴 때마다 화면 전체를 다시 배치하므로 횟수를 줄입니다(2026-12-12
+  // 고객 족보 처음 열기 31.8초 중 24.5초가 재기).
+  const BATCH=500;
+  for(let at=0;at<htmls.length;at+=BATCH){
+   await measureBookEntries(htmls.slice(at,at+BATCH));
+   bookWork.done+=Math.max(0,Math.min(at+BATCH,htmls.length)-Math.max(at,repeated));
    await pause();if(cancelled())return null;
   }
   // Each person's column stands where the book would set it: the first child
