@@ -2540,12 +2540,7 @@ function upgradeDateInput(native){
    readDateBox(shell);
   });
  });
- shell.querySelector('.date-calendar').onclick=()=>{
-  // The calendar stops at today, so a later day is never offered.
-  native.max=todayISO();
-  native.value=/^\d{4}-\d{2}-\d{2}$/.test(hidden.value)?hidden.value:'';
-  try{native.showPicker();}catch{native.focus();}
- };
+ shell.querySelector('.date-calendar').onclick=()=>openDatePicker(shell,hidden);
  native.addEventListener('change',()=>{
   if(!native.value)return;
   hidden.value=native.value;
@@ -2553,6 +2548,85 @@ function upgradeDateInput(native){
  });
  // 지우기 and anything else that sets the date from outside.
  hidden.addEventListener('input',()=>paintDateBoxes(shell.parentElement));
+}
+// 달력(2026-12-12 사장님: 브라우저 달력은 연도를 위아래 목록으로 한참 올려야 찾음). 큰 단위부터 격자로
+// 좁혀 갑니다: 연대(10년 묶음 12칸, 120년씩 넘김) → 연도 12칸 → 월 12칸 → 일. 맨 위 제목을 누르면
+// 한 단계 위로. 날짜가 있으면 그 달에서 열고, 없으면 연대부터. 음력은 요일 없이 1~30일. 오늘 뒤는 고를 수 없음.
+let datePicker=null;
+function closeDatePicker(){if(!datePicker)return;datePicker.pop.remove();document.removeEventListener('pointerdown',datePicker.outside,true);document.removeEventListener('keydown',datePicker.escape,true);datePicker=null;}
+function openDatePicker(shell,hidden){
+ if(datePicker?.shell===shell){closeDatePicker();return;}
+ closeDatePicker();
+ const today=todayISO(),[ty,tm,td]=today.split('-').map(Number);
+ const cal=calBoxOf(hidden),lunar=()=>CAL_LUNAR(cal?.value||'');
+ const at=dateParts(hidden.value);
+ let level=at.y&&at.m?'day':at.y?'month':'decades',y=at.y||ty,m=at.m||1;
+ let base=Math.floor((at.y||ty-60)/120)*120;            // 연대 화면의 첫 해
+ if(level==='decades'&&!at.y)base=Math.floor(ty/10)*10-110; // 처음에는 지금 연대로 끝나는 120년
+ const pop=document.createElement('div');
+ pop.className='date-pop';pop.setAttribute('role','dialog');pop.setAttribute('aria-label','날짜 고르기');
+ (shell.closest('dialog')||document.body).append(pop);
+ const place=()=>{const r=shell.getBoundingClientRect(),h=pop.offsetHeight,below=r.bottom+4+h<=innerHeight;
+  pop.style.left=Math.max(8,Math.min(r.left,innerWidth-pop.offsetWidth-8))+'px';
+  pop.style.top=(below?r.bottom+4:Math.max(8,r.top-4-h))+'px';};
+ const pick=(yy,mm,dd)=>{
+  hidden.value=`${String(yy).padStart(4,'0')}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}`;
+  paintDateBoxes(shell.parentElement);readDateBox(shell);closeDatePicker();shell.querySelector('[data-seg="d"]').focus();
+ };
+ const cell=(label,attrs,cls='')=>`<button type="button" class="date-cell ${cls}" ${attrs}>${label}</button>`;
+ const draw=()=>{
+  let title='',body='',up=true,prevOk=true,nextOk=true;
+  if(level==='decades'){
+   title=`${base}년 ~ ${base+119}년`;up=false;prevOk=base>0;nextOk=base+120<=ty;
+   body='<div class="date-grid g3">'+Array.from({length:12},(_,i)=>{const d=base+i*10;const off=d>ty||d+9<1;
+    return cell(`${d}년대`,`data-decade="${d}" ${off?'disabled':''}`,at.y>=d&&at.y<=d+9?'chosen':'')}).join('')+'</div>';
+  }else if(level==='years'){
+   const d=Math.floor(y/10)*10;title=`${d}년대`;prevOk=d>0;nextOk=d+10<=ty;
+   body='<div class="date-grid g3">'+Array.from({length:12},(_,i)=>{const yy=d-1+i;const off=yy<1||yy>ty;
+    return cell(`${yy}`,`data-year="${yy}" ${off?'disabled':''}`,(yy===at.y?'chosen ':'')+(i===0||i===11?'edge':''))}).join('')+'</div>';
+  }else if(level==='month'){
+   title=`${y}년`;prevOk=y>1;nextOk=y<ty;
+   body='<div class="date-grid g3">'+Array.from({length:12},(_,i)=>{const mm=i+1;const off=y===ty&&mm>tm;
+    return cell(`${mm}월`,`data-month="${mm}" ${off?'disabled':''}`,y===at.y&&mm===at.m?'chosen':'')}).join('')+'</div>';
+  }else{
+   title=`${y}년 ${m}월${lunar()?' (음력)':''}`;prevOk=y>1||m>1;nextOk=y<ty||m<tm;
+   const last=lunar()?30:(m===2?((y%4===0&&(y%100!==0||y%400===0))?29:28):[31,28,31,30,31,30,31,31,30,31,30,31][m-1]);
+   let lead=0;if(!lunar()){const t=new Date(Date.UTC(2000,m-1,1));t.setUTCFullYear(y);lead=t.getUTCDay();}
+   body=(lunar()?'':'<div class="date-week">'+'일월화수목금토'.split('').map(w=>`<span>${w}</span>`).join('')+'</div>')
+    +'<div class="date-grid g7">'+'<span></span>'.repeat(lead)+Array.from({length:last},(_,i)=>{const dd=i+1;const off=y>ty||(y===ty&&(m>tm||(m===tm&&dd>td)));
+     return cell(`${dd}`,`data-day="${dd}" ${off?'disabled':''}`,(y===at.y&&m===at.m&&dd===at.d?'chosen ':'')+(y===ty&&m===tm&&dd===td?'today':''))}).join('')+'</div>';
+  }
+  pop.innerHTML=`<div class="date-head"><button type="button" class="date-step" data-step="-1" aria-label="앞으로" ${prevOk?'':'disabled'}>‹</button>`
+   +`<button type="button" class="date-title" ${up?'':'disabled'} title="${up?'한 단계 위로':''}">${title}${up?' <small>▲</small>':''}</button>`
+   +`<button type="button" class="date-step" data-step="1" aria-label="뒤로" ${nextOk?'':'disabled'}>›</button>`
+   +`<button type="button" class="dialog-close date-close" aria-label="달력 닫기">×</button></div>${body}`;
+  place();
+ };
+ pop.addEventListener('click',event=>{
+  const b=event.target.closest('button');if(!b||b.disabled)return;
+  if(b.classList.contains('date-close')){closeDatePicker();return;}
+  if(b.classList.contains('date-title')){
+   if(level==='day')level='month';else if(level==='month')level='years';
+   else if(level==='years'){level='decades';base=Math.floor(y/120)*120;}
+   draw();return;
+  }
+  if(b.dataset.step){const k=Number(b.dataset.step);
+   if(level==='decades')base+=120*k;else if(level==='years')y+=10*k;else if(level==='month')y+=k;
+   else{m+=k;if(m<1){m=12;y--;}if(m>12){m=1;y++;}}
+   draw();return;}
+  if(b.dataset.decade){y=Number(b.dataset.decade)+(at.y&&Math.floor(at.y/10)*10===Number(b.dataset.decade)?at.y%10:5);level='years';draw();return;}
+  if(b.dataset.year){y=Number(b.dataset.year);level='month';draw();return;}
+  if(b.dataset.month){m=Number(b.dataset.month);level='day';draw();return;}
+  if(b.dataset.day)pick(y,m,Number(b.dataset.day));
+ });
+ // Esc는 달력만 닫고 인물 창은 그대로 둡니다.
+ const escape=event=>{if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeDatePicker();shell.querySelector('[data-seg="y"]').focus();}};
+ const outside=event=>{if(!pop.contains(event.target)&&!event.target.closest?.('.date-calendar'))closeDatePicker();};
+ document.addEventListener('pointerdown',outside,true);
+ document.addEventListener('keydown',escape,true);
+ datePicker={shell,pop,outside,escape};
+ draw();
+ pop.querySelector('.date-cell.chosen, .date-cell:not([disabled])')?.focus();
 }
 for(const native of $('#personForm').querySelectorAll('input[type="date"]'))upgradeDateInput(native);
 // 음력이면 30일까지 맞는 날이 되므로, 고를 때마다 날짜를 다시 봅니다.

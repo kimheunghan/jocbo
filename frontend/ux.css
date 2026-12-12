@@ -3423,3 +3423,74 @@ body.print-preview.print-waiting .tree-print-pages {
   border-radius: 50%;
   animation: draw-wait-turn 0.9s linear infinite;
 }
+
+/* 날짜 달력: 연대 → 연도 → 월 → 일을 격자로 좁혀 고릅니다. 날짜 칸 바로 아래(자리가 없으면 위)에 뜹니다. */
+.date-pop {
+  position: fixed;
+  z-index: 80;
+  width: 320px;
+  padding: 10px 12px 12px;
+  border: 1px solid #c9cfc7;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 14px 36px #26242033, 0 2px 6px #2624201a;
+  color: var(--ink);
+}
+.date-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.date-head .date-title {
+  flex: 1;
+  min-height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.date-head .date-title small { color: #8a9089; font-size: 10px; }
+.date-head .date-title:not([disabled]):hover { background: #f0f3ef; }
+.date-head .date-title[disabled] { cursor: default; color: var(--ink); opacity: 1; }
+.date-step {
+  display: grid;
+  place-items: center;
+  padding: 0 0 3px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #d5d9d3;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+}
+.date-step:not([disabled]):hover { background: #f0f3ef; }
+.date-step[disabled] { opacity: 0.35; }
+dialog .date-pop .date-close, .date-pop .date-close {
+  position: static;
+  float: none;
+  flex: none;
+  margin: 0 0 0 4px;
+  width: 30px;
+  height: 30px;
+}
+.date-grid { display: grid; gap: 6px; }
+.date-grid.g3 { grid-template-columns: repeat(3, 1fr); }
+.date-grid.g7 { grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.date-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 3px; color: #8a9089; font-size: 12px; text-align: center; }
+.date-week span:first-child { color: #b5483b; }
+.date-cell {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid #e3e6e1;
+  border-radius: 6px;
+  background: #fbfbf9;
+  color: var(--ink);
+  font-size: 15px;
+}
+.date-grid.g7 .date-cell { min-height: 34px; font-size: 14px; }
+.date-cell:not([disabled]):hover { border-color: var(--green-deep); background: #eef4ef; }
+.date-cell.edge { color: #9aa09a; }
+.date-cell.today { border-color: var(--green-deep); font-weight: 700; }
+.date-cell.chosen { border-color: var(--green-deep); background: var(--green-deep); color: #fff; font-weight: 700; }
+.date-cell[disabled] { opacity: 0.3; cursor: default; }
