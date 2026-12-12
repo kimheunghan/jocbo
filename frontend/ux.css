@@ -2254,6 +2254,7 @@ body.view-full .zoom-bar .zoom-script {
   }
 
   .tree-tile-part {
+    margin: 0 auto;
     background: #fffdf4;
   }
 }
@@ -3076,6 +3077,7 @@ button {
     padding: 24px;
     background: #e7e3d7;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    overscroll-behavior: contain;
   }
 
   /* The sheets stand in the middle of the layer, as on a desk. */
@@ -3100,6 +3102,7 @@ button {
     bottom: 20px;
     display: block;
     overflow: auto;
+    overscroll-behavior: contain;
     padding: 24px;
     border: 1px solid var(--line);
     border-top: 0;

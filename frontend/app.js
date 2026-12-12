@@ -1764,7 +1764,9 @@ function bindZoom(key){
    // the browser, a turn of the wheel that began inside the frame stays with
    // it after it has reached its end, and the page stands still until the
    // wheel rests.
-   if(document.body.classList.contains('view-full')||!event.deltaY)return;
+   // In the print preview the frame is the window's own: the wheel moves the
+   // sheets only, never the page behind the layer.
+   if(document.body.classList.contains('view-full')||document.body.classList.contains('print-preview')||!event.deltaY)return;
    const step=event.deltaY*(event.deltaMode===1?40:event.deltaMode===2?window.innerHeight:1);
    // Going down, the page comes first: it scrolls until the row of tabs
    // sticks at the top of the window and the frame fills the rest under it,
@@ -3176,6 +3178,7 @@ const TREE_SHEET_TALL={width:718,height:990};
 const TREE_READABLE=0.75;
 // The strip at a sheet's left that holds the 世 of its rows, clear of the cards.
 const TREE_GUTTER=64;
+const TREE_PART_LARGEST=2;
 function treeBranches(limit){
  const {hostOf}=spouseHosts();
  const byId=new Map(book.persons.map(p=>[p.id,p]));
@@ -3292,7 +3295,10 @@ function treePrintPages(){
   +'</section>';
  const pages=parts.map((part,index)=>{
   const labels=part.levels.map(level=>`<span class="tree-tile-level" style="top:${level.y-14}px">${esc(level.text)}</span>`).join('');
-  return `<section class="${page}">${head(index+1+first)}<div class="tree-tile tree-tile-part" style="zoom:${scale};width:${part.w+TREE_GUTTER}px;height:${part.h}px">`
+  // Each sheet draws its own share as large as the sheet holds it, up to
+  // twice the screen's size: a small branch no longer sits tiny in a corner.
+  const fit=Math.min(TREE_PART_LARGEST,sheet.width/(part.w+TREE_GUTTER),sheet.height/part.h);
+  return `<section class="${page}">${head(index+1+first)}<div class="tree-tile tree-tile-part" style="zoom:${fit};width:${part.w+TREE_GUTTER}px;height:${part.h}px">`
    +`<div class="tree-tile-shift" style="left:${TREE_GUTTER}px;top:0">${part.html}</div>${labels}</div></section>`;
  }).join('');
  return `<div class="tree-print-pages">${overview}${pages}</div>`;
