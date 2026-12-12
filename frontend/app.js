@@ -773,7 +773,7 @@ function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classLis
  if(!people.length){$('#view').innerHTML='<p class="empty">등록된 인물 없음</p>';return;}
  $('#view').innerHTML='<div class="cards"></div>';
  showInPages($('#view .cards'),inBookOrder(people),personCard,
-  nodes=>nodesIn(nodes,'[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person))),'cards','명');
+  nodes=>nodesIn(nodes,'[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person))),'cards','명',book.persons.length);
 }
 // A search narrows the list. The tree and the book are drawings of the whole
 // family, so they keep everyone and move to the person who was found instead.
@@ -824,7 +824,7 @@ const pageAt=new Map();
 function pageSize(){const n=Number(localStorage.getItem('jocbo.pageSize'));return PAGE_SIZES.includes(n)?n:100;}
 function nodesIn(nodes,selector){return nodes.flatMap(node=>[...(node.matches(selector)?[node]:[]),...node.querySelectorAll(selector)]);}
 function dropPager(list){if(list._pager){list._pager.remove();list._pager=null;}}
-function showInPages(list,items,toHTML,bind,key,unit){
+function showInPages(list,items,toHTML,bind,key,unit,total){
  dropPager(list);
  const place=`${key}:${book?book.id:''}:${$('#search').value.trim()}`;
  const size=pageSize(),pages=Math.max(1,Math.ceil(items.length/size));
@@ -844,12 +844,17 @@ function showInPages(list,items,toHTML,bind,key,unit){
  }
  const pager=document.createElement('div');
  pager.className='pager';
- pager.innerHTML=`<span class="pager-count">${items.length}${unit} 중 ${from+1}–${from+part.length}</span>`
+ // 검색으로 걸렀으면 몇이 찾아졌는지와 전체를 함께 적습니다(2026-12-12 사장님 요청).
+ const n=v=>v.toLocaleString('ko-KR'),range=`${n(from+1)}–${n(from+part.length)}번째`;
+ const count=total&&total!==items.length
+  ?`검색 결과 <strong>${n(items.length)}${unit}</strong> (전체 ${n(total)}${unit}) · ${range}`
+  :`전체 <strong>${n(items.length)}${unit}</strong> · ${range}`;
+ pager.innerHTML=`<span class="pager-count">${count}</span>`
   +`<span class="pager-pages"><button type="button" class="secondary" data-page="${page-1}"${page===1?' disabled':''}>‹ 이전</button>${numbers}`
   +`<button type="button" class="secondary" data-page="${page+1}"${page===pages?' disabled':''}>다음 ›</button></span>`
   +`<label class="pager-size">한 쪽에<select aria-label="한 쪽에 보일 수">${PAGE_SIZES.map(n=>`<option value="${n}"${n===size?' selected':''}>${n}${unit}</option>`).join('')}</select></label>`;
  const again=()=>{
-  showInPages(list,items,toHTML,bind,key,unit);
+  showInPages(list,items,toHTML,bind,key,unit,total);
   // The new page is read from its top.
   if(list.getBoundingClientRect().top<0)list.scrollIntoView({block:'start'});
  };
