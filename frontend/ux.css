@@ -3494,3 +3494,24 @@ dialog .date-pop .date-close, .date-pop .date-close {
 .date-cell.today { border-color: var(--green-deep); font-weight: 700; }
 .date-cell.chosen { border-color: var(--green-deep); background: var(--green-deep); color: #fff; font-weight: 700; }
 .date-cell[disabled] { opacity: 0.3; cursor: default; }
+
+/* 창 안 빨간 안내 줄의 × 닫기 */
+dialog .form-error { position: relative; padding-right: 44px; }
+.form-error .note-close {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0 0 2px;
+  transform: translateY(-50%);
+  border: 1px solid #dfaaa4;
+  border-radius: 4px;
+  background: #fff;
+  color: #8f2d24;
+  font-size: 18px;
+  line-height: 1;
+}
+.form-error.success .note-close { border-color: #9db9a8; color: #285b45; }
+.form-error .note-close:hover { background: #fbe4e0; }

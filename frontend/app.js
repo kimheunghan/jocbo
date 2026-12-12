@@ -3812,6 +3812,15 @@ async function importBusy(label,text,task){
 }
 let importFamily=null;
 const IMPORT_FORMATS={gedcom:'GEDCOM',xlsx:'엑셀 가계도',csv:'CSV'};
+// 창 안의 빨간 안내 줄(인물·원문 읽기·불러오기 창)마다 오른쪽에 × 닫기를 둡니다(2026-12-12 사장님).
+// 글이 바뀔 때마다 ×를 다시 붙이고, 누르면 그 줄만 닫습니다.
+function closableNote(el){
+ const add=()=>{if(!el.querySelector(':scope > .note-close')&&el.textContent.trim()){
+  const b=document.createElement('button');b.type='button';b.className='note-close';b.setAttribute('aria-label','안내 닫기');b.textContent='×';
+  b.onclick=()=>{el.hidden=true;};el.append(b);}};
+ new MutationObserver(add).observe(el,{childList:true,characterData:true,subtree:true});add();
+}
+document.querySelectorAll('dialog .form-error').forEach(closableNote);
 function importError(text=''){const el=$('#importError');el.textContent=text;el.hidden=!text;}
 function resetImport(){importFamily=null;importPlan=null;$('#importFile').value='';$('#importPreview').hidden=true;$('#importMode').hidden=true;$('#importSave').disabled=true;$('#importSave').textContent='새 족보로 저장';importError('');}
 $('#importOpen').onclick=()=>{resetImport();$('#importDialog').showModal();};
