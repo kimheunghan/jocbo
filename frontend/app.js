@@ -43,12 +43,14 @@ $('#sideResizer').onkeydown=event=>{
 // 가려진 칸(비밀번호, API 키) 오른쪽의 눈 단추로 적은 것을 보거나 다시 가립니다.
 const EYE='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/></svg>';
 const EYE_OFF='<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="12" cy="12" r="3" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M4 4l16 16" stroke="currentColor" stroke-width="1.8"/></svg>';
-for(const field of document.querySelectorAll('input[type="password"]')){
+// API 키 칸은 비밀번호 칸(type=password)이 아니라 글자를 가린 글 칸입니다. 비밀번호 칸이 페이지에
+// 있으면 크롬이 인물 검색 칸을 그 아이디 칸으로 짝지어 저장된 메일·비밀번호를 띄웁니다.
+for(const field of document.querySelectorAll('input[type="password"],input.secret-field')){
  const wrap=document.createElement('span');wrap.className='reveal';
  field.replaceWith(wrap);wrap.append(field);
  const eye=document.createElement('button');
  eye.type='button';eye.className='reveal-eye';eye.innerHTML=EYE;eye.title='보이기';eye.setAttribute('aria-label','보이기');
- eye.onclick=()=>{const shown=field.type==='text';field.type=shown?'password':'text';eye.innerHTML=shown?EYE:EYE_OFF;eye.title=eye.ariaLabel=shown?'보이기':'가리기';field.focus();};
+ eye.onclick=()=>{const secret=field.classList.contains('secret-field'),shown=secret?field.classList.contains('secret-shown'):field.type==='text';if(secret)field.classList.toggle('secret-shown',!shown);else field.type=shown?'password':'text';eye.innerHTML=shown?EYE:EYE_OFF;eye.title=eye.ariaLabel=shown?'보이기':'가리기';field.focus();};
  wrap.append(eye);
 }
 const searchNotice=document.createElement('p');
@@ -660,7 +662,10 @@ function validDate(value,cal){
  parsed.setUTCFullYear(year,month-1,day);
  return parsed.getUTCFullYear()===year&&parsed.getUTCMonth()===month-1&&parsed.getUTCDate()===day;
 }
-async function enter(){await api('/me');$('#search').value='';$('#auth').hidden=true;$('#workspace').hidden=false;$('#logout').hidden=false;// The readings are wanted the moment the workspace opens, not after a click.
+async function enter(){await api('/me');$('#search').value='';$('#auth').hidden=true;
+ // 로그인 칸이 페이지에 남아 있으면 크롬이 인물 검색 칸을 아이디 칸으로 여겨, 저장된 메일·비밀번호를
+ // 띄웁니다(2026-12-12 고객 캡처). 로그아웃은 페이지를 새로 불러오므로 칸을 아예 떼어 냅니다.
+ const authForm=$('#authForm');if(authForm)authForm.remove();$('#workspace').hidden=false;$('#logout').hidden=false;// The readings are wanted the moment the workspace opens, not after a click.
  await loadHanjaDict().catch(()=>{});
  // Opened by the program only to print (backend/printing.py): printPrepare opens
  // the one book wanted, so the first book is not opened and drawn for nothing.
@@ -713,7 +718,17 @@ async function paintShare(){
 }
 $('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
 $('#bookSelect').onchange=run(refresh);
-$('#search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(searchChanged,250);};
+// 인물이 1만 명 아래인 족보는 입력이 멈추면 찾고, 그보다 큰 족보는 Enter나 [검색]을 눌러야 찾습니다
+// (2026-12-12 고객 의견: 큰 족보에서 글자마다 찾으면 버벅임). 칸을 비우면 어느 족보든 바로 전체로.
+const SEARCH_AS_TYPED=10000;
+function searchAsTyped(){return !book||book.persons.length<SEARCH_AS_TYPED;}
+$('#search').oninput=()=>{
+ clearTimeout(searchTimer);
+ if(searchAsTyped()||!$('#search').value.trim()){searchTimer=setTimeout(searchChanged,250);return;}
+ searchNotice.hidden=false;
+ searchNotice.innerHTML=`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 인물이 많은 족보라 Enter 또는 [검색]을 누르면 찾습니다.</span>`;
+};
+$('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchChanged();};
 // Enter looks at once. The cursor stays in the box, at the end of what was typed,
 // so the next name is typed straight after Backspace; leaving the box selects the
 // words found.
@@ -757,8 +772,8 @@ function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classLis
  if(view==='book')return renderBook(q?people[0]:null);
  if(!people.length){$('#view').innerHTML='<p class="empty">등록된 인물 없음</p>';return;}
  $('#view').innerHTML='<div class="cards"></div>';
- showInBatches($('#view .cards'),inBookOrder(people),personCard,
-  nodes=>nodesIn(nodes,'[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person))),'cards');
+ showInPages($('#view .cards'),inBookOrder(people),personCard,
+  nodes=>nodesIn(nodes,'[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person))),'cards','명');
 }
 // A search narrows the list. The tree and the book are drawings of the whole
 // family, so they keep everyone and move to the person who was found instead.
@@ -801,39 +816,52 @@ function searchChanged(){
 // Looked for once the typing rests, not at every letter: a name in hangul is
 // composed in several keystrokes, each of which would search the whole book.
 let searchTimer=null;
-// A long list is drawn a hundred at a time, the next hundred as the reader
-// scrolls near its end, so a book of tens of thousands opens at once: drawing
-// every card of 23,519 people took half a minute. A list drawn again (after an
-// edit) starts with as many as were showing, so the place in it is kept.
-const BATCH=100;
-const batchShown=new Map();
+// A long list is shown a page at a time (2026-12-12 고객 의견): 50, 100 or 200 to
+// a page, the choice kept on this PC, with 이전 · page numbers · 다음 under it.
+// A list drawn again (after an edit) stays on the page that was showing.
+const PAGE_SIZES=[50,100,200];
+const pageAt=new Map();
+function pageSize(){const n=Number(localStorage.getItem('jocbo.pageSize'));return PAGE_SIZES.includes(n)?n:100;}
 function nodesIn(nodes,selector){return nodes.flatMap(node=>[...(node.matches(selector)?[node]:[]),...node.querySelectorAll(selector)]);}
-function showInBatches(list,items,toHTML,bind,key){
- if(list._batch){list._batch.watch.disconnect();list._batch.more.remove();}
- list.innerHTML='';
+function dropPager(list){if(list._pager){list._pager.remove();list._pager=null;}}
+function showInPages(list,items,toHTML,bind,key,unit){
+ dropPager(list);
  const place=`${key}:${book?book.id:''}:${$('#search').value.trim()}`;
- let shown=0;
- const more=document.createElement('div');
- more.className='batch-more';
- const next=count=>{
-  const part=items.slice(shown,shown+count);
-  shown+=part.length;
-  batchShown.set(place,shown);
-  const holder=document.createElement('template');
-  holder.innerHTML=part.map(toHTML).join('');
-  const nodes=[...holder.content.children];
-  list.append(holder.content);
-  bind(nodes);
-  if(shown>=items.length){watch.disconnect();more.remove();return;}
-  more.innerHTML=`<span>${items.length}개 중 ${shown}개 · 아래로 내리면 이어서 보여 줍니다.</span><button type="button" class="secondary">더 보기</button>`;
-  more.querySelector('button').onclick=()=>next(BATCH);
-  // Looked at again, so a sentinel still in sight asks for the next hundred.
-  watch.unobserve(more);watch.observe(more);
+ const size=pageSize(),pages=Math.max(1,Math.ceil(items.length/size));
+ const page=Math.min(pageAt.get(place)||1,pages);
+ pageAt.set(place,page);
+ const from=(page-1)*size,part=items.slice(from,from+size);
+ list.innerHTML=part.map(toHTML).join('');
+ bind([...list.children]);
+ // A list that fits the smallest page needs no pages.
+ if(items.length<=PAGE_SIZES[0])return;
+ const near=[...new Set([1,page-2,page-1,page,page+1,page+2,pages])].filter(n=>n>=1&&n<=pages).sort((a,b)=>a-b);
+ let numbers='',last=0;
+ for(const n of near){
+  if(n-last>1)numbers+='<span class="pager-gap" aria-hidden="true">…</span>';
+  numbers+=n===page?`<button type="button" class="pager-now" aria-current="page" disabled>${n}</button>`:`<button type="button" class="secondary" data-page="${n}">${n}</button>`;
+  last=n;
+ }
+ const pager=document.createElement('div');
+ pager.className='pager';
+ pager.innerHTML=`<span class="pager-count">${items.length}${unit} 중 ${from+1}–${from+part.length}</span>`
+  +`<span class="pager-pages"><button type="button" class="secondary" data-page="${page-1}"${page===1?' disabled':''}>‹ 이전</button>${numbers}`
+  +`<button type="button" class="secondary" data-page="${page+1}"${page===pages?' disabled':''}>다음 ›</button></span>`
+  +`<label class="pager-size">한 쪽에<select aria-label="한 쪽에 보일 수">${PAGE_SIZES.map(n=>`<option value="${n}"${n===size?' selected':''}>${n}${unit}</option>`).join('')}</select></label>`;
+ const again=()=>{
+  showInPages(list,items,toHTML,bind,key,unit);
+  // The new page is read from its top.
+  if(list.getBoundingClientRect().top<0)list.scrollIntoView({block:'start'});
  };
- const watch=new IntersectionObserver(seen=>{if(seen.some(one=>one.isIntersecting))next(BATCH);},{rootMargin:'800px 0px'});
- list.after(more);
- list._batch={watch,more};
- next(Math.max(BATCH,batchShown.get(place)||0));
+ pager.querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>{pageAt.set(place,Number(b.dataset.page));again();});
+ pager.querySelector('select').onchange=e=>{
+  // The first one on the page in view stays on the page shown.
+  try{localStorage.setItem('jocbo.pageSize',e.target.value);}catch{}
+  pageAt.set(place,Math.floor(from/Number(e.target.value))+1);
+  again();
+ };
+ list.after(pager);
+ list._pager=pager;
 }
 // The book view: the first sheets as soon as they are made, the rest added
 // below while the reader reads, with a line under them saying so. A new drawing
@@ -2913,9 +2941,9 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
  };
  const list=$('#relationList');
  if(!shown.length){
-  if(list._batch){list._batch.watch.disconnect();list._batch.more.remove();list._batch=null;}
+  dropPager(list);
   list.innerHTML=book.persons.length<2?'<p class="muted">인물 2명 이상 등록 후 관계 지정 가능</p>':'<p class="muted">등록된 관계 없음</p>';
- }else showInBatches(list,shown,row,nodes=>bindRelationRows(nodes,spouseCount),'relations');
+ }else showInPages(list,shown,row,nodes=>bindRelationRows(nodes,spouseCount),'relations','건');
  renderLoose();}
 // The buttons and boxes of the relation rows just drawn.
 function bindRelationRows(nodes,spouseCount){

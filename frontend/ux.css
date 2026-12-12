@@ -383,20 +383,51 @@ button.busy {
   background: #fff;
 }
 
-/* Under a list drawn a hundred at a time: how many are showing, and a button
-   for anyone who would rather press than scroll. */
-.batch-more {
+/* 긴 목록의 쪽 넘기기: 몇 개 중 몇째부터인지, 이전 · 쪽 번호 · 다음, 한 쪽에 보일 수. */
+.pager {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  margin: 14px 0;
+  gap: 10px 18px;
+  margin: 16px 0;
   color: var(--muted);
   font-size: 13px;
-  /* Not the browser's anchor for keeping the scroll in place, or each hundred
-     added would carry the page down with it and call for the next at once. */
-  overflow-anchor: none;
 }
+
+.pager-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+.pager-pages button {
+  min-width: 36px;
+  padding: 6px 10px;
+}
+
+.pager-pages .pager-now {
+  /* 앱의 기본 단추색(저장 단추와 같음)으로, 눌리지 않는 지금 쪽. */
+  opacity: 1;
+  cursor: default;
+}
+
+.pager-gap { padding: 0 2px; }
+
+.pager-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.pager-size select { width: auto; margin: 0; padding: 5px 28px 5px 9px; }
+
+/* 가린 글 칸(API 키): 눈 단추로 보이기 전까지 점으로. */
+.secret-field:not(.secret-shown) { -webkit-text-security: disc; }
+
+/* 인물 검색 칸 오른쪽 [검색]. */
+.search-control { display: flex; gap: 7px; margin-top: 6px; }
+.search-control input { flex: 1; min-width: 0; margin: 0; }
+.toolbar .search-control button { flex: none; }
 
 /* The book's 기록 row holds one checkbox: a slim strip, not a panel. */
 #bookOptions {
