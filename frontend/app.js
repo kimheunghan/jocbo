@@ -3746,6 +3746,15 @@ $('#relationForm').onsubmit=e=>{
 // 뜨지 않습니다(backend/printing.py). 그렇게 할 수 없는 곳에서만 브라우저 인쇄를 씁니다.
 let printLayerKind=null,printDirect=null,printJob=null,printTimer=null;
 function printStatus(text,tone=''){const el=$('#printStatus');el.textContent=text;el.className='print-status'+(tone?' '+tone:'');}
+function printMadeSheets(){
+ return printLayerKind==='book'?document.querySelectorAll('#view .book-sheet').length:(document.querySelector('.tree-print-pages')?.children.length||0);
+}
+// 장이 보이기 시작하면 다 만들기 전에도 인쇄·PDF를 누를 수 있습니다(만든 장까지). 배율은 그대로 잠가 둡니다.
+function printEarly(){
+ if(!printMaking||printJob)return;
+ printBusy(false);$('#printScale').disabled=true;
+ printStatus('지금 누르면 그때까지 만든 장까지만 인쇄하거나 PDF로 만듭니다.');
+}
 function printBusy(on){
  $('#printDo').disabled=$('#printPdf').disabled=on;
  document.querySelectorAll('.print-layer-side select,.print-layer-side input').forEach(el=>{el.disabled=on;});
@@ -3830,7 +3839,7 @@ function bookLeft(sec){
 let treePrintWork={people:0,placed:0,tiles:0,tilesDone:0};
 function treePrintLeft(sec){
  const w=treePrintWork;
- const f=w.people?0.5*Math.min(1,w.placed/w.people)+(w.tiles?0.5*w.tilesDone/w.tiles:0):(w.tiles?w.tilesDone/w.tiles:0);
+ const f=w.stream?Math.min(1,w.placed/w.people):w.people?0.5*Math.min(1,w.placed/w.people)+(w.tiles?0.5*w.tilesDone/w.tiles:0):(w.tiles?w.tilesDone/w.tiles:0);
  // 30만 명은 3%까지 1분이 넘어 그동안 `남은 시간을 재는 중…`만 보였습니다(2026-12-13 사장님).
  // 조금이라도 나아갔으면 10초 뒤부터 보입니다(처음 어림은 거칠고 갈수록 맞아 갑니다).
  if(sec<10||f<0.002)return '';
@@ -3846,7 +3855,7 @@ function printWaitStart(kind){
   if(printLayerKind!==kind||!printMaking){clearInterval(printWaitTimer);return;}
   const sec=Math.floor((Date.now()-started)/1000),passed=sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:'';
   $('#printWaitText').textContent=kind==='tree'
-   ?`가계도 장을 만드는 중입니다…${passed}${treePrintLeft(sec)||(sec>=2?' · 남은 시간을 재는 중…':'')}`
+   ?`가계도 장을 만드는 중입니다…${printMadeSheets()?` ${printMadeSheets().toLocaleString('ko-KR')}장까지 완료`:''}${passed}${treePrintLeft(sec)||(sec>=2?' · 남은 시간을 재는 중…':'')}`
    :`족보책 장을 만드는 중입니다…${bookMadeCount?` ${bookMadeCount.toLocaleString('ko-KR')}장까지 완료`:''}${passed}${bookLeft(sec)}`;
  };
  clearInterval(printWaitTimer);printWaitTimer=setInterval(tick,1000);tick();
@@ -3882,6 +3891,8 @@ function printLayerReady(count){
  $('#printAllCount').textContent=`(${count}장)`;
  document.body.classList.remove('print-waiting');
  printShowCurrent();
+ // 만드는 중에 누른 인쇄·PDF가 아직 도는 중이면 그 표시와 잠금은 그대로 둡니다.
+ if(printJob)return;
  printStatus('');
  printBusy(false);
 }
@@ -3915,8 +3926,11 @@ async function startPrint(target){
  $('#printShow').hidden=true;
  printBusy(true);
  printStatus('준비하는 중입니다…');
+ // 아직 만드는 중이면 지금까지 만든 장까지만 냅니다(2026-12-13 사장님).
+ const upto=printMaking?printMadeSheets():0;
+ if(printMaking&&!upto){printStatus('아직 만든 장이 없습니다. 잠시 뒤에 눌러 주십시오.','error');return;}
  let job;
- try{job=await api('/print','POST',{kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1,
+ try{job=await api('/print','POST',{upto,kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1,
   color:$('#printColorBox').hidden?'':$('#printColor').value,
   duplex:$('#printDuplexBox').hidden?'':$('#printDuplex').value,
   tray:$('#printTrayBox').hidden?'':$('#printTray').value});}
@@ -3926,9 +3940,10 @@ async function startPrint(target){
   if(printJob!==job.id)return;
   let s;
   try{s=await api('/print/'+job.id);}catch(err){printBusy(false);printStatus(err.message,'error');printJob=null;return;}
-  if(s.stage==='error'){printBusy(false);printStatus(s.error,'error');printJob=null;return;}
+  if(s.stage==='error'){printBusy(false);if(printMaking)$('#printScale').disabled=true;printStatus(s.error,'error');printJob=null;return;}
   if(s.stage==='done'){
    printBusy(false);printJob=null;
+   if(printMaking)$('#printScale').disabled=true;
    if(target==='pdf'){printStatus(`저장했습니다 · ${s.file}`,'done');$('#printShow').hidden=false;$('#printShow').onclick=()=>api(`/print/${job.id}/show`,'POST').catch(()=>{});}
    else printStatus(`프린터로 보냈습니다 · ${s.total}장${copies>1?` × ${copies}부`:''}`,'done');
    return;
@@ -3942,17 +3957,29 @@ $('#printDo').onclick=()=>startPrint('printer');
 $('#printPdf').onclick=()=>startPrint('pdf');
 // Used by the program's own off-screen browser (backend/printing.py): the book
 // opened as this window shows it, its sheets made, and their number given back.
-async function printPrepare(kind,bookId){
+// upto: 화면에서 장을 다 만들기 전에 누른 인쇄면 그때까지 만든 장 수. 그만큼 만들면 멈추고 그 장만 냅니다.
+async function printPrepare(kind,bookId,upto=0){
  await entered;
  await loadBooks(bookId);
  while(!(book&&book.id===bookId))await new Promise(done=>setTimeout(done,50));
  await document.fonts.ready;
  $('#search').value='';
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
- if(kind==='book'){view='book';render();await bookDone();}
- else{
+ if(kind==='book'){
+  view='book';render();
+  if(!upto)await bookDone();
+  else{
+   let done=false;bookDone().then(()=>{done=true;});
+   while(!done&&document.querySelectorAll('#view .book-sheet').length<upto)await new Promise(r=>setTimeout(r,100));
+   bookRun++;
+   document.querySelectorAll('#view .book-sheet').forEach((one,i)=>{if(i>=upto)one.remove();});
+  }
+ }else{
   view='tree';
-  treeSheetsPut(await treePrintHTML(),false);
+  let made=null;
+  let sheets=await treePrintHTML(()=>!!upto&&made!==null&&made.length>=upto,got=>{made=got;});
+  if(upto&&made){sheets=made.slice(0,upto);made.upto=sheets.upto=sheets.length;}
+  treeSheetsPut(sheets,false);
   document.body.classList.add('print-tree');
  }
  stampSheets();
@@ -3982,7 +4009,7 @@ $('#print').onclick=async()=>{
  (async()=>{
   while(printLayerKind==='book'&&printMaking&&!$('#view .book-sheet'))await new Promise(done=>setTimeout(done,100));
   // 대기 화면을 걷으면 같은 진행 표시가 미리보기 아래쪽 띠로 내려갑니다(ux.css print-making).
-  if(printLayerKind==='book'&&printMaking){document.body.classList.add('print-making');document.body.classList.remove('print-waiting');}
+  if(printLayerKind==='book'&&printMaking){document.body.classList.add('print-making');document.body.classList.remove('print-waiting');printEarly();}
  })();
  // The preview opens on the first sheet, whole, wherever the book was scrolled to.
  const frame=$('#view .zoom-scroll');
@@ -4023,7 +4050,8 @@ async function treePrintBreathe(){
 }
 // keepAbove: 장마다 다시 그리는 윗대를 몇 대까지 둘지(종이에 맞춤은 시조부터 모두). 고정 배율은
 // 시조부터 모두 그리면 깊은 집안의 장 위쪽이 조상 한 줄로만 몇 장씩 차므로 바로 윗대 2대만 둡니다.
-async function treeBranches(limit,keepAbove=Infinity){
+// onSheet: 장 하나가 정해질 때마다 바로 알립니다(미리보기에 만든 장부터 보이게, 2026-12-13 사장님).
+async function treeBranches(limit,keepAbove=Infinity,onSheet=null){
  const {hostOf}=spouseHosts();
  const byId=new Map(book.persons.map(p=>[p.id,p]));
  const parentsOf=new Map(),childrenOf=new Map();
@@ -4083,7 +4111,7 @@ async function treeBranches(limit,keepAbove=Infinity){
   const kept=[...heads].filter(id=>!drawn.has(id)||genOf.get(id)>=top-keepAbove);
   return new Set([...kept,...members]);
  };
- const put=set=>{set.forEach(id=>drawn.add(id));sheets.push(set);};
+ const put=set=>{set.forEach(id=>drawn.add(id));sheets.push(set);onSheet?.(set);};
  // The families under one head, shared out over as few sheets as they fill,
  // each sheet with the head and the forebears above it.
  const share=async(heads,branches)=>{
@@ -4157,7 +4185,7 @@ function treeTileHTML(layout,x,y,w,h){
   +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${drawn}</g>${labels}</svg>`
   +`<div class="tree-cards">${cards}</div></div>`;
 }
-async function treePrintHTML(cancelled=()=>false){
+async function treePrintHTML(cancelled=()=>false,onMore=null){
  // The pages are worked out, not drawn on screen one after another; what the
  // whole book says about everyone is gone through once for all of them.
  view='tree';render();
@@ -4167,14 +4195,16 @@ async function treePrintHTML(cancelled=()=>false){
   await treePrintBreathe();
   treeFactsHeld=null;treeFactsHeld=treeFacts();
   await treePrintBreathe();
-  return await treePrintPages();
+  return await treePrintPages(onMore);
  }
  catch(err){if(err===TREE_PRINT_STOP)return [];throw err;}
  // 닫힌 가계도 인쇄가 뒤늦게 멈출 때 그사이 족보책 인쇄 창이 열려 있으면 화면을 다시 그리지
  // 않습니다. 다시 그리면 만들던 족보책 장이 처음부터 다시 시작됩니다(2026-12-13 사장님: 족보책 인쇄가 0장).
  finally{treeFactsHeld=null;treePrintCancelled=()=>false;if(printLayerKind!=='book')render();}
 }
-async function treePrintPages(){
+// onMore(sheets): 장이 늘 때마다(1초에 한 번쯤) 지금까지 만든 장을 알립니다. 장 번호의 전체 수는 다
+// 만든 뒤에 정해지므로 그전에는 `3 / …`로 적힙니다.
+async function treePrintPages(onMore=null){
  if(!book.persons.length)return [];
  const all=treeLayout(book.persons);
  await treePrintBreathe();
@@ -4198,49 +4228,10 @@ async function treePrintPages(){
  // 그 크기 그대로 그려 한 장에 안 들어가는 갈래를 가로·세로 여러 장에 나눕니다.
  const fixed=treePrintScale();
  const G=TREE_GUTTER;
- const tiles=[];
- if(!fixed){
-  treePrintWork={people:book.persons.length,placed:0,tiles:0,tilesDone:0};
-  const branches=await treeBranches(sheet.width/scale-G);
-  treePrintWork.placed=treePrintWork.people;treePrintWork.tiles=branches.length;
-  for(const ids of branches){
-   await treePrintBreathe();
-   treePrintWork.tilesDone++;
-   const part=treeLayout(treePeople(ids));
-   // Each sheet draws its own share as large as the sheet holds it, up to
-   // twice the screen's size: a small branch no longer sits tiny in a corner.
-   tiles.push({part,x:0,y:0,w:part.width,h:part.height,zoom:Math.min(TREE_PART_LARGEST,sheet.width/(part.width+G),sheet.height/part.height)});
-  }
- }else{
-  // 고정 배율도 갈래로 나눕니다(2026-12-13 사장님: 큰 그림을 벽보처럼 자르니 30만 명에서 윗대끼리
-  // 수천 장씩 떨어져 장마다 카드 한두 장이나 선만 있는 빈 종이가 되고, 1·2·3·4세대가 이어 보이지
-  // 않음). 종이에 맞춤처럼 장마다 그 장 사람만 모아 새로 배치하므로 아버지 바로 아래에 자녀가 서고,
-  // 글자 크기는 고른 배율 그대로입니다. 한 장에 넣는 폭은 그 배율로 종이 가로에 들어가는 만큼이고,
-  // 윗대는 바로 위 2대만 다시 그립니다. 그래도 종이보다 길거나 넓은 갈래는 사람이 선 곳만 이어지는
-  // 장으로 나누고 `이어짐`을 적습니다.
-  const tw=sheet.width/fixed-G,th=sheet.height/fixed;
-  treePrintWork={people:book.persons.length,placed:0,tiles:0,tilesDone:0};
-  const branches=await treeBranches(tw,1);
-  treePrintWork.placed=treePrintWork.people;treePrintWork.tiles=branches.length;
-  for(const ids of branches){
-   await treePrintBreathe();
-   treePrintWork.tilesDone++;
-   const part=treeLayout(treePeople(ids));
-   if(part.width<=tw+1&&part.height<=th+1){tiles.push({part,x:0,y:0,w:part.width,h:part.height,zoom:fixed});continue;}
-   const boxes=part.placedCards.map(p=>part.pos.get(p.id));
-   const centers=boxes.map(a=>({x:a.x+part.nodeW/2,y:a.y+part.nodeH/2}));
-   const cols=treeCuts(boxes.map(a=>[a.x,a.x+part.nodeW]),part.width,tw);
-   const rows=treeCuts(boxes.map(a=>[a.y,a.y+part.nodeH]),part.height,th);
-   const pieces=[];
-   for(const [y0,y1] of rows)for(const [x0,x1] of cols)
-    if(centers.some(c=>c.x>=x0&&c.x<x1&&c.y>=y0&&c.y<y1))pieces.push({part,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed});
-   pieces.forEach((piece,i)=>{if(pieces.length>1)piece.place=`이어짐 ${i+1}/${pieces.length}`;tiles.push(piece);});
-  }
- }
  const title=esc(scriptText(book.title))+' 가계도';
- const first=withOverview?1:0,total=tiles.length+first;
+ let total=null;
  const page=`tree-page${tall?' tall':''}`;
- const head=(number,note='')=>`<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number} / ${total} · <span class="sheet-date"></span></span></div>`;
+ const head=(number,note='')=>`<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number} / ${total??sheets.upto??'…'} · <span class="sheet-date"></span></span></div>`;
  const k=best.scale;
  const sheets=[];
  if(withOverview)sheets.push({cls:`tree-page${best.paper===TREE_SHEET_TALL?' tall':''}`,inner:()=>head(1)
@@ -4250,15 +4241,49 @@ async function treePrintPages(){
  // Each sheet is markup made when it is wanted: the preview puts in only the
  // sheets near what is in view, and the program's own browser only those it is
  // printing. Put in all at once, 2,092 sheets took the browser 5 to 18 seconds.
- tiles.forEach((tile,index)=>sheets.push({cls:page,inner:()=>{
-  const {part,x,y,w,h,zoom}=tile;
-  const whole=!x&&!y&&w===part.width&&h===part.height;
-  const labels=(part.levelMarks||[]).filter(level=>level.y>=y&&level.y<y+h)
-   .map(level=>`<span class="tree-tile-level" style="top:${level.y-14-y}px">${esc(level.text)}</span>`).join('');
-  const drawing=whole?treeCanvasHTML(part,true):treeTileHTML(part,x,y,w,h);
-  return `${head(index+1+first,tile.place||'')}<div class="tree-tile tree-tile-part" style="zoom:${zoom};width:${w+G}px;height:${h}px">`
-   +`<div class="tree-tile-shift" style="left:${G}px;top:0;width:${w}px;height:${h}px;overflow:hidden"><div style="position:absolute;left:${-x}px;top:${-y}px">${drawing}</div></div>${labels}</div>`;
- }}));
+ const addTile=tile=>{
+  const number=sheets.length+1;
+  sheets.push({cls:page,inner:()=>{
+   const {part,x,y,w,h,zoom}=tile;
+   const whole=!x&&!y&&w===part.width&&h===part.height;
+   const labels=(part.levelMarks||[]).filter(level=>level.y>=y&&level.y<y+h)
+    .map(level=>`<span class="tree-tile-level" style="top:${level.y-14-y}px">${esc(level.text)}</span>`).join('');
+   const drawing=whole?treeCanvasHTML(part,true):treeTileHTML(part,x,y,w,h);
+   return `${head(number,tile.place||'')}<div class="tree-tile tree-tile-part" style="zoom:${zoom};width:${w+G}px;height:${h}px">`
+    +`<div class="tree-tile-shift" style="left:${G}px;top:0;width:${w}px;height:${h}px;overflow:hidden"><div style="position:absolute;left:${-x}px;top:${-y}px">${drawing}</div></div>${labels}</div>`;
+  }});
+ };
+ // 갈래 하나가 정해질 때마다 바로 그 장을 만듭니다.
+ const tw=fixed?sheet.width/fixed-G:sheet.width/scale-G,th=fixed?sheet.height/fixed:Infinity;
+ let told=performance.now();
+ const onBranch=ids=>{
+  treePrintWork.tilesDone++;
+  const part=treeLayout(treePeople(ids));
+  // Each sheet draws its own share as large as the sheet holds it, up to
+  // twice the screen's size: a small branch no longer sits tiny in a corner.
+  if(!fixed)addTile({part,x:0,y:0,w:part.width,h:part.height,zoom:Math.min(TREE_PART_LARGEST,sheet.width/(part.width+G),sheet.height/part.height)});
+  else if(part.width<=tw+1&&part.height<=th+1)addTile({part,x:0,y:0,w:part.width,h:part.height,zoom:fixed});
+  else{
+   // 고정 배율도 갈래로 나눕니다(2026-12-13 사장님: 큰 그림을 벽보처럼 자르니 30만 명에서 윗대끼리
+   // 수천 장씩 떨어져 빈 종이가 되고 1·2·3·4세대가 이어 보이지 않음). 종이보다 길거나 넓은 갈래는
+   // 사람이 선 곳만 이어지는 장으로 나누고 `이어짐`을 적습니다.
+   const boxes=part.placedCards.map(p=>part.pos.get(p.id));
+   const centers=boxes.map(a=>({x:a.x+part.nodeW/2,y:a.y+part.nodeH/2}));
+   const cols=treeCuts(boxes.map(a=>[a.x,a.x+part.nodeW]),part.width,tw);
+   const rows=treeCuts(boxes.map(a=>[a.y,a.y+part.nodeH]),part.height,th);
+   const pieces=[];
+   for(const [y0,y1] of rows)for(const [x0,x1] of cols)
+    if(centers.some(c=>c.x>=x0&&c.x<x1&&c.y>=y0&&c.y<y1))pieces.push({part,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed});
+   pieces.forEach((piece,i)=>{if(pieces.length>1)piece.place=`이어짐 ${i+1}/${pieces.length}`;addTile(piece);});
+  }
+  if(onMore&&performance.now()-told>3000){told=performance.now();onMore(sheets);}
+ };
+ // 진행: 갈래로 나눈 인원(앞 절반)과 만든 장(뒤 절반). 장 수는 끝나야 알므로 나눈 인원을 따라갑니다.
+ treePrintWork={people:book.persons.length,placed:0,tiles:0,tilesDone:0,stream:true};
+ onMore?.(sheets);
+ await treeBranches(tw,fixed?1:Infinity,onBranch);
+ treePrintWork.placed=treePrintWork.people;treePrintWork.tiles=treePrintWork.tilesDone;
+ total=sheets.length;
  return sheets;
 }
 // The tree's sheets in the preview: every one stands in its place at its size,
@@ -4291,6 +4316,25 @@ function treeSheetsPut(sheets,watch=true){
  },{root:frame,rootMargin:'1200px 0px'});
  frame.querySelectorAll('section').forEach(section=>treeSheetsWatch.observe(section));
 }
+// 만드는 중에도 다 된 장부터 미리보기에 세웁니다(2026-12-13 사장님: 다 만들 때까지 빈 화면이면 뭔가
+// 나오는지 알 수 없음). 처음 부르면 칸을 새로 놓고, 그다음부터는 새로 생긴 장만 뒤에 붙입니다.
+function treeSheetsGrow(sheets){
+ let frame=document.querySelector('.tree-print-pages');
+ if(!frame||treeSheetsHeld!==sheets){
+  if(!sheets.length)return;
+  treeSheetsPut(sheets);
+  document.body.classList.add('print-tree','print-making');
+  document.body.classList.remove('print-waiting');
+  printEarly();
+  return;
+ }
+ const have=frame.children.length;
+ if(have>=sheets.length)return;
+ let html='';
+ for(let i=have;i<sheets.length;i++)html+=`<section class="${sheets[i].cls}" data-sheet="${i}"></section>`;
+ frame.insertAdjacentHTML('beforeend',html);
+ for(let i=have;i<sheets.length;i++)treeSheetsWatch?.observe(frame.children[i]);
+}
 // Only the sheets asked for, drawn and shown; the rest set aside. The program's
 // own browser calls this before each share of the PDF (backend/printing.py).
 async function printKeep(kind,keep){
@@ -4313,12 +4357,17 @@ async function treePrintBuild(){
  if(treePrintGoing)await treePrintGoing.catch(()=>{});
  if(run!==treePrintRun)return;
  await nextPaint();
- treePrintGoing=treePrintHTML(()=>printLayerKind!=='tree'||run!==treePrintRun);
+ const current=()=>printLayerKind==='tree'&&run===treePrintRun;
+ treePrintGoing=treePrintHTML(()=>!current(),sheets=>{if(current())treeSheetsGrow(sheets);});
  let sheets;
  try{sheets=await treePrintGoing;}finally{treePrintGoing=null;}
- if(printLayerKind!=='tree'||run!==treePrintRun)return;
+ if(!current())return;
  if(!sheets.length){closePrintLayer();message('인쇄할 인물이 없습니다.','error');return;}
- treeSheetsPut(sheets);
+ // 미리 세운 장은 그대로 두고 남은 장만 붙입니다. 이미 그린 장은 머리의 `… / 전체`를 고쳐 다시 그립니다.
+ if(treeSheetsHeld===sheets&&document.querySelector('.tree-print-pages')){
+  treeSheetsGrow(sheets);
+  document.querySelectorAll('.tree-print-pages section[data-drawn]').forEach(one=>{treeSheetEmpty(one);treeSheetFill(one);});
+ }else treeSheetsPut(sheets);
  document.body.classList.add('print-tree');
  printLayerReady(sheets.length);
 }

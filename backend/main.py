@@ -1086,6 +1086,8 @@ class PrintJob(BaseModel):
     color: Literal['', 'color', 'monochrome'] = ''
     duplex: Literal['', 'simplex', 'duplexlong', 'duplexshort'] = ''
     tray: str = Field('', max_length=200)
+    # 장을 다 만들기 전에 누르면 그때까지 만든 장 수(0이면 모두).
+    upto: int = Field(0, ge=0, le=10_000_000)
 
 def printing_here(request: Request):
     from backend import printing
@@ -1114,7 +1116,7 @@ def print_start(data: PrintJob, request: Request, uid=Depends(auth)):
     job = printing.start(base=str(request.base_url), token=request.cookies.get('session', ''), kind=data.kind,
                          book_id=data.book_id, title=title, settings=settings, pages=data.pages,
                          target=data.target, printer=data.printer, copies=data.copies, scale=data.scale,
-                         color=data.color, duplex=data.duplex, tray=data.tray)
+                         color=data.color, duplex=data.duplex, tray=data.tray, upto=data.upto)
     return job.state()
 
 @app.get('/api/print/{job_id}')

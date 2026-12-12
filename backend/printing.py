@@ -179,9 +179,24 @@ def trimmed(data, pages):
 class Tab:
     def __init__(self, port):
         import websocket
-        req = urllib.request.Request(f'http://127.0.0.1:{port}/json/new?about:blank', method='PUT')
-        info = json.loads(urllib.request.urlopen(req, timeout=20).read())
-        self.ws = websocket.create_connection(info['webSocketDebuggerUrl'], timeout=600, suppress_origin=True)
+        # 탭마다 창을 따로 엽니다: 한 창에 탭을 여럿 두면 앞에 없는 탭은 숨은 탭이 되어 그리기가
+        # 멈추고, 족보를 여는 데서 서서 PDF가 끝나지 않았습니다(2026-12-13).
+        version = json.loads(urllib.request.urlopen(f'http://127.0.0.1:{port}/json/version', timeout=20).read())
+        browser_ws = websocket.create_connection(version['webSocketDebuggerUrl'], timeout=60, suppress_origin=True)
+        try:
+            browser_ws.send(json.dumps({'id': 1, 'method': 'Target.createTarget',
+                                        'params': {'url': 'about:blank', 'newWindow': True}}))
+            while True:
+                m = json.loads(browser_ws.recv())
+                if m.get('id') == 1:
+                    if 'error' in m:
+                        raise RuntimeError(m['error'].get('message', 'error'))
+                    target = m['result']['targetId']
+                    break
+        finally:
+            browser_ws.close()
+        self.ws = websocket.create_connection(f'ws://127.0.0.1:{port}/devtools/page/{target}', timeout=600,
+                                              suppress_origin=True)
         self.n = 0
 
     def call(self, method, **params):
@@ -209,8 +224,9 @@ class Tab:
 
 class Job:
     def __init__(self, base, token, kind, book_id, title, settings, pages, target, printer, copies, scale=1.0,
-                 color='', duplex='', tray=''):
+                 color='', duplex='', tray='', upto=0):
         self.id = uuid.uuid4().hex
+        self.upto = max(0, int(upto or 0))
         self.color, self.duplex, self.tray = color, duplex, tray
         self.scale = min(4.0, max(0.5, float(scale or 1)))
         self.base, self.token, self.kind, self.book_id = base.rstrip('/'), token, kind, book_id
@@ -258,7 +274,7 @@ class Job:
             if tab.js("typeof printPrepare==='function'&&document.readyState==='complete'"):
                 break
             time.sleep(0.1)
-        return int(tab.js(f"printPrepare({json.dumps(self.kind)},{int(self.book_id)})") or 0)
+        return int(tab.js(f"printPrepare({json.dumps(self.kind)},{int(self.book_id)},{self.upto})") or 0)
 
     def run(self):
         # 한 번에 하나만: 같은 브라우저 저장소(글꼴을 담아 둔 곳)를 씁니다.
@@ -276,7 +292,11 @@ class Job:
             self.stage = 'prepare'
             self.proc = subprocess.Popen([browser(), '--headless=new', '--remote-debugging-port=0',
                                           f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
-                                          '--disable-extensions', 'about:blank'],
+                                          '--disable-extensions',
+                                          # 탭 여럿 가운데 앞에 없는 탭도 멈추지 않고 장을 만들게 합니다(숨은 탭은 그리기를
+                                          # 멈춰 족보를 여는 데서 서 있었음).
+                                          '--disable-background-timer-throttling', '--disable-renderer-backgrounding',
+                                          '--disable-backgrounding-occluded-windows', 'about:blank'],
                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
             for _ in range(200):
                 if port_file.exists() and port_file.read_text().strip():

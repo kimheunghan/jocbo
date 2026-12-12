@@ -3292,7 +3292,8 @@ body.print-preview.print-waiting .tree-print-pages {
 
   /* 족보책 장을 다 만들 때까지 미리보기 아래쪽을 비워 진행 띠를 둡니다(띠는 미리보기보다 아래 층이라
      겹치면 가려짐). */
-  body.print-preview.print-making .zoom-scroll {
+  body.print-preview.print-making .zoom-scroll,
+  body.print-preview.print-making .tree-print-pages {
     bottom: 64px;
     border-radius: 0;
   }
