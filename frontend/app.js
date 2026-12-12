@@ -698,15 +698,13 @@ async function paintShare(){
 $('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
 $('#bookSelect').onchange=run(refresh);
 $('#search').oninput=()=>{clearTimeout(searchTimer);searchTimer=setTimeout(searchChanged,250);};
-// Typing done: Enter looks at once and selects the words found; leaving the box
-// selects them too.
+// Enter looks at once. The cursor stays in the box, at the end of what was typed,
+// so the next name is typed straight after Backspace; leaving the box selects the
+// words found.
 $('#search').addEventListener('keydown',event=>{
  if(event.key!=='Enter'||event.isComposing)return;
  event.preventDefault();
  clearTimeout(searchTimer);
- // Out of the box first, so the one found is brought into the middle of the
- // window, the page moving if need be, and its words selected.
- $('#search').blur();
  searchChanged();
 });
 // A press inside the drawing is the reader's own sweep or drag: the words found
@@ -884,28 +882,36 @@ function renderBook(found){
 // composed and took the cursor out of the box. So the words wait, and are
 // selected once the typing is done — Enter, or leaving the box.
 let searchHitShown=false,searchHitWaiting=null;
+function searchHitRange(node){
+ const q=$('#search').value.trim().toLowerCase();
+ if(!node||!q)return null;
+ const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
+ for(let text=walker.nextNode();text;text=walker.nextNode()){
+  const at=text.data.toLowerCase().indexOf(q);
+  if(at>=0){const range=new Range();range.setStart(text,at);range.setEnd(text,at+q.length);return range;}
+ }
+ const name=node.querySelector('strong');
+ if(!name)return null;
+ const range=new Range();range.selectNodeContents(name);return range;
+}
 function paintSearchHit(node){
- // In the box the selection is the box's cursor: nothing is selected, nor taken
- // away — clearing the words selected before cleared the cursor with them. The
- // press into the box has already let those words go.
- if(document.activeElement===$('#search')){searchHitShown=false;searchHitWaiting=node||null;return;}
+ // In the box the selection is the box's cursor, kept at the end of what was
+ // typed so Backspace and the next name follow without a click. The words found
+ // are painted in the very colours of a drag selection meanwhile, and become the
+ // real selection, to be copied, once the box is left.
+ const marks=window.CSS&&CSS.highlights;
+ if(document.activeElement===$('#search')){
+  searchHitShown=false;searchHitWaiting=node||null;
+  if(marks){const range=searchHitRange(node);if(range)marks.set('search-hit',new Highlight(range));else marks.delete('search-hit');}
+  return;
+ }
  searchHitWaiting=null;
+ if(marks)marks.delete('search-hit');
  const selection=window.getSelection();
  if(!selection)return;
  // Only a selection this made is taken away, never one the reader made.
  if(searchHitShown){selection.removeAllRanges();searchHitShown=false;}
- const q=$('#search').value.trim().toLowerCase();
- if(!node||!q)return;
- let range=null;
- const walker=document.createTreeWalker(node,NodeFilter.SHOW_TEXT);
- for(let text=walker.nextNode();text&&!range;text=walker.nextNode()){
-  const at=text.data.toLowerCase().indexOf(q);
-  if(at>=0){range=new Range();range.setStart(text,at);range.setEnd(text,at+q.length);}
- }
- if(!range){
-  const name=node.querySelector('strong');
-  if(name){range=new Range();range.selectNodeContents(name);}
- }
+ const range=searchHitRange(node);
  if(!range)return;
  selection.removeAllRanges();
  selection.addRange(range);
@@ -2114,7 +2120,7 @@ function renderTree(people){
   cardsBox.append(added.content);
   // The card searched for, put in again after it was scrolled away: its words
   // are selected again, unless the reader has selected something meanwhile.
-  if(foundBack&&searchHitShown&&window.getSelection()?.isCollapsed)paintSearchHit(foundBack);
+  if(foundBack&&(document.activeElement===$('#search')||searchHitShown&&window.getSelection()?.isCollapsed))paintSearchHit(foundBack);
  };
  treeShown.paint=paint;
  treeShown.bringNear=id=>{

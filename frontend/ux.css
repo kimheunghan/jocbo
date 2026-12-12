@@ -1881,6 +1881,12 @@ body.view-full .zoom-bar .zoom-script {
   background-color: Highlight;
   color: HighlightText;
 }
+/* While the cursor stays in the search box, the words found are painted in the
+   same colours, so they look selected exactly as after a drag. */
+::highlight(search-hit) {
+  background-color: Highlight;
+  color: HighlightText;
+}
 
 #relationHint {
   margin: 10px 0 0;
