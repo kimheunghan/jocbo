@@ -62,6 +62,49 @@ def printers():
     return [{'name': r['Name'], 'default': bool(r.get('Default'))} for r in rows if r.get('Name')]
 
 
+CAPS = {}
+
+
+def printer_caps(name):
+    """프린터가 할 수 있는 것과 지금 기본값: 컬러, 양면, 용지 공급함(드라이버가 알려 주는 이름)."""
+    if name in CAPS:
+        return CAPS[name]
+    script = ('Add-Type -AssemblyName System.Drawing;'
+              '$p=New-Object System.Drawing.Printing.PrinterSettings;$p.PrinterName=$env:JOCBO_PRINTER;'
+              '@{valid=$p.IsValid;color=$p.SupportsColor;colorOn=$p.DefaultPageSettings.Color;duplex=$p.CanDuplex;'
+              'duplexOn=[string]$p.Duplex;trays=@($p.PaperSources|ForEach-Object{$_.SourceName})}|ConvertTo-Json -Compress')
+    caps = {'color': False, 'color_on': False, 'duplex': False, 'duplex_on': 'simplex', 'trays': []}
+    try:
+        out = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
+                              '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' + script],
+                             capture_output=True, timeout=20, creationflags=NO_WINDOW,
+                             env={**os.environ, 'JOCBO_PRINTER': name}).stdout.decode('utf-8', 'replace').strip()
+        r = json.loads(out) if out else {}
+        if r.get('valid'):
+            trays = r.get('trays') or []
+            caps = {'color': bool(r.get('color')), 'color_on': bool(r.get('colorOn')),
+                    'duplex': bool(r.get('duplex')),
+                    'duplex_on': {'Vertical': 'duplexlong', 'Horizontal': 'duplexshort'}.get(r.get('duplexOn'), 'simplex'),
+                    'trays': [t for t in (trays if isinstance(trays, list) else [trays]) if t]}
+    except Exception:
+        pass
+    CAPS[name] = caps
+    return caps
+
+
+def print_settings(copies, color, duplex, tray):
+    """SumatraPDF -print-settings: 매수, 원래 크기, 컬러/흑백, 단면/양면, 공급함."""
+    parts = [f'{max(1, int(copies))}x', 'noscale']
+    if color in ('color', 'monochrome'):
+        parts.append(color)
+    if duplex in ('simplex', 'duplexlong', 'duplexshort'):
+        parts.append(duplex)
+    tray = re.sub(r'[,"]', ' ', tray or '').strip()
+    if tray:
+        parts.append(f'bin={tray}')
+    return ','.join(parts)
+
+
 def downloads():
     """다운로드 폴더(사용자가 옮겨 두었으면 옮긴 곳)."""
     if os.name == 'nt':
@@ -89,9 +132,12 @@ def free_name(folder, stem):
 
 
 def page_list(text, total):
-    """'1-5, 8' → [1,2,3,4,5,8]. 비었으면 모든 장. 범위를 벗어나면 ValueError."""
+    """'1-5, 8' → [1,2,3,4,5,8]. 비었으면 모든 장, 'odd'·'even'은 홀수·짝수 장.
+    범위를 벗어나면 ValueError."""
     if not str(text or '').strip():
         return list(range(1, total + 1))
+    if str(text).strip() in ('odd', 'even'):
+        return list(range(1 if str(text).strip() == 'odd' else 2, total + 1, 2)) or [1]
     pages = []
     for part in re.split(r'[,\s]+', str(text).strip()):
         if not part:
@@ -110,13 +156,9 @@ def page_list(text, total):
 def chunks(pages, parts=1):
     """연속한 장끼리 printToPDF 한 번 분량으로. 한 번 부를 때마다 브라우저가 문서 전체를
     다시 배치하므로(557장에서 30장씩 19번 → 150초) 잘게 나누지 않고 탭마다 두 덩이 정도로."""
+    # 덩이마다 그 장만 남기고 숨기므로 장이 이어지지 않아도(홀수 장, '1-3, 8') 한 덩이로 됩니다.
     size = max(CHUNK, -(-len(pages) // max(1, parts)))
-    runs, start = [], 0
-    for i in range(1, len(pages) + 1):
-        if i == len(pages) or pages[i] != pages[i - 1] + 1 or i - start == size:
-            runs.append(pages[start:i])
-            start = i
-    return runs
+    return [pages[i:i + size] for i in range(0, len(pages), size)]
 
 
 # 장 하나가 종이 한 장인 요소: printPrepare가 세는 것과 같습니다.
@@ -170,8 +212,10 @@ class Tab:
 
 
 class Job:
-    def __init__(self, base, token, kind, book_id, title, settings, pages, target, printer, copies, scale=1.0):
+    def __init__(self, base, token, kind, book_id, title, settings, pages, target, printer, copies, scale=1.0,
+                 color='', duplex='', tray=''):
         self.id = uuid.uuid4().hex
+        self.color, self.duplex, self.tray = color, duplex, tray
         self.scale = min(4.0, max(0.5, float(scale or 1)))
         self.base, self.token, self.kind, self.book_id = base.rstrip('/'), token, kind, book_id
         self.title, self.settings, self.pages_text = title, settings, pages
@@ -286,9 +330,10 @@ class Job:
                     try:
                         # 이 덩이의 장만 남기고 나머지는 숨깁니다: 브라우저는 PDF를 만들 때마다
                         # 문서 전체를 다시 배치하므로, 556장 중 5장도 556장 몫의 시간이 걸렸습니다.
-                        tab.js('((sel,a,b)=>{const all=document.querySelectorAll(sel);all.forEach((s,i)=>{'
-                               's.style.display=(i+1>=a&&i+1<=b)?"":"none";s.style.breakAfter=(i+1===b)?"auto":"";});'
-                               'return all.length;})(%s,%d,%d)' % (json.dumps(SHEETS[self.kind]), run[0], run[-1]))
+                        tab.js('((sel,keep)=>{const on=new Set(keep),last=Math.max(...keep);'
+                               'document.querySelectorAll(sel).forEach((s,i)=>{'
+                               's.style.display=on.has(i+1)?"":"none";s.style.breakAfter=(i+1===last)?"auto":"";});'
+                               '})(%s,%s)' % (json.dumps(SHEETS[self.kind]), json.dumps(run)))
                         r = tab.call('Page.printToPDF', preferCSSPageSize=True, printBackground=True,
                                      transferMode='ReturnAsBase64')
                     except Exception as e:
@@ -327,7 +372,7 @@ class Job:
                 tool = sumatra()
                 if not tool:
                     raise RuntimeError('프린터로 보내는 도구가 없습니다. 우리의 족보를 다시 설치해 주십시오.')
-                args = [tool, '-print-to', self.printer, '-print-settings', f'{max(1, int(self.copies))}x,noscale', '-silent', '-exit-when-done', str(path)]
+                args = [tool, '-print-to', self.printer, '-print-settings', print_settings(self.copies, self.color, self.duplex, self.tray), '-silent', '-exit-when-done', str(path)]
                 done = subprocess.run(args, capture_output=True, timeout=1800, creationflags=NO_WINDOW)
                 if done.returncode != 0:
                     raise RuntimeError('프린터로 보내지 못했습니다. 프린터가 켜져 있는지 확인해 주십시오.')

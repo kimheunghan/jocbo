@@ -1051,6 +1051,9 @@ class PrintJob(BaseModel):
     pages: str = Field('', max_length=200)
     settings: dict[str, str] = {}
     scale: float = Field(1.0, ge=0.5, le=4.0)
+    color: Literal['', 'color', 'monochrome'] = ''
+    duplex: Literal['', 'simplex', 'duplexlong', 'duplexshort'] = ''
+    tray: str = Field('', max_length=200)
 
 def printing_here(request: Request):
     from backend import printing
@@ -1063,6 +1066,10 @@ def print_printers(request: Request, uid=Depends(auth)):
     printing = printing_here(request)
     return {'printers': printing.printers(), 'printer_tool': printing.sumatra() is not None}
 
+@app.get('/api/print/printer')
+def print_printer(name: str, request: Request, uid=Depends(auth)):
+    return printing_here(request).printer_caps(name[:300])
+
 @app.post('/api/print')
 def print_start(data: PrintJob, request: Request, uid=Depends(auth)):
     printing = printing_here(request)
@@ -1074,7 +1081,8 @@ def print_start(data: PrintJob, request: Request, uid=Depends(auth)):
     settings = {k: v for k, v in data.settings.items() if k.startswith('jocbo.')}
     job = printing.start(base=str(request.base_url), token=request.cookies.get('session', ''), kind=data.kind,
                          book_id=data.book_id, title=title, settings=settings, pages=data.pages,
-                         target=data.target, printer=data.printer, copies=data.copies, scale=data.scale)
+                         target=data.target, printer=data.printer, copies=data.copies, scale=data.scale,
+                         color=data.color, duplex=data.duplex, tray=data.tray)
     return job.state()
 
 @app.get('/api/print/{job_id}')

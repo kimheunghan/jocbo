@@ -3127,7 +3127,7 @@ button {
   bottom: 20px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 12px;
   box-sizing: border-box;
   width: 300px;
   padding: 22px 20px;
@@ -3167,8 +3167,38 @@ button {
   margin: 0;
 }
 
+/* 매수와 색, 페이지 고르기는 두 칸씩 나란히: 왼쪽 칸 하나에 모두 들어갑니다. */
+.print-row,
+.print-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+/* 모두, 현재 페이지는 한 줄씩, 홀수·짝수는 한 줄에 나란히. */
+.print-choices > :nth-child(-n + 2) {
+  grid-column: 1 / -1;
+}
+
+.print-layer-side .print-choice {
+  white-space: nowrap;
+}
+
+.print-layer-side select,
+.print-layer-side input:not([type="radio"]) {
+  height: 38px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+}
+
+.print-row[hidden],
+.print-layer-side label[hidden] {
+  display: none;
+}
+
 #printCopies {
-  width: 90px;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 #printRange {

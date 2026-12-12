@@ -3048,18 +3048,68 @@ async function printLoadPrinters(){
  printersAsked=printersAsked||api('/print/printers').then(found=>found,()=>false);
  printDirect=await printersAsked;
  const direct=!!printDirect;
- $('#printPrinterBox').hidden=$('#printCopiesBox').hidden=$('#printPagesBox').hidden=!direct||!printDirect.printers.length;
+ const none=!direct||!printDirect.printers.length;
+ $('#printPrinterBox').hidden=$('#printCopiesBox').hidden=$('#printPagesBox').hidden=none;
+ if(none)$('#printDuplexBox').hidden=$('#printTrayBox').hidden=true;
  if(direct){
   const list=printDirect.printers;
-  $('#printPrinter').innerHTML=list.map(p=>`<option value="${esc(p.name)}"${p.default?' selected':''}>${esc(p.name)}</option>`).join('');
+  if(!$('#printPrinter').options.length){
+   $('#printPrinter').innerHTML=list.map(p=>`<option value="${esc(p.name)}"${p.default?' selected':''}>${esc(p.name)}</option>`).join('');
+   printLoadCaps();
+  }
   $('#printDo').hidden=!list.length||!printDirect.printer_tool;
  }else $('#printDo').hidden=false;
 }
+// What the chosen printer can do — colour, both sides, which tray — as its
+// driver says, with its own settings chosen to begin with. What it cannot do
+// is not offered.
+const printCaps={};
+async function printLoadCaps(){
+ const name=$('#printPrinter').value;
+ if(!name)return;
+ printCaps[name]=printCaps[name]||api('/print/printer?name='+encodeURIComponent(name)).catch(()=>null);
+ const caps=await printCaps[name];
+ if($('#printPrinter').value!==name)return;
+ $('#printColorBox').hidden=!caps?.color;
+ $('#printColor').value=caps?.color_on===false?'monochrome':'color';
+ $('#printDuplexBox').hidden=!caps?.duplex;
+ $('#printDuplex').value=caps?.duplex_on||'simplex';
+ const trays=caps?.trays||[];
+ $('#printTrayBox').hidden=trays.length<2;
+ $('#printTray').innerHTML='<option value="">프린터 기본</option>'+trays.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+}
+$('#printPrinter').onchange=printLoadCaps;
+// The sheet in the middle of the preview: 현재 페이지.
+function printCurrentSheet(){
+ const tree=printLayerKind==='tree';
+ const frame=document.querySelector(tree?'.tree-print-pages':'.zoom-scroll');
+ const sheets=document.querySelectorAll(tree?'.tree-print-pages .tree-page':'#view .book-sheet');
+ if(!frame||!sheets.length)return 0;
+ const box=frame.getBoundingClientRect(),mid=box.top+box.height/2;
+ let lo=0,hi=sheets.length-1;
+ while(lo<hi){const m=(lo+hi+1)>>1;if(sheets[m].getBoundingClientRect().top<=mid)lo=m;else hi=m-1;}
+ return lo+1;
+}
+let printCurrentWaiting=false;
+function printShowCurrent(){
+ if(printCurrentWaiting)return;
+ printCurrentWaiting=true;
+ requestAnimationFrame(()=>{
+  printCurrentWaiting=false;
+  if(!printLayerKind||document.body.classList.contains('print-waiting'))return;
+  const n=printCurrentSheet();
+  $('#printCurrentNo').textContent=n?`(${n}장)`:'';
+ });
+}
+document.addEventListener('scroll',event=>{
+ if(printLayerKind&&event.target instanceof Element&&event.target.matches('.zoom-scroll,.tree-print-pages'))printShowCurrent();
+},true);
 function openPrintLayer(kind){
  printLayerKind=kind;
  $('#printLayerTitle').textContent=kind==='tree'?'가계도 인쇄 / PDF':'족보책 인쇄 / PDF';
  $('#printLayerInfo').textContent='';
  $('#printAllCount').textContent='';
+ $('#printCurrentNo').textContent='';
  $('#printShow').hidden=true;
  printStatus('인쇄할 장을 만드는 중입니다…');
  printBusy(true);
@@ -3076,6 +3126,7 @@ function printLayerReady(count){
  $('#printLayerInfo').textContent=`모두 ${count}장 · A4`;
  $('#printAllCount').textContent=`(${count}장)`;
  document.body.classList.remove('print-waiting');
+ printShowCurrent();
  printStatus('');
  printBusy(false);
 }
@@ -3094,8 +3145,8 @@ $('#printRange').addEventListener('focus',()=>{document.querySelector('[name=pri
 async function startPrint(target){
  await printLoadPrinters();
  if(!printDirect){stampSheets();window.print();return;}
- const some=document.querySelector('[name=printPages]:checked').value==='some';
- const pages=some?$('#printRange').value.trim():'';
+ const choice=document.querySelector('[name=printPages]:checked').value,some=choice==='some';
+ const pages=some?$('#printRange').value.trim():choice==='current'?String(printCurrentSheet()||1):choice==='odd'||choice==='even'?choice:'';
  if(some&&!pages){printStatus('인쇄할 페이지를 적어 주십시오. 예: 1-5, 8','error');$('#printRange').focus();return;}
  const settings={};
  for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith('jocbo.'))settings[key]=localStorage.getItem(key);}
@@ -3104,7 +3155,10 @@ async function startPrint(target){
  printBusy(true);
  printStatus('준비하는 중입니다…');
  let job;
- try{job=await api('/print','POST',{kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1});}
+ try{job=await api('/print','POST',{kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1,
+  color:$('#printColorBox').hidden?'':$('#printColor').value,
+  duplex:$('#printDuplexBox').hidden?'':$('#printDuplex').value,
+  tray:$('#printTrayBox').hidden?'':$('#printTray').value});}
  catch(err){printBusy(false);printStatus(err.message,'error');return;}
  printJob=job.id;
  const watch=async()=>{
