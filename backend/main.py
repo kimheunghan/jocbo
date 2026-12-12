@@ -6,7 +6,7 @@ import re
 import secrets
 import time
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from pathlib import Path
 from typing import Literal
 
@@ -360,12 +360,18 @@ def get_book(bid: int, uid=Depends(auth)):
     # Written out directly: FastAPI's own encoder looks at every value first, which
     # for a book of 300,000 people took 21 of its 35 seconds. The values are plain
     # text and numbers already.
-    return Response(json.dumps(book, ensure_ascii=False, separators=(',', ':'), default=str).encode('utf-8'),
+    return Response(json.dumps(book, ensure_ascii=False, separators=(',', ':'), default=plain_value).encode('utf-8'),
                     media_type='application/json')
 
 def in_book(bid):
     """The ids of a book's people, as a subquery for IN."""
     return select(persons.c.id).where(persons.c.book_id == bid).scalar_subquery()
+
+def plain_value(value):
+    """Dates as text; anything else unexpected is an error, never quietly turned into a string."""
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    raise TypeError(f'{type(value).__name__} cannot be sent as JSON')
 
 def rows_of(result):
     """Every row as a dict, read all at once: row by row through .mappings() was the slow half of opening a big book."""
@@ -380,8 +386,8 @@ def book_detail(c, bid, uid):
     # at most 32,766 values in one statement, and a book may hold 100,000 people.
     ids = in_book(bid)
     book['relations'] = rows_of(c.execute(select(relations).where(relations.c.source_id.in_(ids)).order_by(relations.c.id)))
-    book['files'] = list(c.execute(select(files.c.id, files.c.person_id, files.c.name).where(files.c.person_id.in_(ids))).mappings())
-    book['scans'] = list(c.execute(select(scans.c.id, scans.c.name).where(scans.c.book_id == bid).order_by(scans.c.id)).mappings())
+    book['files'] = rows_of(c.execute(select(files.c.id, files.c.person_id, files.c.name).where(files.c.person_id.in_(ids))))
+    book['scans'] = rows_of(c.execute(select(scans.c.id, scans.c.name).where(scans.c.book_id == bid).order_by(scans.c.id)))
     # Legacy records may still have the default generation (1).  Derive the
     # displayed generation from parent-child relationships so every view is
     # consistent even before the record is edited again.
