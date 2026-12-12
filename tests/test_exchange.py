@@ -421,7 +421,7 @@ def test_gedcom_from_another_program():
     assert family['book']['title'] == 'Park family'
     assert any('찾지 못해' in w for w in family['warnings'])
     # 다른 프로그램의 파일: 들어 있는 항목만 "있는 칸"입니다.
-    assert set(father['present']) == {'korean_name', 'gender', 'death_date', 'note'}
+    assert set(father['present']) == {'korean_name', 'gender', 'death_date', 'death_cal', 'note'}
 
 
 def test_gedcom_tags_passed_on_by_gramps():
@@ -843,3 +843,17 @@ def test_wife_known_by_clan_keeps_her_name_and_gets_a_surname():
     assert x.gedcom_name('김영조') == ('영조 /김/', '영조', '김')
     for line, name in (('씨 /최/', '최씨'), ('전주최씨 /최/', '전주최씨'), ('全州崔氏 //', '全州崔氏'), ('영조 /김/', '김영조')):
         assert x._name_text({'value': line, 'children': []}) == name
+
+
+def test_lunar_dates_round_trip():
+    """음력 2월 30일은 음력으로만 맞는 날짜이며, GEDCOM으로 내보내고 다시 읽어도 음력이 남습니다."""
+    assert x.dated('1920-02-30', 'lunar') and not x.dated('1920-02-30', '')
+    assert x.split_cal('1920-03-05(음)') == ('1920-03-05', 'lunar')
+    assert x.split_cal('음력 윤달 1920.3.5')[1] == 'leap'
+    assert x.sheet_date('1920-03-05', 'lunar').endswith('(음)')
+    book = {'title': '시험', 'clan_name': '', 'book_key': 'k1', 'description': '',
+            'persons': [{'id': 1, 'korean_name': '김갑', 'hanja_name': '', 'generation': 1, 'gender': '남', 'bon_gwan': '',
+                         'birth_date': '1920-02-30', 'birth_cal': 'lunar', 'death_date': '1990-05-01', 'death_cal': 'solar',
+                         'note': ''}], 'relations': []}
+    person = x.read_family('l.ged', x.gedcom(book).encode('utf-8'))['people'][0]
+    assert (person['birth_date'], person['birth_cal'], person['death_cal']) == ('1920-02-30', 'lunar', 'solar')

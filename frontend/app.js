@@ -603,7 +603,8 @@ function dateProblem(get){
   // year with 28 — reads back empty while its segments still show the typing.
   if(box.validity.badInput)
    return [shown,`${label} — 없는 날짜 · 월 1~12, 일은 해당 월의 마지막 날까지 · 예: 1956-02-07`];
-  if(box.value&&!validDate(box.value))
+  const cal=get(name.replace('_date','_cal'));
+  if(box.value&&!validDate(box.value,cal&&cal.value))
    return [shown,`${label} — 연도 4자리 형식 · 예: 1956-02-07`];
   if(box.value&&!box.value.startsWith('--')&&box.value>today.slice(0,box.value.length))
    return [shown,`${label} — 아직 오지 않은 날 · 오늘(${today}) 이후 불가`];
@@ -637,11 +638,21 @@ function dateParts(value){
  return {y:y||0,m:m||0,d:d||0};
 }
 // A list or a tree shows a whole date as it is kept and a part of one in words.
-function shownDate(value){
- return /^\d{4}-\d{2}-\d{2}$/.test(value||'')?value:plainDate(value);
+function shownDate(value,cal){
+ const mark={solar:'(양)',lunar:'(음)',leap:'(윤)'}[cal]||'';
+ return (/^\d{4}-\d{2}-\d{2}$/.test(value||'')?value:plainDate(value))+mark;
 }
-function validDate(value){
+// 음력 날짜는 양력 달력에 맞추지 않습니다: 어느 달이든 29일이나 30일까지 있습니다.
+const CAL_LUNAR=cal=>cal==='lunar'||cal==='leap';
+const CAL_OPTIONS='<option value="">양·음 구분 안 함</option><option value="solar">양력</option><option value="lunar">음력</option><option value="leap">음력 윤달</option>';
+function calMark(cal){
+ const marks=scriptMode==='hangul'?{solar:'양',lunar:'음',leap:'윤'}:{solar:'陽',lunar:'陰',leap:'閏'};
+ return marks[cal]?`(${marks[cal]})`:'';
+}
+function calWord(cal){return {solar:'양력',lunar:'음력',leap:'음력 윤달'}[cal]||'';}
+function validDate(value,cal){
  if(!/^(\d{4}(-\d{2}(-\d{2})?)?|--\d{2}-\d{2})$/.test(value))return false;
+ if(CAL_LUNAR(cal)){const {y,m,d}=dateParts(value);return (value.startsWith('--')||y>0)&&(!m||m<=12)&&(!d||d<=30);}
  // A leap year stands in for a missing one, so that 29 February is let through.
  const {y,m,d}=dateParts(value),year=y||2000,month=m||1,day=d||1;
  if(!value.startsWith('--')&&!y)return false;
@@ -969,8 +980,13 @@ const KR_STEMS='갑을병정무기경신임계';
 const KR_BRANCHES='자축인묘진사오미신유술해';
 function ganjiKorean(year){const n=year-4;return KR_STEMS[((n%10)+10)%10]+KR_BRANCHES[((n%12)+12)%12];}
 // The sheet keeps its shape in either script; only the words change.
-function bookDate(iso,kind){
- if(!validDate(iso||''))return '';
+function bookDate(iso,kind,cal){
+ if(!validDate(iso||'',cal))return '';
+ // 글자 이음표(U+2060)로 (陰)이 다음 줄로 혼자 넘어가지 않게 붙입니다.
+ const mark=calMark(cal);
+ return bookDateText(iso,kind)+(mark?'\u2060'+mark:'');
+}
+function bookDateText(iso,kind){
  // Set down only as far as the date is known.
  const {y,m,d}=dateParts(iso);
  // A death known by month and day alone is the day it is remembered: 忌九月十九日.
@@ -1033,7 +1049,7 @@ function lineageScore(person,parentTargets,surname){
 }
 function spousePhrase(spouse,index=0){
  const hanja=spouse.hanja_name||'',surname=hanja.slice(0,1),given=hanja.slice(1);
- const born=bookDate(spouse.birth_date,'生'),died=bookDate(spouse.death_date,'卒');
+ const born=bookDate(spouse.birth_date,'生',spouse.birth_cal),died=bookDate(spouse.death_date,'卒',spouse.death_cal);
  const note=noteText(noteWithoutRite(spouse.note,spouse.death_date));
  const tail=[note,born,died].filter(Boolean).join(' ');
  // With 기록 줄바꿈 on, the note's own lines stay; any other run of space is one.
@@ -1071,7 +1087,7 @@ function personEntry(person,spouses,surname,adopted=adoptedIds()){
   ?(person.gender==='여'?bookWord('養女','양녀'):bookWord('系子','양자'))
   :(person.gender==='여'?bookWord('女','딸'):bookWord('子','아들'));
  const name=lineName(person,surname);
- const lines=[bookDate(person.birth_date,'生'),bookDate(person.death_date,'卒')].filter(Boolean);
+ const lines=[bookDate(person.birth_date,'生',person.birth_cal),bookDate(person.death_date,'卒',person.death_cal)].filter(Boolean);
  const note=noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
  // 기록 줄바꿈: each line of the note opens a column of its own.
  const broken=noteBreaks?' broken':'';
@@ -1212,7 +1228,7 @@ function searchMatches(person,query){
 function personCard(person){
  const photo=book.files.find(file=>file.person_id===person.id&&/\.(png|jpe?g)$/i.test(file.name));
  const tone=person.gender==='남'?' male':person.gender==='여'?' female':'';
- const dates=[person.birth_date?shownDate(person.birth_date):'출생일 미상',person.death_date?'~ '+shownDate(person.death_date):''].filter(Boolean).join(' ');
+ const dates=[person.birth_date?shownDate(person.birth_date,person.birth_cal):'출생일 미상',person.death_date?'~ '+shownDate(person.death_date,person.death_cal):''].filter(Boolean).join(' ');
  return `<button type="button" class="person-card${tone}" data-person="${person.id}">`
   +`<span class="person-portrait">${photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:esc(person.korean_name.slice(0,1))}</span>`
   +'<span class="person-body">'
@@ -1539,7 +1555,9 @@ function ageText(person){
  if(!/^\d{4}/.test(person.birth_date||''))return '';
  const dead=/^\d{4}/.test(person.death_date||''),end=dead?person.death_date:todayISO();
  let years=Number(end.slice(0,4))-Number(person.birth_date.slice(0,4));
- if(end.length===10&&person.birth_date.length===10&&end.slice(5)<person.birth_date.slice(5))years--;
+ // 음력과 양력은 월·일을 견줄 수 없으므로, 어느 한쪽이 음력이면 해의 차이로 셉니다.
+ const lunar=CAL_LUNAR(person.birth_cal)||(dead&&CAL_LUNAR(person.death_cal));
+ if(!lunar&&end.length===10&&person.birth_date.length===10&&end.slice(5)<person.birth_date.slice(5))years--;
  // No 졸년 on a long-past birth means the record is simply unfinished, not a 139-year-old.
  if(years<0||(!dead&&years>120))return '';
  return (dead?'향년 ':'만 ')+years+'세';
@@ -1555,7 +1573,7 @@ function treeDetails(person,outside){
   rows.push([treeOptions.generation?(outside?'外家':person.generation+'세대'):'',treeOptions.hanja?displayName(person).other:''].filter(Boolean).join(' · '));
  if(treeOptions.bon_gwan)rows.push(person.bon_gwan?'본관 '+scriptText(person.bon_gwan):'');
  if(treeOptions.birth||treeOptions.death)
-  rows.push([treeOptions.birth&&person.birth_date?shownDate(person.birth_date):'',treeOptions.death&&person.death_date?'~ '+shownDate(person.death_date):''].filter(Boolean).join(' '));
+  rows.push([treeOptions.birth&&person.birth_date?shownDate(person.birth_date,person.birth_cal):'',treeOptions.death&&person.death_date?'~ '+shownDate(person.death_date,person.death_cal):''].filter(Boolean).join(' '));
  if(treeOptions.age)rows.push(ageText(person));
  return rows;
 }
@@ -2001,7 +2019,9 @@ function treeLayout(people){
  const levels=[...new Set([...units.values()].map(u=>u.host.generation))].sort((a,b)=>a-b);
  const rowOf=new Map(levels.map((generation,index)=>[generation,index]));
  const detailRows=treeDetailRows();
- const nodeW=treeOptions.note?210:treeOptions.photo?188:164;
+ // 날짜 뒤에 (음)·(양)이 붙는 족보는 날짜 줄이 잘리지 않게 카드를 조금 넓힙니다.
+ const calShown=(treeOptions.birth&&book.persons.some(p=>p.birth_date&&p.birth_cal))||(treeOptions.death&&book.persons.some(p=>p.death_date&&p.death_cal));
+ const nodeW=(treeOptions.note?210:treeOptions.photo?188:164)+(calShown?36:0);
  const nodeH=30+22+detailRows*16+(treeOptions.photo?100:0)+(treeOptions.note?32:0);
  // Card size follows the chosen fields, so the gaps that the connector lines run
  // through have to grow with it instead of staying at a fixed height.
@@ -2365,7 +2385,7 @@ function dateShown(box){
  const shell=box.previousElementSibling;
  return shell&&shell.classList.contains('date-box')?shell.querySelector('[data-seg="y"]'):box;
 }
-function dateFromSegments(y,m,d){
+function dateFromSegments(y,m,d,cal){
  if(!y&&!m&&!d)return {value:''};
  if(y&&!/^\d{4}$/.test(y))return {problem:'연도 4자리 형식 · 예: 1956',seg:'y'};
  if(y&&Number(y)<1)return {problem:'연도는 1년부터',seg:'y'};
@@ -2375,13 +2395,19 @@ function dateFromSegments(y,m,d){
  if(!y&&!d)return {problem:'연도 없이 월만은 불가 · 일도 입력',seg:'d'};
  const pad=n=>String(Number(n)).padStart(2,'0');
  const value=y?[y,m&&pad(m),d&&pad(d)].filter(Boolean).join('-'):`--${pad(m)}-${pad(d)}`;
- if(!validDate(value))return {problem:`${Number(m)}월에는 ${Number(d)}일이 없음 · 일은 해당 월의 마지막 날까지`,seg:'d'};
+ if(!validDate(value,cal))return {problem:CAL_LUNAR(cal)?'음력은 30일까지':`${Number(m)}월에는 ${Number(d)}일이 없음 · 일은 해당 월의 마지막 날까지`,seg:'d'};
  return {value};
+}
+// The 양력·음력 choice that goes with a date box: in the same row or form.
+function calBoxOf(hidden){
+ const holder=hidden.closest('.scan-row')||hidden.form;
+ return holder?holder.querySelector(`select[name="${hidden.name.replace('_date','_cal')}"]`):null;
 }
 function readDateBox(shell){
  const hidden=shell.nextElementSibling;
  const seg=name=>shell.querySelector(`[data-seg="${name}"]`).value.trim();
- const found=dateFromSegments(seg('y'),seg('m'),seg('d'));
+ const cal=calBoxOf(hidden);
+ const found=dateFromSegments(seg('y'),seg('m'),seg('d'),cal&&cal.value);
  hidden.value=found.value||'';
  hidden.dataset.problem=found.problem||'';
  hidden.dataset.seg=found.seg||'';
@@ -2457,6 +2483,14 @@ function upgradeDateInput(native){
  hidden.addEventListener('input',()=>paintDateBoxes(shell.parentElement));
 }
 for(const native of $('#personForm').querySelectorAll('input[type="date"]'))upgradeDateInput(native);
+// 음력이면 30일까지 맞는 날이 되므로, 고를 때마다 날짜를 다시 봅니다.
+function watchCal(root){
+ for(const cal of root.querySelectorAll('select[name$="_cal"]'))cal.addEventListener('change',()=>{
+  const shell=cal.parentElement.querySelector('.date-box');
+  if(shell)readDateBox(shell);
+ });
+}
+watchCal($('#personForm'));
 // A date box has no clear of its own: emptying it means deleting the year, the
 // month and the day one at a time. This empties the whole date in one press, and
 // stays greyed out while there is nothing in it to clear.
@@ -2469,6 +2503,13 @@ function paintDateClears(){
  for(const button of document.querySelectorAll('[data-clear-date]')){
   const input=$('#personForm').elements[button.dataset.clearDate];
   button.disabled=!input||!(input.value||input.dataset.typed);
+ }
+ // 날짜가 없으면 양력·음력을 고를 것도 없습니다. 날짜를 적기 시작하면 바로 고를 수 있습니다.
+ for(const hidden of document.querySelectorAll('input[type="hidden"][name$="_date"]')){
+  const cal=calBoxOf(hidden);
+  if(!cal)continue;
+  cal.disabled=!(hidden.value||hidden.dataset.typed);
+  if(cal.disabled)cal.value='';
  }
 }
 for(const button of document.querySelectorAll('[data-clear-date]')){
@@ -2744,8 +2785,9 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
   ?`${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 ${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록`
   :id?`${who} — 수정 내용 저장`
   :`${who} — ${data.generation}세대 인물로 신규 등록 · 인물 목록과 가계도에 반영`;
- const dates=[birth.value?`출생 ${plainDate(birth.value)}`:'',
-  death.value?`사망 ${plainDate(death.value)}`:''].filter(Boolean).join('  ·  ');
+ const calOf=name=>calWord(f.elements[name].disabled?'':f.elements[name].value);
+ const dates=[birth.value?`출생 ${[calOf('birth_cal'),plainDate(birth.value)].filter(Boolean).join(' ')}`:'',
+  death.value?`사망 ${[calOf('death_cal'),plainDate(death.value)].filter(Boolean).join(' ')}`:''].filter(Boolean).join('  ·  ');
  if(!await ask(dates?`${question}\n\n${dates}`:question,'저장'))return;
  try{const saved=await busy($('#savePerson'),'저장 중…',()=>api(id?'/persons/'+id:'/books/'+book.id+'/persons',id?'PUT':'POST',data));if(!id&&relative){pendingRelative=relative;await linkRelative(saved.id);pendingRelative=null;}
   // A photo picked before the person existed goes up now they do.
@@ -2982,7 +3024,7 @@ function renderLoose(){
  box.querySelectorAll('[data-loose-done]').forEach(b=>b.onclick=run(async()=>{
   const item=items[Number(b.dataset.looseDone)],p=item.person;
   const note=(p.note||'').split('\n').filter(line=>line!==item.line).join('\n');
-  const fields=['korean_name','hanja_name','bon_gwan','generation','gender','birth_date','death_date'];
+  const fields=['korean_name','hanja_name','bon_gwan','generation','gender','birth_date','death_date','birth_cal','death_cal'];
   await api('/persons/'+p.id,'PUT',{...Object.fromEntries(fields.map(f=>[f,p[f]])),note});
   await refresh();message(`${p.korean_name} — 뺀 관계 표시를 지웠습니다.`);
  }));
@@ -3775,8 +3817,8 @@ function scanRowHTML(id,generation){
   <label>성별<select name="gender">${genders}</select></label>
   <button type="button" class="scan-drop" data-drop="${id}" aria-label="이 줄 지우기" title="이 줄 지우기">×</button>
   <label>본관<input name="bon_gwan" maxlength="200" autocomplete="off"></label>
-  <label>출생일<input name="birth_date" type="date" min="0001-01-01" max="${todayISO()}"></label>
-  <label>사망일<input name="death_date" type="date" min="0001-01-01" max="${todayISO()}"></label>
+  <label>출생일<div class="date-control"><input name="birth_date" type="date" min="0001-01-01" max="${todayISO()}"><select name="birth_cal" class="date-cal" aria-label="출생일 양력·음력">${CAL_OPTIONS}</select></div></label>
+  <label>사망일<div class="date-control"><input name="death_date" type="date" min="0001-01-01" max="${todayISO()}"><select name="death_cal" class="date-cal" aria-label="사망일 양력·음력">${CAL_OPTIONS}</select></div></label>
   <label>기록<textarea name="note" rows="2" maxlength="10000" autocomplete="off"></textarea></label>
   <p class="scan-match" hidden></p>
  </div>`;
@@ -3791,6 +3833,7 @@ function scanAddRow(){
  const added=$('#scanList').lastElementChild;
  if($('#scanFamily'))added.dataset.family='1';
  for(const native of added.querySelectorAll('input[type="date"]'))upgradeDateInput(native);
+ watchCal(added);
  scanRowFields(added)('bon_gwan').value=book?dialogScriptText(book.bon_gwan||''):'';
  bindScanRow(added);
  paintScanCount();
@@ -3825,7 +3868,8 @@ function bindScanRow(row){
 }
 // What a clearer reading is allowed to fill in, and what counts as nothing known.
 const SCAN_FILLABLE=[['hanja_name','','한자명'],['bon_gwan','','본관'],
- ['gender','미상','성별'],['birth_date','','출생일'],['death_date','','사망일'],['note','','기록']];
+ ['gender','미상','성별'],['birth_date','','출생일'],['death_date','','사망일'],['note','','기록'],
+ ['birth_cal','','출생일 양력·음력'],['death_cal','','사망일 양력·음력']];
 // A name already in the book is far likelier to be the same person read again
 // than a second person of the same name, so the line offers to fill that record
 // in rather than quietly making a double.
@@ -3959,7 +4003,7 @@ function paintScanMatch(row){
  row.dataset.replace='1';
  const noteBox=get('note');
  noteBox.rows=Math.min(6,Math.max(2,noteBox.value.split('\n').length));
- const blanks=SCAN_FILLABLE.filter(([name,blank])=>found[name]===blank).map(([,,label])=>label);
+ const blanks=SCAN_FILLABLE.filter(([name,blank])=>!name.endsWith('_cal')&&found[name]===blank).map(([,,label])=>label);
  note.hidden=false;
  note.innerHTML=`<span>기존 인물: <strong>${esc(displayName(found,dialogScriptMode).primary)}</strong> · ${found.generation}세대 · `
   +(blanks.length?`빈칸 ${esc(blanks.join('·'))}`:'빈칸 없음')+'</span>'
@@ -4154,7 +4198,8 @@ function scanLineRecord(line,label){
   korean_name:line.korean,hanja_name:line.hanja,
   bon_gwan:scanStored(get('bon_gwan')).trim(),generation,
   gender:get('gender').value,birth_date:get('birth_date').value,
-  death_date:get('death_date').value,note:scanStored(get('note')).trim(),
+  death_date:get('death_date').value,birth_cal:get('birth_date').value?get('birth_cal').value:'',
+  death_cal:get('death_date').value?get('death_cal').value:'',note:scanStored(get('note')).trim(),
   ...(fillId?{id:fillId}:{}),
   ...(fillId&&line.row.dataset.replace==='1'&&line.row.dataset.shownId===String(fillId)?{replace:true}:{}),
   family:line.row.dataset.family==='1'?1:0,
@@ -4334,6 +4379,8 @@ function scanFillRow(row,person,generation){
  get('birth_date').value=person.birth_date||'';
  get('death_date').value=person.death_date||'';
  paintDateBoxes(row);
+ get('birth_cal').value=person.birth_cal||'';
+ get('death_cal').value=person.death_cal||'';
  // 字·初名·墓, a daughter's husband, a day remembered without a year.
  get('note').value=withReadings(person.note||'');
  get('note').rows=Math.min(6,Math.max(2,get('note').value.split('\n').length));

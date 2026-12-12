@@ -60,6 +60,46 @@ def partial_date(value):
     return True
 
 
+def lunar_date(value):
+    """A lunar date: months of 29 or 30 days, any month up to the 30th (음력 2월 30일도 있습니다)."""
+    whole = re.fullmatch(r'(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?', value)
+    yearless = re.fullmatch(r'--(\d{2})-(\d{2})', value)
+    if whole:
+        year, month, day = whole.groups()
+        if int(year) < 1:
+            return False
+    elif yearless:
+        month, day = yearless.groups()
+    else:
+        return False
+    return (not month or 1 <= int(month) <= 12) and (not day or 1 <= int(day) <= 30)
+
+
+def dated(value, cal=''):
+    """A date the book can hold, by the calendar it is written in."""
+    return lunar_date(value) if cal in ('lunar', 'leap') else partial_date(value)
+
+
+# 생졸의 양력·음력. 엑셀·CSV에는 날짜 뒤에 (양)·(음)·(윤)을 붙여 적습니다.
+CAL_MARK = {'solar': '양', 'lunar': '음', 'leap': '윤'}
+CAL_SHOWN = {'': '구분 안 함', 'solar': '양력', 'lunar': '음력', 'leap': '음력 윤달'}
+CAL_WORDS = {'양': 'solar', '양력': 'solar', '陽': 'solar', '陽曆': 'solar',
+             '음': 'lunar', '음력': 'lunar', '陰': 'lunar', '陰曆': 'lunar',
+             '윤': 'leap', '윤달': 'leap', '윤월': 'leap', '閏': 'leap', '閏月': 'leap', '음력윤달': 'leap', '음력 윤달': 'leap', '윤음': 'leap'}
+CAL_TAIL = re.compile(r'\s*[(（]\s*(' + '|'.join(sorted(CAL_WORDS, key=len, reverse=True)) + r')\s*[)）]\s*$')
+CAL_HEAD = re.compile(r'^\s*(' + '|'.join(sorted(CAL_WORDS, key=len, reverse=True)) + r')\s+')
+
+
+def split_cal(value):
+    """'1920-03-05(음)'·'음력 1920.3.5' → ('1920-03-05'·'1920.3.5', 'lunar'). 표시가 없으면 ''."""
+    if not isinstance(value, str):
+        return value, ''
+    found = CAL_TAIL.search(value) or CAL_HEAD.search(value)
+    if not found:
+        return value, ''
+    return (value[:found.start()] + value[found.end():]).strip(), CAL_WORDS[found[1]]
+
+
 def _ymd(year, month=None, day=None):
     text = f'{int(year):04d}'
     if month:
@@ -133,8 +173,10 @@ def settle_dates(person, where, warnings):
         value = person.get(field, '')
         if not value:
             continue
-        if not partial_date(value) or (not value.startswith('--') and value > latest[:len(value)]):
+        cal = person.get(field.replace('_date', '_cal'), '')
+        if not dated(value, cal) or (not value.startswith('--') and value > latest[:len(value)]):
             person[field] = ''
+            person[field.replace('_date', '_cal')] = ''
             add_note(person, f'{label} {value}')
             warnings.append(f'{where}: {label}일 "{value}"은(는) 날짜로 받을 수 없어 기록(메모)에 옮겼습니다.')
     birth, death = person.get('birth_date', ''), person.get('death_date', '')
@@ -142,6 +184,7 @@ def settle_dates(person, where, warnings):
         known = min(len(birth), len(death))
         if birth[:known] > death[:known]:
             person['death_date'] = ''
+            person['death_cal'] = ''
             add_note(person, f'사망 {death}')
             warnings.append(f'{where}: 사망일이 출생일보다 빨라 사망일을 기록(메모)에 옮겼습니다.')
 
@@ -237,10 +280,12 @@ def bongwan_cell(text):
     return text
 
 
-def sheet_date(value):
-    """엑셀 칸에 적는 날짜. 연도를 모르는 --09-19는 다른 날짜와 같은 모양으로 미상-09-19라고 적습니다."""
+def sheet_date(value, cal=''):
+    """엑셀 칸에 적는 날짜. 연도를 모르는 --09-19는 다른 날짜와 같은 모양으로 미상-09-19라고 적습니다.
+    양력·음력을 고른 날짜는 뒤에 (양)·(음)·(윤)을 붙입니다."""
     found = re.fullmatch(r'--(\d{2})-(\d{2})', value or '')
-    return f'미상-{found[1]}-{found[2]}' if found else value
+    text = f'미상-{found[1]}-{found[2]}' if found else value
+    return f'{text}({CAL_MARK[cal]})' if text and cal in CAL_MARK else text
 
 
 def bongwan_value(text):
@@ -307,7 +352,8 @@ def blank_person(key):
     # present: 파일에 실제로 있는 칸. None이면 모든 칸이 있는 것으로 봅니다.
     #   반영할 때 있는 칸이 비어 있으면 지우고, 없는 칸은 건드리지 않습니다.
     return {'key': key, 'id': None, 'korean_name': '', 'hanja_name': '', 'bon_gwan': '', 'generation': None,
-            'gender': '미상', 'birth_date': '', 'death_date': '', 'note': '', 'present': None}
+            'gender': '미상', 'birth_date': '', 'death_date': '', 'note': '', 'birth_cal': '', 'death_cal': '',
+            'present': None}
 
 
 def person_number(value):
@@ -318,7 +364,8 @@ def person_number(value):
 # ── 기존 족보에 반영 ──────────────────────────────────────────────────
 
 PERSON_FIELDS = [('korean_name', '한글명'), ('hanja_name', '한자명'), ('bon_gwan', '본관'), ('generation', '세'),
-                 ('gender', '성별'), ('birth_date', '출생일'), ('death_date', '사망일'), ('note', '기록')]
+                 ('gender', '성별'), ('birth_date', '출생일'), ('death_date', '사망일'), ('note', '기록'),
+                 ('birth_cal', '출생일 양력·음력'), ('death_cal', '사망일 양력·음력')]
 
 
 def _names(person):
@@ -396,6 +443,14 @@ def merge_plan(book, family, by_number=True):
             after = person[field] if person[field] is not None else ''
             # 성별 '미상'은 모른다는 뜻이지 지우라는 뜻이 아닙니다.
             if before == after or (field == 'gender' and after == '미상') or (field == 'bon_gwan' and same_bongwan(before, after)):
+                continue
+            if field in ('birth_cal', 'death_cal'):
+                date = field.replace('_cal', '_date')
+                # 날짜가 지워지면 양력·음력도 함께 지워지므로 따로 알리지 않습니다.
+                if (person[date] or '') == '':
+                    continue
+                before, after = CAL_SHOWN[before], CAL_SHOWN[after]
+                fields.append([word, '' if before == CAL_SHOWN[''] else before, after])
                 continue
             if after == '':
                 erased.append({'name': label(old), 'word': word, 'old': before})
@@ -1183,7 +1238,7 @@ def tree_xlsx(book):
         if row['kind'] in ('spouse-ref', 'child-ref'):
             name = f'{name} → 번호 {row["pid"]}'
         if row['kind'] in ('person', 'spouse'):
-            details = [person['generation'], bongwan_cell(person['bon_gwan']), sheet_date(person['birth_date']), sheet_date(person['death_date']),
+            details = [person['generation'], bongwan_cell(person['bon_gwan']), sheet_date(person['birth_date'], person.get('birth_cal', '')), sheet_date(person['death_date'], person.get('death_cal', '')),
                        None, person['note'], person['id']]
         if row['kind'] in ('person', 'child-ref'):
             other = row.get('other')
@@ -1543,6 +1598,7 @@ def tree_family(rows, extra=()):
     # 파일에 실제로 있는 칸. 반영할 때 이 칸이 비어 있으면 족보의 내용도 지웁니다.
     present = ['korean_name', 'hanja_name', 'generation']
     present += sorted({field for field in detail.values() if field in ('bon_gwan', 'birth_date', 'death_date', 'note')})
+    present += [field.replace('_date', '_cal') for field in ('birth_date', 'death_date') if field in present]
     if kind_col is not None or 'gender' in detail.values():
         present.append('gender')
 
@@ -1630,8 +1686,10 @@ def tree_family(rows, extra=()):
         note = cells.get('note')
         person['note'] = str(note).strip() if isinstance(note, str) else _cell_text(note)
         for field, word in (('birth_date', '출생'), ('death_date', '사망')):
-            value = cells.get(field)
+            value, cal = split_cal(cells.get(field))
             parsed = text_date(value)
+            if parsed:
+                person[field.replace('_date', '_cal')] = cal
             if parsed is None:
                 add_note(person, f'{word} {_cell_text(value)}')
                 warnings.append(f'{number}행: {word}일 "{_cell_text(value)}"을(를) 날짜로 읽지 못해 기록 칸에 옮겨 적었습니다.')
@@ -1898,12 +1956,14 @@ def gedcom(book, version='2026'):
             add(2, 'TYPE', 'aka')
             add(2, 'NOTE', '漢字')
         add(1, 'SEX', {'남': 'M', '여': 'F'}.get(p['gender'], 'U'))
-        if p['birth_date']:
-            add(1, 'BIRT')
-            add(2, 'DATE', to_gedcom_date(p['birth_date']))
-        if p['death_date']:
-            add(1, 'DEAT')
-            add(2, 'DATE', to_gedcom_date(p['death_date']))
+        for tag, field in (('BIRT', 'birth_date'), ('DEAT', 'death_date')):
+            if p[field]:
+                add(1, tag)
+                add(2, 'DATE', to_gedcom_date(p[field]))
+                # GEDCOM has no lunar calendar: the date stays as written and this
+                # program's own mark says which calendar it is in. Others skip it.
+                if p.get(field.replace('_date', '_cal')) in CAL_MARK:
+                    add(2, '_CAL', {'solar': 'SOLAR', 'lunar': 'LUNAR', 'leap': 'LUNAR LEAP'}[p[field.replace('_date', '_cal')]])
         if p['note']:
             add(1, 'NOTE', p['note'])
         # The person's number in this book, so the file can come back into it (REFN is standard).
@@ -2178,6 +2238,8 @@ def gedcom_family(data):
                 parsed = from_gedcom_date(when)
                 if parsed:
                     person[field] = parsed
+                    person[field.replace('_date', '_cal')] = {'SOLAR': 'solar', 'LUNAR': 'lunar', 'LUNAR LEAP': 'leap'}.get(
+                        (_sub(event, '_CAL') or {}).get('value', '').strip().upper(), '')
                 else:
                     add_note(person, f'{word} {when}')
                     undated += 1
@@ -2209,6 +2271,7 @@ def gedcom_family(data):
             person['present'] = ['korean_name'] + [field for field, has in (
                 ('hanja_name', person['hanja_name']), ('gender', person['gender'] != '미상'),
                 ('birth_date', person['birth_date']), ('death_date', person['death_date']), ('note', person['note']),
+                ('birth_cal', person['birth_date']), ('death_cal', person['death_date']),
                 ('bon_gwan', person['bon_gwan']), ('generation', bool(generation))) if has]
         keys[node['xref']] = key
         people.append(person)

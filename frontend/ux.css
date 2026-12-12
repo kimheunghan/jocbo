@@ -2028,6 +2028,20 @@ body.view-full .zoom-bar .zoom-script {
 
 .date-control .date-box { margin: 0; }
 
+/* 양력·음력: 날짜 옆에 둡니다. 날짜가 없을 때는 흐리게 막힙니다. */
+/* 칸이 좁아 날짜·지우기 밑 줄에 둡니다. */
+.date-control:has(.date-cal) { flex-wrap: wrap; }
+
+.date-control .date-cal {
+  order: 3;
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.date-control .date-cal:disabled { opacity: .55; cursor: not-allowed; }
+.scan-row .date-control { margin-top: 0; gap: 5px; }
+
 .date-box:focus-within {
   border-color: var(--green);
   box-shadow: 0 0 0 3px #2f5d4a22;

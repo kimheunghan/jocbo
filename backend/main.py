@@ -38,7 +38,7 @@ FREE_PERSONS = 20
 users = Table('users', meta, Column('id', Integer, primary_key=True), Column('email', String(255), nullable=False, unique=True), Column('password_hash', String(255), nullable=False), Column('plan', String(10), nullable=False, server_default='free'), Column('license_key', String(100), nullable=False, server_default=''), Column('license_instance', String(100), nullable=False, server_default=''))
 sessions = Table('sessions', meta, Column('token_hash', String(64), primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('expires', Integer, nullable=False))
 books = Table('family_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('clan_name', String(200), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('branch_name', String(200), nullable=False, server_default=''), Column('volume', String(50), nullable=False, server_default=''), Column('founder', String(200), nullable=False, server_default=''), Column('page', String(50), nullable=False, server_default=''), Column('lineage', String(200), nullable=False, server_default=''), Column('page_breaks', String(200), nullable=False, server_default=''), Column('description', Text, nullable=False), Column('book_key', String(32), nullable=False, server_default=''))
-persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), CheckConstraint('generation > 0'))
+persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), Column('birth_cal', String(10), nullable=False, server_default=''), Column('death_cal', String(10), nullable=False, server_default=''), CheckConstraint('generation > 0'))
 relations = Table('relations', meta, Column('id', Integer, primary_key=True), Column('source_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('target_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('kind', String(20), nullable=False), Column('marriage_order', Integer, nullable=False, server_default='0'), Column('adopted', Integer, nullable=False, server_default='0'), UniqueConstraint('source_id', 'target_id', 'kind'), CheckConstraint('source_id <> target_id'), CheckConstraint("kind IN ('parent', 'spouse')"))
 scans = Table('scans', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
 files = Table('files', meta, Column('id', Integer, primary_key=True), Column('person_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
@@ -53,7 +53,8 @@ async def lifespan(app):
         'family_books': {'bon_gwan': 'VARCHAR(200)', 'branch_name': 'VARCHAR(200)', 'volume': 'VARCHAR(50)', 'founder': 'VARCHAR(200)',
                          'page': 'VARCHAR(50)', 'lineage': 'VARCHAR(200)', 'page_breaks': 'VARCHAR(200)',
                          'book_key': 'VARCHAR(32)'},
-        'persons': {'bon_gwan': 'VARCHAR(200)'},
+        # 생졸의 양력·음력(2026-12-12 손님 건의). 지금 있는 날짜는 ''(구분 안 함)으로 시작합니다.
+        'persons': {'bon_gwan': 'VARCHAR(200)', 'birth_cal': 'VARCHAR(10)', 'death_cal': 'VARCHAR(10)'},
         # Accounts already here take '' — no limit — since they began before it.
         'users': {'plan': 'VARCHAR(10)', 'license_key': 'VARCHAR(100)', 'license_instance': 'VARCHAR(100)'},
         # 혼인 순서(0: 등록 순서를 따름)와 입양 여부. 지금 있는 관계는 0으로 시작합니다.
@@ -160,7 +161,7 @@ class Book(Input):
 # the month and day a spouse is remembered on with no year at all. Each is kept
 # as far as it is known — 1956, 1956-03, 1956-03-02, or --03-02 without a year.
 # The check lives with the file readers, which hold dates to the same rule.
-from backend.exchange import partial_date, same_bongwan  # noqa: E402
+from backend.exchange import dated, partial_date, same_bongwan  # noqa: E402
 
 class Person(Input):
     korean_name: str = Field(min_length=1, max_length=100)
@@ -171,17 +172,25 @@ class Person(Input):
     birth_date: str = ''
     death_date: str = ''
     note: str = Field(default='', max_length=10000)
+    # 날짜가 양력인지 음력인지: '' 구분 안 함, solar 양력, lunar 음력, leap 음력 윤달.
+    birth_cal: Literal['', 'solar', 'lunar', 'leap'] = ''
+    death_cal: Literal['', 'solar', 'lunar', 'leap'] = ''
 
     @model_validator(mode='after')
     def dates(self):
+        # A calendar belongs to a date: none is kept for a date not given.
+        if not self.birth_date:
+            self.birth_cal = ''
+        if not self.death_date:
+            self.death_cal = ''
         # A day of slack, because the browser goes by its own clock and may be a
         # date ahead of this one.
         latest = (date.today() + timedelta(days=1)).isoformat()
-        for label, value in (('출생일', self.birth_date), ('사망일', self.death_date)):
+        for label, value, cal in (('출생일', self.birth_date, self.birth_cal), ('사망일', self.death_date, self.death_cal)):
             if not value:
                 continue
-            if not partial_date(value):
-                raise ValueError(f'{label}에 없는 날짜가 적혀 있습니다. 월은 1~12, 일은 그 달의 마지막 날까지입니다.')
+            if not dated(value, cal):
+                raise ValueError(f'{label}에 없는 날짜가 적혀 있습니다. 월은 1~12, 일은 그 달의 마지막 날까지(음력은 30일까지)입니다.')
             if not value.startswith('--') and value > latest[:len(value)]:
                 raise ValueError(f'{label}에 아직 오지 않은 날이 적혀 있습니다.')
         # Only as far as both are known: 1956 and 1956-03-02 do not contradict.
@@ -699,7 +708,7 @@ def add_person(bid: int, data: Person, uid=Depends(auth)):
 
 # What counts as nothing on record yet, per column. A clearer reading of a page
 # may fill these in; it may never write over something already there.
-BLANK = {'hanja_name': '', 'bon_gwan': '', 'birth_date': '', 'death_date': '', 'note': '', 'gender': '미상'}
+BLANK = {'hanja_name': '', 'bon_gwan': '', 'birth_date': '', 'death_date': '', 'note': '', 'gender': '미상', 'birth_cal': '', 'death_cal': ''}
 
 # The words a note item begins with, of which a person has one: a second 父 is a
 # misreading of the first, not news.
