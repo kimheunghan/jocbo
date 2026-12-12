@@ -106,6 +106,9 @@ def demo_only():
     with sqlite3.connect(target) as c:
         users = c.execute('select email from users').fetchall()
         people = c.execute('select count(*) from persons').fetchone()[0]
+        # 앱은 DB를 WAL로 엽니다(backend/main.py). 설치에 넣는 파일은 옆의 -wal 파일 없이도
+        # 온전하도록 보통 방식으로 되돌려 둡니다. 설치한 PC에서 처음 열 때 다시 WAL이 됩니다.
+        c.execute('PRAGMA journal_mode=DELETE')
     if users != [(DEMO[0],)] or people != 20:
         sys.exit(f'Store 판 족보가 예상과 다릅니다: {users}, 인물 {people}명')
     print('Store 판 족보: 데모 계정 하나, 예제 인물', people, '명')

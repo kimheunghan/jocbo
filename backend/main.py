@@ -32,6 +32,11 @@ if engine.dialect.name == 'sqlite':
     @event.listens_for(engine, 'connect')
     def foreign_keys(conn, _):
         conn.execute('PRAGMA foreign_keys=ON')
+        # WAL: 30만 명 족보를 저장하는 2~3분 동안 DB가 잠겨, 그 사이의 로그인·목록·프린터
+        # 요청이 모두 "database is locked"로 실패했습니다(2026-12-12 시험). WAL에서는 쓰는
+        # 동안에도 읽을 수 있고, 쓰기끼리는 30초까지 기다렸다가 이어 갑니다.
+        conn.execute('PRAGMA journal_mode=WAL')
+        conn.execute('PRAGMA busy_timeout=30000')
 meta = MetaData()
 # A free account holds up to FREE_PERSONS people across its books; adding past
 # that asks for the paid plan. An account from before this ('' plan) has no limit.

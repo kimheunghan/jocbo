@@ -579,10 +579,13 @@ function run(fn){return async e=>{try{message('');await fn(e);}catch(err){if(!er
 function formData(form){return Object.fromEntries(new FormData(form));}
 // A large book takes seconds to draw again, and the page cannot answer while it
 // does: the reader is told so first, and the notice is painted before the work.
+// 족보를 열 때와 큰 족보에서 찾을 때도 같은 알림을 띄웁니다(2026-12-12 사장님: 30만 명 족보를 열고
+// 찾는 동안 아무 표시가 없어 멈춘 줄 알았음). 열 때는 아직 받지 않은 족보라 목록의 인원 수로 봅니다.
 const DRAW_WAIT_FROM=500;
-async function drawing(task){
+async function drawing(task,text='족보를 다시 그리는 중입니다.',people=book?.persons?.length||0){
  const wait=$('#drawWait');
- if(!wait||(book?.persons?.length||0)<DRAW_WAIT_FROM)return task();
+ if(!wait||people<DRAW_WAIT_FROM||!wait.hidden)return task();
+ wait.querySelector('span').textContent=text;
  wait.hidden=false;
  await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,30)));
  try{return await task();}finally{wait.hidden=true;}
@@ -673,7 +676,9 @@ async function enter(){await api('/me');$('#search').value='';$('#auth').hidden=
  await loadBooks();}
 let bookList=[];
 function paintBookOptions(){const select=$('#bookSelect'),at=select.value;select.innerHTML=bookList.map(b=>`<option value="${b.id}">${esc(sideScriptText(b.title))}</option>`).join('');if(at)select.value=at;}
-async function loadBooks(selected){bookList=await api('/books');paintScriptToggle();paintBookOptions();if(selected)$('#bookSelect').value=selected;await refresh();}
+async function loadBooks(selected){bookList=await api('/books');paintScriptToggle();paintBookOptions();if(selected)$('#bookSelect').value=selected;await openBook();}
+function openBook(){return refresh('족보를 여는 중입니다.');}
+function refresh(text='족보를 다시 불러오는 중입니다.'){const at=bookList.find(b=>String(b.id)===$('#bookSelect').value);return drawing(fetchBook,text,Math.max(at?.people||0,String(book?.id)===$('#bookSelect').value?book.persons.length:0));}
 // 한글/漢字 changes only how the names read: the book already in hand is drawn
 // again, not fetched again — fetching 23,519 people anew took seconds of its own.
 function repaintScript(){
@@ -681,7 +686,7 @@ function repaintScript(){
  if(book){$('#bookTitle').textContent=scriptText(book.title);$('#shareBook').textContent=sideScriptText(book.title);paintBookFields();}
  paintReadings();paintBookFacts();render();renderRelations();
 }
-async function refresh(){const bid=$('#bookSelect').value;book=bid?await api('/books/'+bid):null;if(book)normalizeBookGenerations();$('#bookTitle').textContent=book?scriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
+async function fetchBook(){const bid=$('#bookSelect').value;book=bid?await api('/books/'+bid):null;if(book)normalizeBookGenerations();$('#bookTitle').textContent=book?scriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
 $('#authForm').onsubmit=run(async e=>{e.preventDefault();await api('/login','POST',formData(e.target));await enter();});
 $('#register').onclick=run(async()=>{if(!$('#authForm').reportValidity())return;const r=await api('/register','POST',formData($('#authForm')));message(r.message);});
 $('#logout').onclick=run(async()=>{await api('/logout','POST');location.reload();});
@@ -717,7 +722,7 @@ async function paintShare(){
  shareTimer=setTimeout(()=>{if(!$('#sharePanel').contains(document.activeElement))paintShare();},state.pending?2000:state.error?5000:30000);
 }
 $('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
-$('#bookSelect').onchange=run(refresh);
+$('#bookSelect').onchange=run(openBook);
 // 인물이 1만 명 아래인 족보는 입력이 멈추면 찾고, 그보다 큰 족보는 Enter나 [검색]을 눌러야 찾습니다
 // (2026-12-12 고객 의견: 큰 족보에서 글자마다 찾으면 버벅임). 칸을 비우면 어느 족보든 바로 전체로.
 const SEARCH_AS_TYPED=10000;
@@ -730,7 +735,8 @@ $('#search').oninput=()=>{
   if(q)paintSearchNotice(q,book.persons.filter(p=>searchMatches(p,q)),true);
  },250);
 };
-$('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchChanged();};
+$('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchNow();};
+function searchNow(){return searchAsTyped()?searchChanged():drawing(searchChanged,'찾는 중입니다.');}
 // Enter looks at once. The cursor stays in the box, at the end of what was typed,
 // so the next name is typed straight after Backspace; leaving the box selects the
 // words found.
@@ -738,7 +744,7 @@ $('#search').addEventListener('keydown',event=>{
  if(event.key!=='Enter'||event.isComposing)return;
  event.preventDefault();
  clearTimeout(searchTimer);
- searchChanged();
+ searchNow();
 });
 // A press inside the drawing is the reader's own sweep or drag: the words found
 // are not selected over it.
@@ -785,7 +791,7 @@ function paintSearchNotice(q,people,waiting){
  searchNotice.hidden=!q;
  if(!q)return;
  searchNotice.innerHTML=(view==='people'||waiting
-  ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length}명 중 <strong>${people.length}명</strong>`
+  ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중 <strong>${people.length.toLocaleString('ko-KR')}명</strong>`
    +(waiting?` · Enter 또는 [검색]을 누르면 ${view==='people'?'목록에 보입니다':'그 위치로 옮깁니다'}.`:'')+'</span>'
   :`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${people.length?'<strong>'+esc(displayName(people[0]).primary)+'</strong> 위치로 이동':'결과 없음'}</span>`)
   // [전체 보기] 단추는 두지 않습니다(사장님 요청): 검색 칸을 비우면 바로 전체로 돌아갑니다.
@@ -3694,11 +3700,27 @@ $('#exportOpen').onclick=run(async()=>{
  $('#exportDialog').showModal();
 });
 $('#closeExport').onclick=()=>$('#exportDialog').close();
-document.querySelectorAll('[data-export]').forEach(button=>button.onclick=()=>{
- const select=$('#exportBook'),title=select.selectedOptions[0]?.textContent.replace(/ · \d+명$/,'')||'';
- download(`/books/${select.value}/export?format=${button.dataset.export}`);
- $('#exportDialog').close();
- message(`「${title}」을(를) ${button.dataset.export==='ged'?'GEDCOM 파일':'엑셀 가계도'}로 내려받았습니다.`);
+// 30만 명 족보는 파일을 만드는 데 GEDCOM 14초, 엑셀 53초가 걸립니다(2026-12-12 시험). 만드는 동안은
+// 창 안에 돌아가는 표시와 안내를 두고, 다 받은 뒤에 저장하고 창을 닫습니다.
+const EXPORT_NOTE='파일은 내려받기 폴더에 저장됩니다.';
+document.querySelectorAll('[data-export]').forEach(button=>button.onclick=async()=>{
+ const select=$('#exportBook'),title=select.selectedOptions[0]?.textContent.replace(/ · [\d,]+명$/,'')||'';
+ const kind=button.dataset.export==='ged'?'GEDCOM 파일':'엑셀 가계도',note=$('#exportDialog .export-note');
+ const parts=[select,...document.querySelectorAll('[data-export]')];
+ parts.forEach(el=>el.disabled=true);
+ note.classList.add('export-working');
+ note.innerHTML=`<i aria-hidden="true"></i><span>「${esc(title)}」 ${kind}을 만드는 중입니다. 인물이 많으면 1분쯤 걸립니다.</span>`;
+ try{
+  const r=await fetch(`/api/books/${select.value}/export?format=${button.dataset.export}`,{credentials:'same-origin'});
+  if(!r.ok){let detail;try{detail=(await r.json()).detail;}catch{}throw Error(errorText(detail)||'파일을 만들지 못했습니다.');}
+  const header=r.headers.get('Content-Disposition')||'',named=/filename\*=UTF-8''([^;]+)/.exec(header);
+  const url=URL.createObjectURL(await r.blob()),a=document.createElement('a');
+  a.href=url;a.download=named?decodeURIComponent(named[1]):'';document.body.append(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  $('#exportDialog').close();
+  message(`「${title}」을(를) ${kind}로 내려받았습니다.`);
+ }catch(err){$('#exportDialog').close();message(err.message,'error');}
+ finally{parts.forEach(el=>el.disabled=false);note.classList.remove('export-working');note.textContent=EXPORT_NOTE;}
 });
 let importFamily=null;
 const IMPORT_FORMATS={gedcom:'GEDCOM',xlsx:'엑셀 가계도',csv:'CSV'};
