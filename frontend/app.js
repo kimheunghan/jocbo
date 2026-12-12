@@ -4115,22 +4115,28 @@ async function treePrintPages(){
    const lines=all.lines.filter(l=>l.y2>=y0&&l.y1<=y1);
    const cards=all.placedCards.filter(p=>{const a=all.pos.get(p.id);return a.y<y1&&a.y+all.nodeH>y0;});
    const rowLayout={...all,lines,placedCards:cards};
-   // 이 줄에 서 있는 카드의 가운데 x를 정렬해 두고, 칸마다 나눠 찾기로 봅니다(칸마다 모두 훑지 않음).
-   const centers=inRow.filter(a=>a.y+all.nodeH/2>=y0&&a.y+all.nodeH/2<y1).map(a=>a.x+all.nodeW/2).sort((p,q)=>p-q);
-   const standsIn=(x0,x1)=>{let lo=0,hi=centers.length;while(lo<hi){const mid=(lo+hi)>>1;if(centers[mid]<x0)lo=mid+1;else hi=mid;}return lo<centers.length&&centers[lo]<x1;};
+   // 이 줄에 서 있는 사람(카드 가운데가 이 줄 안)을 가운데 x 순으로 정렬해 두고, 칸마다 나눠 찾기로
+   // 그 칸에 선 사람 중 가장 윗세대를 봅니다(칸마다 모두 훑지 않음).
+   const standing=cards.map(p=>{const a=all.pos.get(p.id);return {x:a.x+all.nodeW/2,y:a.y+all.nodeH/2,g:p.generation};})
+    .filter(c=>c.y>=y0&&c.y<y1).sort((p,q)=>p.x-q.x);
+   const topIn=(x0,x1)=>{
+    let lo=0,hi=standing.length;
+    while(lo<hi){const mid=(lo+hi)>>1;if(standing[mid].x<x0)lo=mid+1;else hi=mid;}
+    let top=null;
+    for(let i=lo;i<standing.length&&standing[i].x<x1;i++)if(top===null||standing[i].g<top)top=standing[i].g;
+    return top;
+   };
    treeCuts(inRow.map(a=>[a.x,a.x+all.nodeW]),all.width,tw).forEach(([x0,x1],col)=>{
     // A sheet is kept when someone stands on it, not when a card's edge reaches in.
-    if(!standsIn(x0,x1))return;
-    tiles.push({part:rowLayout,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed,place:`${row+1}째 줄 · ${col+1}째 칸`});
+    const generation=topIn(x0,x1);
+    if(generation===null)return;
+    tiles.push({part:rowLayout,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed,place:`${row+1}째 줄 · ${col+1}째 칸`,generation});
    });
   }
-  // Every scale begins on the sheet of the first generation, as a 족보 is read;
-  // the rest follow row by row. At 50% the top row reaches down several
-  // generations and its leftmost sheet, far from the 시조, came first.
-  const topY=lowest(boxes.map(a=>a.y));
-  const root=boxes.find(a=>a.y===topY);
-  const at=root?tiles.findIndex(t=>root.x+all.nodeW/2>=t.x&&root.x+all.nodeW/2<t.x+t.w&&root.y+all.nodeH/2>=t.y&&root.y+all.nodeH/2<t.y+t.h):-1;
-  if(at>0)tiles.unshift(...tiles.splice(at,1));
+  // 장은 세대 순서로 놓습니다(2026-12-13 사장님: 인쇄 미리보기가 세대별 순서대로 나와야 함 — 전에는
+  // 시조 장 다음부터 큰 그림의 왼쪽에서 오른쪽으로 놓여 30만 명에서 1·2세대 다음에 6세대, 5세대,
+  // 4세대 순으로 나왔음). 장에 선 사람 중 가장 윗세대가 같으면 위 줄부터, 왼쪽부터.
+  tiles.sort((a,b)=>a.generation-b.generation||a.y-b.y||a.x-b.x);
  }
  const title=esc(scriptText(book.title))+' 가계도';
  const first=withOverview?1:0,total=tiles.length+first;
