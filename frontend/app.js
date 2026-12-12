@@ -3041,6 +3041,7 @@ function printStatus(text,tone=''){const el=$('#printStatus');el.textContent=tex
 function printBusy(on){
  $('#printDo').disabled=$('#printPdf').disabled=on;
  document.querySelectorAll('.print-layer-side select,.print-layer-side input').forEach(el=>{el.disabled=on;});
+ $('#printScale').disabled=on;
 }
 let printersAsked=null;
 async function printLoadPrinters(){
@@ -3110,6 +3111,8 @@ function openPrintLayer(kind){
  $('#printLayerInfo').textContent='';
  $('#printAllCount').textContent='';
  $('#printCurrentNo').textContent='';
+ $('#printScaleBox').hidden=kind!=='tree';
+ $('#printScale').value=String(treePrintScale());
  $('#printShow').hidden=true;
  printStatus('인쇄할 장을 만드는 중입니다…');
  printBusy(true);
@@ -3304,6 +3307,36 @@ function treePeople(ids){
  const at=treeBookOrder.at;
  return [...ids].filter(id=>at.has(id)).sort((a,b)=>at.get(a)-at.get(b)).map(id=>book.persons[at.get(id)]);
 }
+// The print scale chosen in the print window: 0 fits each branch to its sheet.
+function treePrintScale(){
+ const v=Number(localStorage.getItem('jocbo.treePrintScale'));
+ return [1,1.25,1.5].includes(v)?v:0;
+}
+// Where to cut a length into sheets: as near the sheet's end as can be without
+// running through a card, else at the sheet's end.
+function treeCuts(spans,length,size){
+ const cuts=[];let from=0;
+ while(from<length){
+  let to=from+size;
+  if(to>=length){cuts.push([from,length]);break;}
+  const inside=c=>spans.some(([a,b])=>a<c&&c<b);
+  if(inside(to)){
+   const free=spans.map(([a])=>a).filter(c=>c>from+size/3&&c<to&&!inside(c));
+   if(free.length)to=Math.max(...free);
+  }
+  cuts.push([from,to]);from=to;
+ }
+ return cuts;
+}
+// One sheet's share of a branch: only the lines and cards that reach into it.
+function treeTileHTML(layout,x,y,w,h){
+ const {width,height,lines,labels,placedCards,cardOf,pos,nodeW,nodeH}=layout;
+ const drawn=lines.filter(l=>l.x2>=x&&l.x1<=x+w&&l.y2>=y&&l.y1<=y+h).map(l=>l.html).join('');
+ const cards=placedCards.filter(p=>{const a=pos.get(p.id);return a.x+nodeW>x&&a.x<x+w&&a.y+nodeH>y&&a.y<y+h;}).map(cardOf).join('');
+ return `<div class="tree-canvas" style="width:${width}px;height:${height}px">`
+  +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${drawn}</g>${labels}</svg>`
+  +`<div class="tree-cards">${cards}</div></div>`;
+}
 function treePrintHTML(){
  // The pages are worked out, not drawn on screen one after another; what the
  // whole book says about everyone is gone through once for all of them.
@@ -3331,15 +3364,41 @@ function treePrintPages(){
  // hairline down its edge — has no whole-tree sheet; the branch sheets follow.
  const withOverview=best.scale>=0.05;
  const overviewDrawing=withOverview?treeCanvasHTML(all,true):'';
- const branches=treeBranches(sheet.width/scale-TREE_GUTTER);
- const parts=branches.map(ids=>{
-  const part=treeLayout(treePeople(ids));
-  return {html:treeCanvasHTML(part,true),w:part.width,h:part.height,levels:part.levelMarks};
- });
+ // 배율(2026-12-12 사장님 요청): 종이에 맞춤이면 갈래마다 한 장에 맞춰 줄이고, 100%·125%·150%면
+ // 그 크기 그대로 그려 한 장에 안 들어가는 갈래를 가로·세로 여러 장에 나눕니다.
+ const fixed=treePrintScale();
+ const G=TREE_GUTTER;
+ const tiles=[];
+ if(!fixed){
+  for(const ids of treeBranches(sheet.width/scale-G)){
+   const part=treeLayout(treePeople(ids));
+   // Each sheet draws its own share as large as the sheet holds it, up to
+   // twice the screen's size: a small branch no longer sits tiny in a corner.
+   tiles.push({part,x:0,y:0,w:part.width,h:part.height,zoom:Math.min(TREE_PART_LARGEST,sheet.width/(part.width+G),sheet.height/part.height)});
+  }
+ }else{
+  // The whole tree as one large drawing cut into sheets, everyone once, as a
+  // poster is printed: sheets with no one on them are left out, and each says
+  // its row and column so they can be laid side by side.
+  const tw=sheet.width/fixed-G,th=sheet.height/fixed;
+  const boxes=all.placedCards.map(p=>all.pos.get(p.id));
+  treeCuts(boxes.map(a=>[a.y,a.y+all.nodeH]),all.height,th).forEach(([y0,y1],row)=>{
+   const inRow=boxes.filter(a=>a.y<y1&&a.y+all.nodeH>y0);
+   if(!inRow.some(a=>a.y+all.nodeH/2>=y0&&a.y+all.nodeH/2<y1))return;
+   const lines=all.lines.filter(l=>l.y2>=y0&&l.y1<=y1);
+   const cards=all.placedCards.filter(p=>{const a=all.pos.get(p.id);return a.y<y1&&a.y+all.nodeH>y0;});
+   const rowLayout={...all,lines,placedCards:cards};
+   treeCuts(inRow.map(a=>[a.x,a.x+all.nodeW]),all.width,tw).forEach(([x0,x1],col)=>{
+    // A sheet is kept when someone stands on it, not when a card's edge reaches in.
+    if(!inRow.some(a=>a.x+all.nodeW/2>=x0&&a.x+all.nodeW/2<x1&&a.y+all.nodeH/2>=y0&&a.y+all.nodeH/2<y1))return;
+    tiles.push({part:rowLayout,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed,place:`${row+1}째 줄 · ${col+1}째 칸`});
+   });
+  });
+ }
  const title=esc(scriptText(book.title))+' 가계도';
- const first=withOverview?1:0,total=parts.length+first;
+ const first=withOverview?1:0,total=tiles.length+first;
  const page=`tree-page${tall?' tall':''}`;
- const head=number=>`<div class="tree-print-head"><strong>${title}</strong><span>${number} / ${total} · <span class="sheet-date"></span></span></div>`;
+ const head=(number,note='')=>`<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number} / ${total} · <span class="sheet-date"></span></span></div>`;
  const k=best.scale;
  const drawnWhole=`<div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${overviewDrawing}</div>`;
  const overview=!withOverview?'':`<section class="tree-page${best.paper===TREE_SHEET_TALL?' tall':''}">${head(1)}`
@@ -3347,19 +3406,19 @@ function treePrintPages(){
    ?`<div class="tree-turned" style="width:${Math.ceil(H*k)}px;height:${Math.ceil(W*k)}px"><div class="tree-turned-inner" style="width:${Math.ceil(W*k)}px;height:${Math.ceil(H*k)}px;transform:translateX(${Math.ceil(H*k)}px) rotate(90deg)">${drawnWhole}</div></div>`
    :drawnWhole)
   +'</section>';
- const pages=parts.map((part,index)=>{
-  const labels=part.levels.map(level=>`<span class="tree-tile-level" style="top:${level.y-14}px">${esc(level.text)}</span>`).join('');
-  // Each sheet draws its own share as large as the sheet holds it, up to
-  // twice the screen's size: a small branch no longer sits tiny in a corner.
-  const fit=Math.min(TREE_PART_LARGEST,sheet.width/(part.w+TREE_GUTTER),sheet.height/part.h);
-  return `<section class="${page}">${head(index+1+first)}<div class="tree-tile tree-tile-part" style="zoom:${fit};width:${part.w+TREE_GUTTER}px;height:${part.h}px">`
-   +`<div class="tree-tile-shift" style="left:${TREE_GUTTER}px;top:0">${part.html}</div>${labels}</div></section>`;
+ const pages=tiles.map((tile,index)=>{
+  const {part,x,y,w,h,zoom}=tile;
+  const whole=!x&&!y&&w===part.width&&h===part.height;
+  const labels=(part.levelMarks||[]).filter(level=>level.y>=y&&level.y<y+h)
+   .map(level=>`<span class="tree-tile-level" style="top:${level.y-14-y}px">${esc(level.text)}</span>`).join('');
+  const note=tile.place||'';
+  const drawing=whole?treeCanvasHTML(part,true):treeTileHTML(part,x,y,w,h);
+  return `<section class="${page}">${head(index+1+first,note)}<div class="tree-tile tree-tile-part" style="zoom:${zoom};width:${w+G}px;height:${h}px">`
+   +`<div class="tree-tile-shift" style="left:${G}px;top:0;width:${w}px;height:${h}px;overflow:hidden"><div style="position:absolute;left:${-x}px;top:${-y}px">${drawing}</div></div>${labels}</div></section>`;
  }).join('');
  return `<div class="tree-print-pages">${overview}${pages}</div>`;
 }
-$('#printTree').onclick=async()=>{
- view='tree';$('#search').value='';
- openPrintLayer('tree');
+async function treePrintBuild(){
  await nextPaint();
  document.querySelector('.tree-print-pages')?.remove();
  const pages=treePrintHTML();
@@ -3369,6 +3428,22 @@ $('#printTree').onclick=async()=>{
  stampSheets();
  document.body.classList.add('print-tree');
  printLayerReady(document.querySelectorAll('.tree-print-pages .tree-page').length);
+}
+$('#printTree').onclick=async()=>{
+ view='tree';$('#search').value='';
+ openPrintLayer('tree');
+ await treePrintBuild();
+};
+// A new scale makes the sheets again; the choice stays for the next print, and
+// the program's own browser (backend/printing.py) reads it from the same place.
+$('#printScale').onchange=async()=>{
+ try{localStorage.setItem('jocbo.treePrintScale',$('#printScale').value);}catch{}
+ if(printLayerKind!=='tree')return;
+ printBusy(true);
+ document.body.classList.add('print-waiting');
+ $('#printLayerInfo').textContent='';
+ printStatus('인쇄할 장을 만드는 중입니다…');
+ await treePrintBuild();
 };
 window.addEventListener('afterprint',()=>{
  // In the preview the pages stay, for another print or a PDF, until it is closed.

@@ -252,7 +252,11 @@ class Job:
             if tab.js('document.readyState') == 'complete':
                 break
             time.sleep(0.1)
-        tab.js('(s=>{for(const [k,v] of Object.entries(s))try{localStorage.setItem(k,v)}catch{}})(%s)' % json.dumps(self.settings))
+        # 지난 인쇄 때 넣은 설정은 지웁니다: 저장소를 남겨 두므로, 지금 창에 없는 설정(예: 가계도
+        # 카드 항목을 기본값으로 둔 창)도 지난번 값이 그대로 쓰여 장이 다르게 나뉘었습니다.
+        # 탭 여럿이 함께 하므로 모두 지웠다 넣지 않고, 이번에 없는 것만 지웁니다.
+        tab.js('(s=>{for(const k of Object.keys(localStorage))if(!(k in s))try{localStorage.removeItem(k)}catch{}'
+               'for(const [k,v] of Object.entries(s))try{localStorage.setItem(k,v)}catch{}})(%s)' % json.dumps(self.settings))
         tab.call('Page.navigate', url=self.base + '/?printing')
         for _ in range(300):
             if tab.js("typeof printPrepare==='function'&&document.readyState==='complete'"):

@@ -3039,6 +3039,31 @@ button {
   font-size: 13px;
 }
 
+/* 가계도 배율: 머리줄 오른쪽, × 앞. */
+.print-scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.print-scale[hidden] {
+  display: none;
+}
+
+.print-scale select {
+  width: auto;
+  height: 38px;
+  padding: 6px 10px;
+}
+
+.tree-print-cont {
+  color: #8a5a00;
+  font-weight: 700;
+}
+
 .print-layer-close {
   width: 40px;
   height: 40px;
