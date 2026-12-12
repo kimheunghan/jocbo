@@ -2164,7 +2164,11 @@ body.view-full .zoom-bar .zoom-script {
   body.print-tree .tree-print-pages {
     display: block;
   }
+}
 
+/* The sheets below are laid out alike on paper and in the print preview
+   (elsewhere on screen they are not shown at all). */
+@media all {
   /* A sheet sets its own margin, as the book's do, which leaves the browser
      no room to print its own head and foot (the date, the app's title). */
   .tree-page {
@@ -2993,3 +2997,120 @@ button {
 .import-notes { max-height: 160px; margin: 0; padding-left: 20px; overflow: auto; color: var(--ink-soft); font-size: 13px; }
 .import-notes li.error { color: #8f2d24; font-weight: 600; }
 .import-tree { max-height: 240px; margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--paper-sunk); font: 13px/1.6 "Noto Sans KR", "Malgun Gothic", sans-serif; white-space: pre; }
+
+/* ── 인쇄 미리보기 레이어 ─────────────────────────────── */
+/* The pages to be printed, shown in a framed layer over the dimmed app before
+   the browser's own print window is opened: a border, a head with the count
+   and the print button, and a close × at its top right (2026-12-12). */
+.print-layer {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  background: rgba(16, 24, 40, 0.55);
+}
+
+.print-layer-head {
+  position: fixed;
+  z-index: 72;
+  top: 20px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  height: 64px;
+  padding: 0 14px 0 24px;
+  border: 1px solid var(--line);
+  border-bottom-color: #d8d2c2;
+  border-radius: 12px 12px 0 0;
+  background: var(--paper-raised);
+}
+
+.print-layer-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.print-layer-info {
+  flex: 1 1 auto;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.print-layer-close {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.print-layer-close:hover {
+  background: #f1ede2;
+}
+
+@media screen {
+  body.print-preview {
+    overflow: hidden;
+  }
+
+  /* The book's own frame becomes the layer's body: the sheets as they print,
+     zoom and drag as before. */
+  body.print-preview .zoom-scroll {
+    position: fixed;
+    z-index: 71;
+    top: 84px;
+    left: 20px;
+    right: 20px;
+    bottom: 20px;
+    height: auto !important;
+    max-height: none !important;
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    background: #e7e3d7;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  }
+
+  body.print-preview .frame-resizer {
+    display: none;
+  }
+
+  body.print-preview.print-tree .zoom-scroll {
+    display: none;
+  }
+
+  body.print-preview .tree-print-pages {
+    position: fixed;
+    z-index: 71;
+    top: 84px;
+    left: 20px;
+    right: 20px;
+    bottom: 20px;
+    display: block;
+    overflow: auto;
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    background: #e7e3d7;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  }
+
+  body.print-preview .tree-print-pages .tree-page {
+    margin: 0 auto 24px;
+    background: #fff;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  }
+}
+
+@media print {
+  .print-layer {
+    display: none !important;
+  }
+}

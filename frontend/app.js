@@ -3023,15 +3023,44 @@ $('#relationForm').onsubmit=e=>{
  if(!id){message('기준 인물 선택 필요','error');return;}
  addRelative(form.elements.kind.value,id);
 };
-// Every sheet has to be made before the paper is: the redraw notice stays up
-// until the last one is in.
+// 인쇄 미리보기(2026-12-12 사장님 요청): 인쇄 단추를 누르면 브라우저의 흰 인쇄 창이 바로
+// 뜨지 않고, 앱 안의 레이어 팝업에 인쇄될 장이 먼저 보입니다. 테두리가 있고 맨 위 오른쪽에
+// × 닫기가 있으며(Esc도), [인쇄 / PDF 저장]을 눌러야 브라우저 인쇄 창이 열립니다.
+let printLayerKind=null;
+function openPrintLayer(kind){
+ printLayerKind=kind;
+ $('#printLayerTitle').textContent=kind==='tree'?'가계도 인쇄 / PDF':'족보책 인쇄 / PDF';
+ $('#printLayerInfo').textContent='인쇄할 장을 만드는 중입니다…';
+ $('#printLayerGo').disabled=true;
+ $('#printLayer').hidden=false;
+ document.body.classList.add('print-preview');
+ $('#printLayerClose').focus();
+}
+function printLayerReady(count){
+ $('#printLayerInfo').textContent=`모두 ${count}장 · A4`;
+ $('#printLayerGo').disabled=false;
+}
+function closePrintLayer(){
+ if(!printLayerKind)return;
+ printLayerKind=null;
+ $('#printLayer').hidden=true;
+ document.body.classList.remove('print-preview','print-tree');
+ document.querySelector('.tree-print-pages')?.remove();
+}
+$('#printLayerClose').onclick=closePrintLayer;
+$('#printLayerGo').onclick=()=>{stampSheets();window.print();};
+document.addEventListener('keydown',event=>{
+ if(event.key==='Escape'&&printLayerKind&&!document.querySelector('dialog[open]')){event.preventDefault();closePrintLayer();}
+});
+const nextPaint=()=>new Promise(done=>requestAnimationFrame(()=>setTimeout(done,30)));
+// Every sheet has to be made before the paper is: the button waits until the
+// last one is in, and the sheets show in the layer meanwhile.
 $('#print').onclick=async()=>{
  view='book';$('#search').value='';
- const wait=$('#drawWait');
- wait.hidden=false;
- await new Promise(done=>requestAnimationFrame(()=>setTimeout(done,30)));
- try{render();await bookReady;}finally{wait.hidden=true;}
- stampSheets();window.print();
+ openPrintLayer('book');
+ await nextPaint();
+ render();await bookReady;
+ if(printLayerKind==='book')printLayerReady(document.querySelectorAll('#view .book-sheet').length);
 };
 // The tree goes on one landscape sheet, shrunk to fit whatever its size, with
 // the book's name and the moment of printing above it. The + handles and the
@@ -3138,44 +3167,54 @@ function treePrintPages(){
  // turned a quarter clockwise to lie along the sheet's length, the eldest
  // generation at the right and the line running on leftward, as a 족보 is
  // read.
- const paper=TREE_SHEET_TALL,turned=W>H;
+ // The browser prints every page on the paper of the first: the whole tree
+ // goes on a sheet lying the same way as the sheets after it (a standing one
+ // made them print shrunk into its top corner), turned where it runs across it.
+ const paper=sheet,turned=(paper.height>paper.width)===(W>H);
  const best={paper,turned,scale:turned?Math.min(paper.width/H,paper.height/W,1):Math.min(paper.width/W,paper.height/H,1)};
- const overviewDrawing=treeCanvasHTML(all,true);
+ // A tree too large for one sheet to show anything — 5,181 people came out a
+ // hairline down its edge — has no whole-tree sheet; the branch sheets follow.
+ const withOverview=best.scale>=0.05;
+ const overviewDrawing=withOverview?treeCanvasHTML(all,true):'';
  const branches=treeBranches(sheet.width/scale-TREE_GUTTER);
  const parts=branches.map(ids=>{
   const part=treeLayout(treePeople(ids));
   return {html:treeCanvasHTML(part,true),w:part.width,h:part.height,levels:part.levelMarks};
  });
  const title=esc(scriptText(book.title))+' 가계도';
- const total=parts.length+1;
+ const first=withOverview?1:0,total=parts.length+first;
  const page=`tree-page${tall?' tall':''}`;
  const head=number=>`<div class="tree-print-head"><strong>${title}</strong><span>${number} / ${total} · <span class="sheet-date"></span></span></div>`;
  const k=best.scale;
  const drawnWhole=`<div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${overviewDrawing}</div>`;
- const overview=`<section class="tree-page${best.paper===TREE_SHEET_TALL?' tall':''}">${head(1)}`
+ const overview=!withOverview?'':`<section class="tree-page${best.paper===TREE_SHEET_TALL?' tall':''}">${head(1)}`
   +(best.turned
    ?`<div class="tree-turned" style="width:${Math.ceil(H*k)}px;height:${Math.ceil(W*k)}px"><div class="tree-turned-inner" style="width:${Math.ceil(W*k)}px;height:${Math.ceil(H*k)}px;transform:translateX(${Math.ceil(H*k)}px) rotate(90deg)">${drawnWhole}</div></div>`
    :drawnWhole)
   +'</section>';
  const pages=parts.map((part,index)=>{
   const labels=part.levels.map(level=>`<span class="tree-tile-level" style="top:${level.y-14}px">${esc(level.text)}</span>`).join('');
-  return `<section class="${page}">${head(index+2)}<div class="tree-tile tree-tile-part" style="zoom:${scale};width:${part.w+TREE_GUTTER}px;height:${part.h}px">`
+  return `<section class="${page}">${head(index+1+first)}<div class="tree-tile tree-tile-part" style="zoom:${scale};width:${part.w+TREE_GUTTER}px;height:${part.h}px">`
    +`<div class="tree-tile-shift" style="left:${TREE_GUTTER}px;top:0">${part.html}</div>${labels}</div></section>`;
  }).join('');
  return `<div class="tree-print-pages">${overview}${pages}</div>`;
 }
-$('#printTree').onclick=()=>{
+$('#printTree').onclick=async()=>{
  view='tree';$('#search').value='';
+ openPrintLayer('tree');
+ await nextPaint();
  document.querySelector('.tree-print-pages')?.remove();
  const pages=treePrintHTML();
- if(!pages)return;
+ if(printLayerKind!=='tree')return;
+ if(!pages){closePrintLayer();message('인쇄할 인물이 없습니다.','error');return;}
  $('#view').insertAdjacentHTML('beforeend',pages);
  stampSheets();
  document.body.classList.add('print-tree');
- window.print();
+ printLayerReady(document.querySelectorAll('.tree-print-pages .tree-page').length);
 };
 window.addEventListener('afterprint',()=>{
- if(!document.body.classList.contains('print-tree'))return;
+ // In the preview the pages stay, for another print or a PDF, until it is closed.
+ if(printLayerKind||!document.body.classList.contains('print-tree'))return;
  document.body.classList.remove('print-tree');
  document.querySelector('.tree-print-pages')?.remove();
 });
