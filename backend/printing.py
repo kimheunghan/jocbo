@@ -1,0 +1,333 @@
+"""인쇄 / PDF 저장을 이 PC에서 직접 합니다(2026-12-12).
+
+브라우저 인쇄 창(window.print)은 앱 창 위에 또 하나의 창을 띄우고, 미리보기를 만드는
+데 557장에 약 110초가 걸렸습니다. 여기서는 화면 밖(headless) 브라우저 하나에 탭 몇 개를
+열어 장을 나눠 동시에 PDF로 만들고, 하나로 합쳐 다운로드 폴더에 저장하거나 고른
+프린터로 보냅니다. 앱 창에는 앱의 인쇄 창 하나만 보입니다.
+
+설치판처럼 서버가 이 PC에서 돌 때(Windows, 127.0.0.1)만 씁니다.
+"""
+import base64
+import ctypes
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import urllib.request
+import uuid
+from pathlib import Path
+
+CHUNK = 30            # 한 번에 PDF로 만드는 장 수: 작을수록 진행이 자주 보입니다.
+NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
+
+
+def browser():
+    """화면 밖 브라우저: 크롬, 없으면 엣지(desktop/launcher.py 와 같은 순서)."""
+    bases = [os.environ.get(name) for name in ('ProgramFiles', 'ProgramFiles(x86)', 'LOCALAPPDATA')]
+    places = [Path(base) / 'Google' / 'Chrome' / 'Application' / 'chrome.exe' for base in bases if base]
+    places += [Path(base) / 'Microsoft' / 'Edge' / 'Application' / 'msedge.exe' for base in bases if base]
+    return next((str(p) for p in places if p.exists()), None)
+
+
+def sumatra():
+    """프린터로 보내는 SumatraPDF: 설치 폴더(앱과 같은 곳)의 tools 에 함께 들어 있습니다."""
+    root = Path(sys.executable).resolve().parent
+    for place in (root / 'tools' / 'SumatraPDF.exe', root.parent / 'tools' / 'SumatraPDF.exe',
+                  Path(__file__).resolve().parents[1] / 'tools' / 'SumatraPDF.exe'):
+        if place.exists():
+            return str(place)
+    return None
+
+
+def available(client_host):
+    return os.name == 'nt' and client_host in ('127.0.0.1', '::1', 'localhost') and browser() is not None
+
+
+def printers():
+    """이 PC의 프린터와 기본 프린터. 'Microsoft Print to PDF' 같은 파일 프린터도 그대로 둡니다."""
+    script = ('Get-CimInstance Win32_Printer | Select-Object Name,Default | ConvertTo-Json -Compress')
+    try:
+        out = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-Command',
+                              '[Console]::OutputEncoding=[Text.Encoding]::UTF8;' + script],
+                             capture_output=True, timeout=20, creationflags=NO_WINDOW).stdout.decode('utf-8', 'replace').strip()
+        rows = json.loads(out) if out else []
+    except Exception:
+        return []
+    rows = rows if isinstance(rows, list) else [rows]
+    return [{'name': r['Name'], 'default': bool(r.get('Default'))} for r in rows if r.get('Name')]
+
+
+def downloads():
+    """다운로드 폴더(사용자가 옮겨 두었으면 옮긴 곳)."""
+    if os.name == 'nt':
+        try:
+            guid = (ctypes.c_byte * 16).from_buffer_copy(uuid.UUID('374DE290-123F-4565-9164-39C4925E467B').bytes_le)
+            path = ctypes.c_wchar_p()
+            if ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(guid), 0, None, ctypes.byref(path)) == 0:
+                found = Path(path.value)
+                ctypes.windll.ole32.CoTaskMemFree(path)
+                if found.is_dir():
+                    return found
+        except Exception:
+            pass
+    return Path.home() / 'Downloads'
+
+
+def free_name(folder, stem):
+    stem = re.sub(r'[\\/:*?"<>|]+', ' ', stem).strip() or '족보'
+    target = folder / f'{stem}.pdf'
+    n = 2
+    while target.exists():
+        target = folder / f'{stem} ({n}).pdf'
+        n += 1
+    return target
+
+
+def page_list(text, total):
+    """'1-5, 8' → [1,2,3,4,5,8]. 비었으면 모든 장. 범위를 벗어나면 ValueError."""
+    if not str(text or '').strip():
+        return list(range(1, total + 1))
+    pages = []
+    for part in re.split(r'[,\s]+', str(text).strip()):
+        if not part:
+            continue
+        m = re.fullmatch(r'(\d+)(?:-(\d+))?', part)
+        if not m:
+            raise ValueError(f'페이지를 알아볼 수 없습니다: {part} (예: 1-5, 8)')
+        a, b = int(m.group(1)), int(m.group(2) or m.group(1))
+        if a < 1 or b > total or a > b:
+            raise ValueError(f'페이지는 1부터 {total}까지입니다: {part}')
+        pages.extend(range(a, b + 1))
+    seen = set()
+    return [p for p in pages if not (p in seen or seen.add(p))]
+
+
+def chunks(pages, parts=1):
+    """연속한 장끼리 printToPDF 한 번 분량으로. 한 번 부를 때마다 브라우저가 문서 전체를
+    다시 배치하므로(557장에서 30장씩 19번 → 150초) 잘게 나누지 않고 탭마다 두 덩이 정도로."""
+    size = max(CHUNK, -(-len(pages) // max(1, parts)))
+    runs, start = [], 0
+    for i in range(1, len(pages) + 1):
+        if i == len(pages) or pages[i] != pages[i - 1] + 1 or i - start == size:
+            runs.append(pages[start:i])
+            start = i
+    return runs
+
+
+class Tab:
+    def __init__(self, port):
+        import websocket
+        req = urllib.request.Request(f'http://127.0.0.1:{port}/json/new?about:blank', method='PUT')
+        info = json.loads(urllib.request.urlopen(req, timeout=20).read())
+        self.ws = websocket.create_connection(info['webSocketDebuggerUrl'], timeout=600, suppress_origin=True)
+        self.n = 0
+
+    def call(self, method, **params):
+        self.n += 1
+        self.ws.send(json.dumps({'id': self.n, 'method': method, 'params': params}))
+        while True:
+            m = json.loads(self.ws.recv())
+            if m.get('id') == self.n:
+                if 'error' in m:
+                    raise RuntimeError(m['error'].get('message', 'error'))
+                return m.get('result', {})
+
+    def js(self, expr):
+        r = self.call('Runtime.evaluate', expression=expr, awaitPromise=True, returnByValue=True)
+        if 'exceptionDetails' in r:
+            raise RuntimeError(r['exceptionDetails'].get('exception', {}).get('description') or 'script error')
+        return r.get('result', {}).get('value')
+
+    def close(self):
+        try:
+            self.ws.close()
+        except Exception:
+            pass
+
+
+class Job:
+    def __init__(self, base, token, kind, book_id, title, settings, pages, target, printer, copies):
+        self.id = uuid.uuid4().hex
+        self.base, self.token, self.kind, self.book_id = base.rstrip('/'), token, kind, book_id
+        self.title, self.settings, self.pages_text = title, settings, pages
+        self.target, self.printer, self.copies = target, printer, copies
+        self.stage, self.done, self.total, self.file, self.error = 'start', 0, 0, '', ''
+        self.cancelled = False
+        self.proc = None
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def state(self):
+        return {'id': self.id, 'stage': self.stage, 'done': self.done, 'total': self.total,
+                'file': self.file, 'error': self.error}
+
+    def cancel(self):
+        self.cancelled = True
+        self.stop_browser()
+
+    def stop_browser(self):
+        if self.proc and self.proc.poll() is None:
+            subprocess.run(['taskkill', '/F', '/T', '/PID', str(self.proc.pid)], capture_output=True, creationflags=NO_WINDOW)
+
+    def prepare(self, tab):
+        """탭에 앱을 열고, 화면에서 쓰던 표기·보기 설정 그대로 인쇄할 장을 만듭니다."""
+        tab.call('Network.enable')
+        tab.call('Network.setCookie', name='session', value=self.token, url=self.base)
+        tab.call('Page.enable')
+        # 설정은 같은 주소의 저장소에 먼저 넣고 앱을 엽니다(가벼운 그림 한 장으로).
+        tab.call('Page.navigate', url=self.base + '/icon.png')
+        for _ in range(100):
+            if tab.js('document.readyState') == 'complete':
+                break
+            time.sleep(0.1)
+        tab.js('(s=>{for(const [k,v] of Object.entries(s))try{localStorage.setItem(k,v)}catch{}})(%s)' % json.dumps(self.settings))
+        tab.call('Page.navigate', url=self.base + '/?printing')
+        for _ in range(300):
+            if tab.js("typeof printPrepare==='function'&&document.readyState==='complete'"):
+                break
+            time.sleep(0.1)
+        return int(tab.js(f"printPrepare({json.dumps(self.kind)},{int(self.book_id)})") or 0)
+
+    def run(self):
+        # 한 번에 하나만: 같은 브라우저 저장소(글꼴을 담아 둔 곳)를 씁니다.
+        with RUNNING:
+            self.work()
+
+    def work(self):
+        # 저장소는 남겨 둡니다: 족보 글꼴(Noto Serif KR 조각들)을 처음 한 번만 받고, 다음
+        # 인쇄부터는 담아 둔 것을 씁니다(새 저장소마다 받느라 2장에 26초가 걸렸음).
+        profile = Path(tempfile.gettempdir()) / 'jocbo-print-browser'
+        profile.mkdir(exist_ok=True)
+        port_file = profile / 'DevToolsActivePort'
+        try:
+            port_file.unlink(missing_ok=True)
+            self.stage = 'prepare'
+            self.proc = subprocess.Popen([browser(), '--headless=new', '--remote-debugging-port=0',
+                                          f'--user-data-dir={profile}', '--no-first-run', '--no-default-browser-check',
+                                          '--disable-extensions', 'about:blank'],
+                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+            for _ in range(200):
+                if port_file.exists() and port_file.read_text().strip():
+                    break
+                time.sleep(0.1)
+            port = int(port_file.read_text().split()[0])
+            # 탭 몇 개를 한꺼번에 열어 같은 장을 만들어 두고, 장을 나눠 PDF로 만듭니다.
+            # 탭 수: CPU 절반까지, 최대 4개.
+            workers = max(1, min(4, (os.cpu_count() or 2) // 2))
+            tabs, counts, failure = [None] * workers, [0] * workers, []
+
+            def open_tab(i):
+                try:
+                    t = Tab(port)
+                    counts[i] = self.prepare(t)
+                    tabs[i] = t
+                except Exception as e:
+                    failure.append(e)
+            ths = [threading.Thread(target=open_tab, args=(i,)) for i in range(workers)]
+            [t.start() for t in ths]
+            [t.join() for t in ths]
+            tabs_all = tabs
+            tabs = [t for t in tabs if t]
+            if self.cancelled:
+                return
+            if not tabs:
+                raise failure[0] if failure else RuntimeError('인쇄할 장을 만들지 못했습니다.')
+            # 탭마다 같은 장 수여야 합니다: 다르게 나온 탭은 쓰지 않습니다.
+            ready = [(t, counts[i]) for i, t in enumerate(tabs_all) if t]
+            self.total = max(n for _, n in ready)
+            tabs = [t for t, n in ready if n == self.total]
+            if not self.total:
+                raise RuntimeError('인쇄할 장이 없습니다.')
+            pages = page_list(self.pages_text, self.total)
+            runs = chunks(pages, len(tabs))
+            self.total = len(pages)
+            self.stage = 'pdf'
+            parts = [None] * len(runs)
+            queue = list(range(len(runs)))
+            lock = threading.Lock()
+            failure = []
+            tabs = tabs[:max(1, len(runs))]
+
+            def work(tab):
+                while not self.cancelled and not failure:
+                    with lock:
+                        if not queue:
+                            return
+                        i = queue.pop(0)
+                    run = runs[i]
+                    try:
+                        r = tab.call('Page.printToPDF', preferCSSPageSize=True, printBackground=True,
+                                     pageRanges=f'{run[0]}-{run[-1]}', transferMode='ReturnAsBase64')
+                    except Exception as e:
+                        failure.append(e)
+                        return
+                    parts[i] = base64.b64decode(r['data'])
+                    with lock:
+                        self.done += len(run)
+            ths = [threading.Thread(target=work, args=(t,)) for t in tabs]
+            [t.start() for t in ths]
+            [t.join() for t in ths]
+            for t in tabs:
+                t.close()
+            self.stop_browser()
+            if self.cancelled:
+                return
+            if failure:
+                raise failure[0]
+            self.stage = 'save'
+            from pypdf import PdfWriter
+            import io
+            writer = PdfWriter()
+            for part in parts:
+                writer.append(io.BytesIO(part))
+            if self.target == 'pdf':
+                folder = downloads()
+                folder.mkdir(parents=True, exist_ok=True)
+                path = free_name(folder, self.title)
+            else:
+                path = Path(tempfile.gettempdir()) / f'jocbo-print-{self.id}.pdf'
+            with open(path, 'wb') as f:
+                writer.write(f)
+            self.file = str(path)
+            if self.target == 'printer':
+                self.stage = 'printing'
+                tool = sumatra()
+                if not tool:
+                    raise RuntimeError('프린터로 보내는 도구가 없습니다. 우리의 족보를 다시 설치해 주십시오.')
+                args = [tool, '-print-to', self.printer, '-print-settings', f'{max(1, int(self.copies))}x,noscale', '-silent', '-exit-when-done', str(path)]
+                done = subprocess.run(args, capture_output=True, timeout=1800, creationflags=NO_WINDOW)
+                if done.returncode != 0:
+                    raise RuntimeError('프린터로 보내지 못했습니다. 프린터가 켜져 있는지 확인해 주십시오.')
+                try:
+                    os.remove(path)
+                except OSError:
+                    pass
+                self.file = ''
+            self.stage = 'done'
+        except Exception as e:
+            if not self.cancelled:
+                self.error = str(e) or '인쇄하지 못했습니다.'
+                self.stage = 'error'
+        finally:
+            self.stop_browser()
+
+
+JOBS = {}
+RUNNING = threading.Lock()
+
+
+def start(**kw):
+    job = Job(**kw)
+    JOBS[job.id] = job
+    for old in [k for k, j in JOBS.items() if j.stage in ('done', 'error') and k != job.id][:-10]:
+        JOBS.pop(old, None)
+    return job
+
+
+def reveal(path):
+    if os.name == 'nt' and path and Path(path).exists():
+        subprocess.Popen(['explorer', '/select,', str(path)])

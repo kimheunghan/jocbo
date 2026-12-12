@@ -24,3 +24,6 @@ build/
 .netlify
 
 .claude/settings.local.json
+
+# 프린터로 보내는 SumatraPDF: 빌드할 때 받아 넣습니다(desktop/build.py).
+tools/

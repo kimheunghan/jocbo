@@ -1041,6 +1041,63 @@ def remove_file(fid: int, uid=Depends(auth)):
     (UPLOADS / row['storage_key']).unlink(missing_ok=True)
     return {'ok': True}
 
+# ── 인쇄 / PDF 저장(backend/printing.py) ────────────────────────
+class PrintJob(BaseModel):
+    kind: Literal['book', 'tree']
+    book_id: int
+    target: Literal['pdf', 'printer']
+    printer: str = Field('', max_length=300)
+    copies: int = Field(1, ge=1, le=99)
+    pages: str = Field('', max_length=200)
+    settings: dict[str, str] = {}
+
+def printing_here(request: Request):
+    from backend import printing
+    if not printing.available(request.client.host if request.client else ''):
+        raise HTTPException(404, '이 PC에서는 앱이 직접 인쇄할 수 없습니다.')
+    return printing
+
+@app.get('/api/print/printers')
+def print_printers(request: Request, uid=Depends(auth)):
+    printing = printing_here(request)
+    return {'printers': printing.printers(), 'printer_tool': printing.sumatra() is not None}
+
+@app.post('/api/print')
+def print_start(data: PrintJob, request: Request, uid=Depends(auth)):
+    printing = printing_here(request)
+    with engine.connect() as c:
+        row = own_book(c, data.book_id, uid)
+    if data.target == 'printer' and not data.printer:
+        raise HTTPException(400, '프린터를 골라 주십시오.')
+    title = f"{row['title']} {'가계도' if data.kind == 'tree' else '족보책'}"
+    settings = {k: v for k, v in data.settings.items() if k.startswith('jocbo.')}
+    job = printing.start(base=str(request.base_url), token=request.cookies.get('session', ''), kind=data.kind,
+                         book_id=data.book_id, title=title, settings=settings, pages=data.pages,
+                         target=data.target, printer=data.printer, copies=data.copies)
+    return job.state()
+
+@app.get('/api/print/{job_id}')
+def print_state(job_id: str, request: Request, uid=Depends(auth)):
+    job = printing_here(request).JOBS.get(job_id)
+    if not job:
+        raise HTTPException(404, '인쇄 작업을 찾을 수 없습니다.')
+    return job.state()
+
+@app.delete('/api/print/{job_id}')
+def print_cancel(job_id: str, request: Request, uid=Depends(auth)):
+    job = printing_here(request).JOBS.get(job_id)
+    if job and job.stage not in ('done', 'error'):
+        job.cancel()
+    return {'ok': True}
+
+@app.post('/api/print/{job_id}/show')
+def print_show(job_id: str, request: Request, uid=Depends(auth)):
+    printing = printing_here(request)
+    job = printing.JOBS.get(job_id)
+    if job and job.file:
+        printing.reveal(job.file)
+    return {'ok': True}
+
 class FreshStatic(StaticFiles):
     """Ask the browser to revalidate every file.
 

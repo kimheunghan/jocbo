@@ -3065,7 +3065,7 @@ button {
     position: fixed;
     z-index: 71;
     top: 84px;
-    left: 20px;
+    left: 320px;
     right: 20px;
     bottom: 20px;
     height: auto !important;
@@ -3095,7 +3095,7 @@ button {
     position: fixed;
     z-index: 71;
     top: 84px;
-    left: 20px;
+    left: 320px;
     right: 20px;
     bottom: 20px;
     display: block;
@@ -3112,6 +3112,102 @@ button {
     margin: 0 auto 24px;
     background: #fff;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  }
+}
+
+/* The left of the window: printer, copies, pages, and the two ways out. */
+.print-layer-side {
+  position: fixed;
+  z-index: 72;
+  top: 84px;
+  left: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-sizing: border-box;
+  width: 300px;
+  padding: 22px 20px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-right-color: #d8d2c2;
+  border-radius: 0 0 0 12px;
+  background: var(--paper-raised);
+}
+
+.print-layer-side label,
+.print-layer-side fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.print-layer-side legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.print-layer-side .print-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.print-layer-side .print-choice input[type="radio"] {
+  width: auto;
+  margin: 0;
+}
+
+#printCopies {
+  width: 90px;
+}
+
+#printRange {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.print-side-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.print-side-actions button {
+  padding: 12px;
+  font-size: 15px;
+}
+
+.print-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+.print-status.error {
+  color: #a3261b;
+  font-weight: 700;
+}
+
+.print-status.done {
+  color: #1d5a33;
+  font-weight: 700;
+}
+
+@media screen {
+  /* While the tree's sheets are made, nothing of the view behind shows in the
+     window; the status at the left says what is happening. */
+  body.print-preview.print-tree .zoom-scroll {
+    display: none;
   }
 }
 

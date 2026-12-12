@@ -650,7 +650,11 @@ function validDate(value){
  return parsed.getUTCFullYear()===year&&parsed.getUTCMonth()===month-1&&parsed.getUTCDate()===day;
 }
 async function enter(){await api('/me');$('#search').value='';$('#auth').hidden=true;$('#workspace').hidden=false;$('#logout').hidden=false;// The readings are wanted the moment the workspace opens, not after a click.
- await loadHanjaDict().catch(()=>{});await loadBooks();}
+ await loadHanjaDict().catch(()=>{});
+ // Opened by the program only to print (backend/printing.py): printPrepare opens
+ // the one book wanted, so the first book is not opened and drawn for nothing.
+ if(new URLSearchParams(location.search).has('printing'))return;
+ await loadBooks();}
 let bookList=[];
 function paintBookOptions(){const select=$('#bookSelect'),at=select.value;select.innerHTML=bookList.map(b=>`<option value="${b.id}">${esc(sideScriptText(b.title))}</option>`).join('');if(at)select.value=at;}
 async function loadBooks(selected){bookList=await api('/books');paintScriptToggle();paintBookOptions();if(selected)$('#bookSelect').value=selected;await refresh();}
@@ -3027,29 +3031,118 @@ $('#relationForm').onsubmit=e=>{
 // 인쇄 미리보기(2026-12-12 사장님 요청): 인쇄 단추를 누르면 브라우저의 흰 인쇄 창이 바로
 // 뜨지 않고, 앱 안의 레이어 팝업에 인쇄될 장이 먼저 보입니다. 테두리가 있고 맨 위 오른쪽에
 // × 닫기가 있으며(Esc도), [인쇄 / PDF 저장]을 눌러야 브라우저 인쇄 창이 열립니다.
-let printLayerKind=null;
+// 인쇄 창 하나에서 끝납니다(2026-12-12 사장님: 창 위에 창 금지). 설치판은 프로그램이
+// 직접 PDF를 만들어 다운로드 폴더에 저장하거나 고른 프린터로 보내므로 브라우저 인쇄 창은
+// 뜨지 않습니다(backend/printing.py). 그렇게 할 수 없는 곳에서만 브라우저 인쇄를 씁니다.
+let printLayerKind=null,printDirect=null,printJob=null,printTimer=null;
+function printStatus(text,tone=''){const el=$('#printStatus');el.textContent=text;el.className='print-status'+(tone?' '+tone:'');}
+function printBusy(on){
+ $('#printDo').disabled=$('#printPdf').disabled=on;
+ document.querySelectorAll('.print-layer-side select,.print-layer-side input').forEach(el=>{el.disabled=on;});
+}
+let printersAsked=null;
+async function printLoadPrinters(){
+ // Asked once; the list takes Windows a second or two.
+ printersAsked=printersAsked||api('/print/printers').then(found=>found,()=>false);
+ printDirect=await printersAsked;
+ const direct=!!printDirect;
+ $('#printPrinterBox').hidden=$('#printCopiesBox').hidden=$('#printPagesBox').hidden=!direct||!printDirect.printers.length;
+ if(direct){
+  const list=printDirect.printers;
+  $('#printPrinter').innerHTML=list.map(p=>`<option value="${esc(p.name)}"${p.default?' selected':''}>${esc(p.name)}</option>`).join('');
+  $('#printDo').hidden=!list.length||!printDirect.printer_tool;
+ }else $('#printDo').hidden=false;
+}
 function openPrintLayer(kind){
  printLayerKind=kind;
  $('#printLayerTitle').textContent=kind==='tree'?'가계도 인쇄 / PDF':'족보책 인쇄 / PDF';
- $('#printLayerInfo').textContent='인쇄할 장을 만드는 중입니다…';
- $('#printLayerGo').disabled=true;
+ $('#printLayerInfo').textContent='';
+ $('#printAllCount').textContent='';
+ $('#printShow').hidden=true;
+ printStatus('인쇄할 장을 만드는 중입니다…');
+ printBusy(true);
  $('#printLayer').hidden=false;
  document.body.classList.add('print-preview');
+ // The view behind may still be the other one while the sheets are made: the
+ // book's frame showed under 가계도 인쇄 until the tree's sheets were in.
+ document.body.classList.toggle('print-tree',kind==='tree');
+ document.body.classList.toggle('print-waiting',true);
  $('#printLayerClose').focus();
+ printLoadPrinters();
 }
 function printLayerReady(count){
  $('#printLayerInfo').textContent=`모두 ${count}장 · A4`;
- $('#printLayerGo').disabled=false;
+ $('#printAllCount').textContent=`(${count}장)`;
+ document.body.classList.remove('print-waiting');
+ printStatus('');
+ printBusy(false);
 }
 function closePrintLayer(){
  if(!printLayerKind)return;
+ // A print or PDF still being made stops with the window.
+ if(printJob){api('/print/'+printJob,'DELETE').catch(()=>{});printJob=null;}
+ clearTimeout(printTimer);
  printLayerKind=null;
  $('#printLayer').hidden=true;
- document.body.classList.remove('print-preview','print-tree');
+ document.body.classList.remove('print-preview','print-tree','print-waiting');
  document.querySelector('.tree-print-pages')?.remove();
 }
 $('#printLayerClose').onclick=closePrintLayer;
-$('#printLayerGo').onclick=()=>{stampSheets();window.print();};
+$('#printRange').addEventListener('focus',()=>{document.querySelector('[name=printPages][value=some]').checked=true;});
+async function startPrint(target){
+ await printLoadPrinters();
+ if(!printDirect){stampSheets();window.print();return;}
+ const some=document.querySelector('[name=printPages]:checked').value==='some';
+ const pages=some?$('#printRange').value.trim():'';
+ if(some&&!pages){printStatus('인쇄할 페이지를 적어 주십시오. 예: 1-5, 8','error');$('#printRange').focus();return;}
+ const settings={};
+ for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith('jocbo.'))settings[key]=localStorage.getItem(key);}
+ const copies=Math.min(99,Math.max(1,Number($('#printCopies').value)||1));
+ $('#printShow').hidden=true;
+ printBusy(true);
+ printStatus('준비하는 중입니다…');
+ let job;
+ try{job=await api('/print','POST',{kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings});}
+ catch(err){printBusy(false);printStatus(err.message,'error');return;}
+ printJob=job.id;
+ const watch=async()=>{
+  if(printJob!==job.id)return;
+  let s;
+  try{s=await api('/print/'+job.id);}catch(err){printBusy(false);printStatus(err.message,'error');printJob=null;return;}
+  if(s.stage==='error'){printBusy(false);printStatus(s.error,'error');printJob=null;return;}
+  if(s.stage==='done'){
+   printBusy(false);printJob=null;
+   if(target==='pdf'){printStatus(`저장했습니다 · ${s.file}`,'done');$('#printShow').hidden=false;$('#printShow').onclick=()=>api(`/print/${job.id}/show`,'POST').catch(()=>{});}
+   else printStatus(`프린터로 보냈습니다 · ${s.total}장${copies>1?` × ${copies}부`:''}`,'done');
+   return;
+  }
+  printStatus(s.stage==='pdf'?`PDF 만드는 중 · ${s.done} / ${s.total}장`:s.stage==='save'?'PDF를 하나로 묶는 중입니다…':s.stage==='printing'?'프린터로 보내는 중입니다…':'준비하는 중입니다…');
+  printTimer=setTimeout(watch,400);
+ };
+ watch();
+}
+$('#printDo').onclick=()=>startPrint('printer');
+$('#printPdf').onclick=()=>startPrint('pdf');
+// Used by the program's own off-screen browser (backend/printing.py): the book
+// opened as this window shows it, its sheets made, and their number given back.
+async function printPrepare(kind,bookId){
+ await entered;
+ await loadBooks(bookId);
+ while(!(book&&book.id===bookId))await new Promise(done=>setTimeout(done,50));
+ await document.fonts.ready;
+ $('#search').value='';
+ document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+ if(kind==='book'){view='book';render();await bookReady;}
+ else{
+  view='tree';
+  const pages=treePrintHTML();
+  document.querySelector('.tree-print-pages')?.remove();
+  $('#view').insertAdjacentHTML('beforeend',pages);
+  document.body.classList.add('print-tree');
+ }
+ stampSheets();
+ return kind==='book'?document.querySelectorAll('#view .book-sheet').length:document.querySelectorAll('.tree-print-pages .tree-page').length;
+}
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&printLayerKind&&!document.querySelector('dialog[open]')){event.preventDefault();closePrintLayer();}
 });
@@ -3440,7 +3533,9 @@ $('#importSave').onclick=run(async()=>{
  await loadBooks(r.id);
  message(`새 족보로 불러왔습니다. 인물은 ${r.people}명입니다.`);
 });
-enter().catch(()=>{});
+// Kept so that printing (printPrepare) starts only once the app has opened its
+// own book: else the opening drew over the sheets just made.
+const entered=enter().catch(()=>{});
 
 // ── 스캔 보고 옮겨 적기 ────────────────────────
 // A photographed page is read by eye and typed in beside it. Nothing is filed

@@ -136,12 +136,40 @@ def check():
     run(str(RUNTIME / 'python.exe'), '-c', 'from winrt.windows.services.store import StoreContext', cwd=OUT)
 
 
+SUMATRA = '3.5.2'
+SUMATRA_SHA256 = '66CCB395C9184DCE6822DFBB9970C877383B3EAD6D9417B5106A844AAC512989'
+
+
+def print_tool():
+    """[인쇄]가 고른 프린터로 PDF를 바로 보낼 때 쓰는 SumatraPDF(무료, GPLv3, 따로 된 프로그램).
+
+    브라우저 인쇄 창을 띄우지 않으려고 씁니다(backend/printing.py). 받은 파일이 고정해 둔
+    값과 다르면 빌드를 멈춥니다.
+    """
+    import hashlib
+    url = f'https://www.sumatrapdfreader.org/dl/rel/{SUMATRA}/SumatraPDF-{SUMATRA}-64.zip'
+    print('SumatraPDF 내려받는 중:', url, flush=True)
+    with urllib.request.urlopen(url) as response:
+        data = response.read()
+    if hashlib.sha256(data).hexdigest().upper() != SUMATRA_SHA256:
+        sys.exit('SumatraPDF 파일이 예상과 다릅니다. 빌드를 멈춥니다.')
+    tools = OUT / 'tools'
+    tools.mkdir(exist_ok=True)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        (tools / 'SumatraPDF.exe').write_bytes(z.read(f'SumatraPDF-{SUMATRA}-64.exe'))
+    (tools / 'SumatraPDF-라이선스.txt').write_text(
+        'SumatraPDF (https://www.sumatrapdfreader.org) 는 GPLv3 로 배포되는 무료 프로그램입니다.\n'
+        '소스: https://github.com/sumatrapdfreader/sumatrapdf\n'
+        '우리의 족보는 인쇄할 때 이 프로그램을 따로 실행할 뿐, 고치지 않고 그대로 넣었습니다.\n', encoding='utf-8')
+
+
 if __name__ == '__main__':
     shutil.rmtree(OUT, ignore_errors=True)
     OUT.mkdir(parents=True)
     python_runtime()
     packages()
     program()
+    print_tool()
     if STORE:
         demo_only()
     ocr_models()
