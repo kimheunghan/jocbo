@@ -275,12 +275,54 @@ async function paintNoteReading(){
  const box=$('#noteReading'),text=$('#personForm').elements.note.value;
  if(dialogScriptMode!=='hangul'||!/[一-鿿]/.test(text)){box.hidden=true;return;}
  try{await loadHanjaDict();}catch{box.hidden=true;return;}
- const read=readingOf(text);
- box.hidden=!read||$('#personForm').elements.note.value!==text||dialogScriptMode!=='hangul';
- box.querySelector('span').textContent=read;
+ // 줄마다 따로 읽어 원문과 줄 수가 같게 둡니다(스크롤을 줄끼리 맞추려고).
+ const lines=text.split('\n'),read=lines.map(line=>readingOf(line)||line);
+ box.hidden=!read.some((line,i)=>line!==lines[i])||$('#personForm').elements.note.value!==text||dialogScriptMode!=='hangul';
+ const holder=box.querySelector('span');
+ holder.replaceChildren(...read.map(line=>{const div=document.createElement('div');div.textContent=line||' ';return div;}));
+ noteLineTops=null;
+ syncNoteScroll('note');
 }
 let noteReadingTimer=null;
-$('#personForm').elements.note.addEventListener('input',()=>{clearTimeout(noteReadingTimer);noteReadingTimer=setTimeout(paintNoteReading,250);});
+$('#personForm').elements.note.addEventListener('input',()=>{noteLineTops=null;clearTimeout(noteReadingTimer);noteReadingTimer=setTimeout(paintNoteReading,250);});
+// 기록 칸과 한글 읽기 칸의 스크롤을 같은 줄끼리 맞춥니다(2026-12-12 사장님: 위아래를 따로 내리기 힘듦).
+// 한자와 한글은 폭이 달라 줄바꿈 자리가 다르므로, 원문 한 줄마다 두 칸에서의 위치를 재어
+// 그 줄 안에서의 비율까지 맞춥니다. 기록 칸 줄의 위치는 같은 폭·글꼴의 보이지 않는 사본으로 잽니다.
+let noteLineTops=null,noteSyncing=false;
+function measureNoteLines(){
+ const note=$('#personForm').elements.note,box=$('#noteReading'),rows=[...box.querySelectorAll(':scope > span > div')];
+ const css=getComputedStyle(note),mirror=document.createElement('div');
+ Object.assign(mirror.style,{position:'absolute',visibility:'hidden',left:'-9999px',top:'0',boxSizing:'border-box',
+  width:note.clientWidth+'px',padding:css.padding,border:'0',font:css.font,letterSpacing:css.letterSpacing,lineHeight:css.lineHeight,
+  whiteSpace:'pre-wrap',overflowWrap:'break-word',wordBreak:css.wordBreak});
+ const lines=note.value.split('\n');
+ mirror.replaceChildren(...lines.map(line=>{const div=document.createElement('div');div.textContent=line||' ';return div;}));
+ document.body.append(mirror);
+ const top=[...mirror.children].map(div=>[div.offsetTop,div.offsetHeight]);
+ mirror.remove();
+ const boxTop=box.getBoundingClientRect().top-box.scrollTop;
+ const read=rows.map(div=>{const r=div.getBoundingClientRect();return [r.top-boxTop,r.height];});
+ // 첫 줄을 0으로: 위 칸의 안쪽 여백과 아래 칸의 `한글 읽기` 제목 높이 차이를 없앱니다.
+ const from0=list=>list.map(([y,h])=>[y-list[0][0],h]);
+ noteLineTops=read.length&&read.length===top.length?{top:from0(top),read:from0(read)}:null;
+}
+function syncNoteScroll(from){
+ const note=$('#personForm').elements.note,box=$('#noteReading');
+ if(noteSyncing||box.hidden)return;
+ if(!noteLineTops)measureNoteLines();
+ if(!noteLineTops)return;
+ const [src,dst]=from==='note'?[noteLineTops.top,noteLineTops.read]:[noteLineTops.read,noteLineTops.top];
+ const at=from==='note'?note.scrollTop:box.scrollTop;
+ let i=src.length-1;while(i>0&&src[i][0]>at)i--;
+ const part=src[i][1]?Math.min(1,Math.max(0,(at-src[i][0])/src[i][1])):0;
+ const to=dst[i][0]+part*dst[i][1];
+ noteSyncing=true;
+ if(from==='note')box.scrollTop=to;else note.scrollTop=to;
+ requestAnimationFrame(()=>{noteSyncing=false;});
+}
+$('#personForm').elements.note.addEventListener('scroll',()=>syncNoteScroll('note'));
+$('#noteReading').addEventListener('scroll',()=>syncNoteScroll('read'));
+new ResizeObserver(()=>{noteLineTops=null;}).observe($('#personForm').elements.note);
 function paintPersonScript(){
  paintNoteReading();
  for(const name of PERSON_SCRIPT_FIELDS){
