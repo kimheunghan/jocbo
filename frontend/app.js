@@ -3713,7 +3713,7 @@ document.querySelectorAll('[data-export]').forEach(button=>button.onclick=async(
  const parts=[select,...document.querySelectorAll('[data-export]')];
  parts.forEach(el=>el.disabled=true);
  note.classList.add('export-working');
- note.innerHTML=`<i aria-hidden="true"></i><span>「${esc(title)}」 ${kind}을 만드는 중입니다. 인물이 많으면 1분쯤 걸립니다.</span>`;
+ note.innerHTML=`<i aria-hidden="true"></i><span>「${esc(title)}」 ${kind}${button.dataset.export==='ged'?'을':'를'} 만드는 중입니다. 인물이 많으면 1분쯤 걸립니다.</span>`;
  try{
   const r=await fetch(`/api/books/${select.value}/export?format=${button.dataset.export}`,{credentials:'same-origin'});
   if(!r.ok){let detail;try{detail=(await r.json()).detail;}catch{}throw Error(errorText(detail)||'파일을 만들지 못했습니다.');}

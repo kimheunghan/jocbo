@@ -1891,7 +1891,13 @@ def gedcom(book, version='2026'):
     for child in sorted(parents_of):
         parents = sorted(set(parents_of[child]))
         groups = []
-        if len(parents) <= 2:
+        if len(parents) == 2 and tuple(parents) not in spouse_set and (
+                by_id[parents[0]].get('gender') == by_id[parents[1]].get('gender')
+                or ((parents[0], child) in adopted) != ((parents[1], child) in adopted)):
+            # 생부와 양부처럼 부부가 아닌 두 부모를 한 가족(FAM)에 적으면, 다시 불러올 때 둘이
+            # 부부로 읽혔습니다(2026-12-12, 고객 파일 왕복에서 28쌍). 각각 따로 적습니다.
+            groups = [[parents[0]], [parents[1]]]
+        elif len(parents) <= 2:
             groups = [parents]
         else:
             left = list(parents)

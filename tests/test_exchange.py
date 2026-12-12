@@ -857,3 +857,23 @@ def test_lunar_dates_round_trip():
                          'note': ''}], 'relations': []}
     person = x.read_family('l.ged', x.gedcom(book).encode('utf-8'))['people'][0]
     assert (person['birth_date'], person['birth_cal'], person['death_cal']) == ('1920-02-30', 'lunar', 'solar')
+
+
+def test_birth_and_adoptive_fathers_are_not_a_couple():
+    """생부와 양부(둘 다 남자, 부부 아님)를 가진 아들을 GEDCOM으로 내보내고 다시 읽어도 두 아버지는 부부가 아닙니다.
+    아버지와 어머니는 전처럼 한 가족으로 적혀 부부로 남습니다."""
+    def man(i, name, gen, gender='남'):
+        return {'id': i, 'korean_name': name, 'hanja_name': '', 'generation': gen, 'gender': gender, 'bon_gwan': '',
+                'birth_date': None, 'death_date': None, 'note': ''}
+    rel = lambda i, kind, s, t, adopted=0: {'id': i, 'kind': kind, 'source_id': s, 'target_id': t, 'marriage_order': 0, 'adopted': adopted}
+    book = {'title': '시험', 'clan_name': '', 'book_key': 'k2', 'description': '',
+            'persons': [man(1, '김생부', 1), man(2, '김양부', 1), man(3, '김아들', 2), man(4, '이어머니', 1, '여'),
+                        man(5, '김딸', 2, '여')],
+            'relations': [rel(1, 'parent', 1, 3), rel(2, 'parent', 2, 3, 1),
+                          rel(3, 'parent', 1, 5), rel(4, 'parent', 4, 5), rel(5, 'spouse', 1, 4)]}
+    family = x.read_family('a.ged', x.gedcom(book).encode('utf-8'))
+    names = {p['key']: p['korean_name'] for p in family['people']}
+    couples = {frozenset((names[a], names[b])) for a, b, *_ in family['spouses']}
+    assert couples == {frozenset(('김생부', '이어머니'))}
+    parents = {(names[p[0]], names[p[1]], bool(p[2]) if len(p) > 2 else False) for p in family['parents']}
+    assert parents == {('김생부', '김아들', False), ('김양부', '김아들', True), ('김생부', '김딸', False), ('이어머니', '김딸', False)}
