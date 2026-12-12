@@ -1800,7 +1800,16 @@ async function makeBook(people,add,cancelled=()=>false){
    onSheet.get(cell).push(p);
   }
   // What will not go on one sheet runs on over the next, the rows repeated.
-  const made=[];
+  // 100장 만들 때마다 바로 화면에 붙이고 차례를 넘깁니다(2026-12-12: 30만 명은 한 묶음이 수천 장이라,
+  // 다 만든 뒤에 붙이느라 20,188장에서 몇 분씩 화면이 멈췄음).
+  let made=[];
+  const putMade=async()=>{
+   if(!made.length)return true;
+   if(cancelled())return false;
+   add(made.join(''),count);made=[];
+   await pause();
+   return !cancelled();
+  };
   for(let sheet=0;sheet<Math.max(1,Math.ceil(reach/room));sheet++){
    const rows=[];
    let any=false;
@@ -1826,13 +1835,9 @@ async function makeBook(people,add,cancelled=()=>false){
     +`<span class="sheet-page">${Number.isFinite(number)?number:''}</span><span class="sheet-date"></span></div>`
     +`<article class="book-page traditional-book${count>1?' margin-left':''}">${margin}<div class="genealogy-body">${rows.join('')}</div></article>`
     +`<div class="sheet-foot">${count} / …</div></section>`);
+   if(made.length>=100&&!await putMade())return null;
   }
-  if(cancelled())return null;
-  // A large group runs to thousands of sheets: put in a hundred at a time.
-  for(let at=0;at<made.length;at+=100){
-   add(made.slice(at,at+100).join(''),count-made.length+Math.min(at+100,made.length));
-   if(at+100<made.length){await pause();if(cancelled())return null;}
-  }
+  if(!await putMade())return null;
   if(top+BOOK_ROWS-1<=last){await pause();if(cancelled())return null;}
  }
  saveStoredWidths();
@@ -3886,7 +3891,18 @@ async function treeBranches(limit){
  // Drawing the tree to measure it is the slow part, so each set of people is
  // drawn once.
  const widths=new Map();
+ // 한 세대 줄에 선 사람 수×카드 폭은 그림 폭보다 클 수 없습니다. 이것만으로 한 장을 넘는 게 뻔한
+ // 큰 갈래(30만 명의 윗대)는 그려 보지 않고 넘깁니다. 비교에만 쓰이므로 결과는 같습니다.
+ const cardW=treeLayout([book.persons[0]]).nodeW;
+ const genOf=new Map(book.persons.map(p=>[p.id,p.generation]));
+ const surelyWider=ids=>{
+  if(ids.size*cardW<=limit)return false;
+  const rows=new Map();
+  for(const id of ids){const g=genOf.get(id);const n=(rows.get(g)||0)+1;if(n*cardW>limit)return true;rows.set(g,n);}
+  return false;
+ };
  const width=ids=>{
+  if(surelyWider(ids))return Infinity;
   const key=[...ids].sort((a,b)=>a-b).join(',');
   // Only the drawing's size is wanted here: it is worked out, not drawn.
   if(!widths.has(key))widths.set(key,treeLayout(treePeople(ids)).width);
