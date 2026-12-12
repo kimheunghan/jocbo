@@ -781,7 +781,7 @@ function repaintScript(){
  if(book){$('#bookTitle').textContent=scriptText(book.title);$('#shareBook').textContent=sideScriptText(book.title);paintBookFields();}
  paintReadings();paintBookFacts();render();renderRelations();
 }
-async function fetchBook(){const bid=$('#bookSelect').value;book=bid?await api('/books/'+bid):null;if(book)normalizeBookGenerations();$('#bookTitle').textContent=book?scriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
+async function fetchBook(){const bid=$('#bookSelect').value;book=bid?await api('/books/'+bid):null;if(book){normalizeBookGenerations();warmSearch();}$('#bookTitle').textContent=book?scriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
 $('#authForm').onsubmit=run(async e=>{e.preventDefault();await api('/login','POST',formData(e.target));await enter();});
 $('#register').onclick=run(async()=>{if(!$('#authForm').reportValidity())return;const r=await api('/register','POST',formData($('#authForm')));message(r.message);});
 $('#logout').onclick=run(async()=>{await api('/logout','POST');location.reload();});
@@ -1468,13 +1468,40 @@ function familyName(name){
 }
 // Another name is looked for as the whole name it makes with the family name —
 // 김용학, 金龍鶴 — as well as by itself.
-function searchText(person){
+// 찾기 글자는 사람마다 한 번만 만들어 둡니다(2026-12-12 사장님: 30만 명 족보에서 관계 찾기 칸이
+// 한 번 찾는 데 1초). 족보를 다시 받으면 사람도 새로 오므로 저절로 새로 만들고, 한자 읽기
+// 사전이 늦게 오면 그때 다시 만듭니다.
+const searchKept=new WeakMap();
+function searchKeys(person){
+ let kept=searchKept.get(person);
+ if(!kept||kept.readings!==hanjaReadings){
+  const text=searchTextOf(person);
+  kept={readings:hanjaReadings,text,bare:text.replace(/\s+/g,''),names:searchNamesOf(person)};
+  searchKept.set(person,kept);
+ }
+ return kept;
+}
+// 큰 족보는 연 뒤 쉬는 틈에 5천 명씩 미리 만들어 둡니다. 첫 검색이 정리값을 만드느라 늦지 않게.
+function warmSearch(){
+ const people=book&&book.persons;if(!people||people.length<SEARCH_AS_TYPED)return;
+ let at=0;
+ const step=()=>{
+  if(!book||book.persons!==people)return;
+  const end=Math.min(at+5000,people.length);
+  for(;at<end;at++)searchKeys(people[at]);
+  if(at<people.length)setTimeout(step,0);
+ };
+ setTimeout(step,500);
+}
+function searchText(person){return searchKeys(person).text;}
+function searchNames(person){return searchKeys(person).names;}
+function searchTextOf(person){
  const korean=familyName(person.korean_name),hanja=familyName(person.hanja_name);
  const others=otherNames(person).flatMap(name=>[
   name.korean,name.korean&&korean+name.korean,name.hanja&&hanja+name.hanja]);
  return [person.korean_name,person.hanja_name,person.note,...others].filter(Boolean).join(' ').toLowerCase();
 }
-function searchNames(person){
+function searchNamesOf(person){
  const korean=familyName(person.korean_name),hanja=familyName(person.hanja_name);
  return [person.korean_name,person.hanja_name,...otherNames(person).flatMap(name=>[
   name.korean,name.korean&&korean+name.korean,name.hanja,name.hanja&&hanja+name.hanja])]
@@ -1516,8 +1543,8 @@ function searchMatches(person,query){
  if(generation&&!generation.test(String(person.generation)))return false;
  if(!q)return true;
  if(q.includes('*')){const re=searchWildcard(q);return re?searchNames(person).some(name=>re.test(name)):true;}
- const text=searchText(person);
- return text.includes(q)||text.replace(/\s+/g,'').includes(q.replace(/\s+/g,''));
+ const kept=searchKeys(person);
+ return kept.text.includes(q)||kept.bare.includes(q.replace(/\s+/g,''));
 }
 function personCard(person){
  const photo=book.files.find(file=>file.person_id===person.id&&/\.(png|jpe?g)$/i.test(file.name));
@@ -3358,9 +3385,20 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
  };
  const pick=p=>{set(p.id);close();onPick&&onPick(p);};
  input.addEventListener('focus',()=>{input.select();open();});
- input.addEventListener('input',()=>{typed=true;open();});
+ // 1만 명 이상 족보는 글자마다(한글 자모마다) 찾지 않고, 치기를 멈추면 한 번 찾습니다
+ // (2026-12-12 사장님: 30만 명에서 칠 때마다 끊김). 기다리는 동안은 칸 아래에 `찾는 중`.
+ let waitTimer=0;
+ const later=()=>{
+  clearTimeout(waitTimer);
+  list.innerHTML='<li class="picker-more">찾는 중…</li>';
+  list.hidden=false;input.setAttribute('aria-expanded','true');shown=[];active=-1;
+  waitTimer=setTimeout(()=>{waitTimer=0;if(document.activeElement===input)open();},300);
+ };
+ const now=()=>{if(waitTimer){clearTimeout(waitTimer);waitTimer=0;open();}};
+ input.addEventListener('input',()=>{typed=true;if(searchAsTyped())open();else later();});
  input.addEventListener('keydown',event=>{
   if(event.isComposing)return;
+  if(event.key==='ArrowDown'||event.key==='ArrowUp'||event.key==='Enter')now();
   if(event.key==='ArrowDown'||event.key==='ArrowUp'){
    event.preventDefault();
    if(list.hidden){open();return;}
@@ -3369,7 +3407,7 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
    // 목록이 펼쳐져 있으면 Enter는 고르기만 하고, 칸이 든 폼을 보내지 않습니다.
    if(!list.hidden&&shown[active]){event.preventDefault();pick(shown[active]);}
    else if(!list.hidden)event.preventDefault();
-  }else if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();set(hidden.value);close();}
+  }else if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();clearTimeout(waitTimer);waitTimer=0;set(hidden.value);close();}
  });
  // 마우스를 누르는 순간 고릅니다(칸을 벗어나는 blur보다 먼저).
  list.addEventListener('pointerdown',event=>{const li=event.target.closest('li[data-id]');if(!li)return;event.preventDefault();pick(personById(Number(li.dataset.id)));});
