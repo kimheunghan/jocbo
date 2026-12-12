@@ -293,7 +293,7 @@ function settleConfirm(answer){
  if(settle)settle(answer);
 }
 $('#confirmOk').onclick=()=>settleConfirm(true);
-$('#confirmCancel').onclick=()=>settleConfirm(false);
+$('#confirmCancel').onclick=$('#confirmClose').onclick=()=>settleConfirm(false);
 // Esc closes a dialog on its own, and that is a no.
 $('#confirmDialog').addEventListener('close',()=>settleConfirm(false));
 // The notice now covers part of the page, so it clears itself once it has been
@@ -337,7 +337,8 @@ api('/app').then(info=>{
  if(info.channel==='exe'||info.channel==='store')setTimeout(checkUpdate,3000);
 }).catch(()=>{});
 // 새 버전이 있으면 확인 창(팝업)으로 묻습니다. [지금 업데이트] 또는 [나중에].
-$('#updateClose').onclick=()=>$('#updateDialog').close();
+// The × shows whenever the window may be closed — not while an update installs.
+$('#updateClose').onclick=$('#updateX').onclick=()=>$('#updateDialog').close();
 // 진행 중에는 Esc 로도 닫지 않습니다.
 $('#updateDialog').addEventListener('cancel',event=>{if($('#updateActions').hidden)event.preventDefault();});
 async function checkUpdate(){
@@ -392,7 +393,7 @@ function updateView(stage,note,percent,closable){
  else{bar.value=percent;$('#updatePercent').textContent=`${percent}%`;}
  // 끝난 안내([닫기]가 있는 화면)에서는 막대를 숨깁니다. 움직이는 막대가 남으면 아직 받는 중으로 보입니다.
  bar.hidden=!!closable;
- $('#updateActions').hidden=!closable;
+ $('#updateActions').hidden=$('#updateX').hidden=!closable;
 }
 async function runUpdate(store){
  if(!store)return runExeUpdate();
@@ -429,7 +430,7 @@ async function runUpdate(store){
 async function runExeUpdate(){
  const box=$('#updateDialog');
  const steps=(stage,note)=>{
-  showSteps(true);$('#updateActions').hidden=true;
+  showSteps(true);$('#updateActions').hidden=$('#updateX').hidden=true;
   if(stage)$('#updateStage').textContent=stage;
   if(note!==undefined)$('#updateNote').textContent=note;
  };
