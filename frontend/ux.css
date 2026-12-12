@@ -3044,6 +3044,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
+  margin: 0;
   font-weight: 700;
   font-size: 14px;
   white-space: nowrap;
@@ -3055,6 +3056,7 @@ button {
 
 .print-scale select {
   width: auto;
+  margin: 0;
   height: 38px;
   padding: 6px 10px;
 }
