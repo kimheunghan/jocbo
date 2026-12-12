@@ -269,7 +269,20 @@ function setPersonScriptFields(person){
  if(note)note.value=person.note||'';
  paintGenderScript();
 }
+// 기록/생애 칸은 원문 그대로 두고(고치다 한자를 덮어쓰지 않게), 창이 한글로 보기일 때만 칸 아래에
+// 한글 읽기를 따로 보여 줍니다(2026-12-12 사장님). 읽기 칸은 고칠 수 없고 저장되지 않습니다.
+async function paintNoteReading(){
+ const box=$('#noteReading'),text=$('#personForm').elements.note.value;
+ if(dialogScriptMode!=='hangul'||!/[一-鿿]/.test(text)){box.hidden=true;return;}
+ try{await loadHanjaDict();}catch{box.hidden=true;return;}
+ const read=readingOf(text);
+ box.hidden=!read||$('#personForm').elements.note.value!==text||dialogScriptMode!=='hangul';
+ box.querySelector('span').textContent=read;
+}
+let noteReadingTimer=null;
+$('#personForm').elements.note.addEventListener('input',()=>{clearTimeout(noteReadingTimer);noteReadingTimer=setTimeout(paintNoteReading,250);});
 function paintPersonScript(){
+ paintNoteReading();
  for(const name of PERSON_SCRIPT_FIELDS){
   const input=$('#personForm').elements[name];
   if(input)setPersonScriptField(name,input.dataset.stored??input.value);
@@ -2405,6 +2418,7 @@ function editPerson(id){
  paintPersonFiles(p?id:null);
  setPersonScriptFields(p||{bon_gwan:book.bon_gwan||'',note:''});
  paintDateBoxes(f);
+ paintNoteReading();
  // The relation window reopens this one in place, so it may already be up.
  if(!$('#personDialog').open)$('#personDialog').showModal();
  personSnapshot=personState();
