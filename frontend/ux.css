@@ -532,6 +532,7 @@ button.busy {
 #bookInfoForm:not(.editing) [data-hanja-field] { display: none; }
 /* 제목은 왼쪽, [한글로 보기]와 [수정]은 오른쪽에 나란히. */
 #workspace > aside #bookInfoForm .form-head h3 { margin-right: auto; }
+#workspace > aside #bookInfoForm .form-head #bookInfoEdit { margin-left: -4px; }
 .book-info-actions { display: flex; gap: 8px; }
 .book-info-actions button:first-child { flex: 1; }
 
