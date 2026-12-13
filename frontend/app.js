@@ -1516,7 +1516,9 @@ function otherNames(person){
 // The family name a person's own name opens with: 김 of 김상석, 제갈 of 제갈지봉.
 // A given name is two characters almost without exception.
 function familyName(name){
- const text=String(name||'').trim();
+ // 한 칸에 한글과 한자가 붙어 있으면(김시조金始祖) 앞 부분만 봅니다. 전에는 여섯 글자로 보아 성을 `김시`로 읽어,
+ // 자 시보가 `김시시보`가 되어 `김***`(네 글자)에 세 글자 이름이 걸렸습니다(2026-12-13).
+ const whole=String(name||'').trim(),text=(whole.match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/)||[whole])[0];
  return text.length>=4?text.slice(0,2):text.slice(0,1);
 }
 // Another name is looked for as the whole name it makes with the family name —
@@ -1559,18 +1561,27 @@ function searchNamesOf(person){
  return [person.korean_name,person.hanja_name,...otherNames(person).flatMap(name=>[
   name.korean,name.korean&&korean+name.korean,name.hanja,name.hanja&&hanja+name.hanja])]
   .filter(Boolean).map(name=>String(name).replace(/\s+/g,'').toLowerCase())
-  // 한 칸에 한글과 한자가 붙어 들어온 이름(김충태金忠泰)은 한글·한자 부분으로도 맞춰 봅니다.
-  .flatMap(name=>{const parts=name.match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/g)||[];return parts.length>1?[name,...parts]:[name];});
+  // 한 칸에 한글과 한자가 붙어 들어온 이름(김충태金忠泰)은 한글·한자 부분으로 따로 맞춰 봅니다. 붙은 그대로는
+ // 맞춰 보지 않습니다: 윤씨尹氏를 네 글자로 보아 `윤**`(세 글자 이상)에 두 글자 윤씨가 나왔음(2026-12-13 사장님).
+  .flatMap(name=>{const parts=name.match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/g)||[];return parts.length>1?parts:[name];});
 }
 // Spaces are not held against a search: 김 용학 finds 김용학.
 // 별표(*)는 모르는 글자 자리입니다(2026-12-12 사장님: 김*웅으로 김철웅·김영웅, 김영*으로 김영수).
-// 별표 자리에는 한 글자 이상이 있어야 합니다(김*유에 김유는 나오지 않음, 사장님).
+// 맨 끝·맨 앞의 별표는 하나에 꼭 한 글자입니다: `윤**`는 세 글자, `김***`는 네 글자 이름만. 글자와 글자
+// 사이의 별표는 한 글자 이상 무엇이든: `김*웅`은 김철웅·김철수웅(2026-12-13 사장님; 전에는 어디서나 한 글자
+// 이상이라 `윤**`에 네 글자 이상도 나왔음). 김*유에 김유는 나오지 않습니다.
 // 별표가 있으면 이름(한글·한자·자·호·초명 등)에서만, 이름 처음부터 끝까지 맞춰 봅니다.
 let searchPattern={q:null,re:null};
 function searchWildcard(q){
  if(searchPattern.q!==q){
-  const parts=q.replace(/\s+/g,'').split('*').map(part=>part.replace(/[.+?^${}()|[\]\\]/g,'\\$&'));
-  searchPattern={q,re:parts.some(Boolean)?new RegExp('^'+parts.join('[^\\s]+')+'$'):null};
+  // 별표 묶음 하나하나: 글자와 글자 사이에 있으면 그 수 이상, 맨 앞·맨 끝에 있으면 꼭 그 수만큼.
+  const pieces=q.replace(/\s+/g,'').split(/(\*+)/);
+  const body=pieces.map((piece,i)=>{
+   if(!piece.startsWith('*'))return piece.replace(/[.+?^${}()|[\]\\]/g,'\\$&');
+   const between=!!pieces[i-1]&&!!pieces[i+1];
+   return between?`[^\\s]{${piece.length},}`:`[^\\s]{${piece.length}}`;
+  }).join('');
+  searchPattern={q,re:pieces.some(piece=>piece&&!piece.startsWith('*'))?new RegExp('^'+body+'$'):null};
  }
  return searchPattern.re;
 }
@@ -1798,11 +1809,20 @@ async function measureBookCuts(htmls,room){
 // reader reads — with a pause between groups and within a long measuring so the
 // page keeps answering. Returns the number of sheets, or 0 when there is nothing
 // to print; stops early, returning null, once cancelled() says so.
+// 읽는 사람이 마지막으로 스크롤·입력·누른 때. 족보책을 만드는 일은 이때부터 READER_REST만큼 쉽니다.
+let readerBusyAt=-Infinity;
+const READER_REST=300;
+['wheel','keydown','pointerdown','input','touchmove'].forEach(type=>addEventListener(type,()=>{readerBusyAt=performance.now();},{capture:true,passive:true}));
 async function makeBook(people,add,cancelled=()=>false){
  // A pause that lets the page answer the reader, by a message to itself rather
  // than a timer: the browser slows a covered window's timers to one a minute,
  // and the book stopped at 255 of 4,138 sheets while another window was on top.
- const pause=()=>new Promise(done=>{const channel=new MessageChannel();channel.port1.onmessage=()=>done();channel.port2.postMessage(0);});
+ // 읽는 사람이 스크롤하거나 글자를 넣는 동안에는 쉬었다가, 손을 뗀 뒤 0.3초가 지나면 이어 만듭니다
+ // (2026-12-13 사장님: 30만 명 족보책을 만드는 동안 가족 관계 칸에서 화면이 흔들리고 입력이 막힘).
+ const pause=async()=>{
+  await new Promise(done=>{const channel=new MessageChannel();channel.port1.onmessage=()=>done();channel.port2.postMessage(0);});
+  while(performance.now()-readerBusyAt<READER_REST)await new Promise(done=>setTimeout(done,READER_REST-(performance.now()-readerBusyAt)+10));
+ };
  const {byId,surname,married,hostOf}=spouseHosts();
  bookHostOf=hostOf;
  const printed=outsideTheLine(hostOf);
@@ -1883,9 +1903,9 @@ async function makeBook(people,add,cancelled=()=>false){
   // 남은 시간 어림(인쇄 미리보기): 칸 재기가 가장 오래 걸리므로 잰 사람 수로 셉니다. 앞 묶음의 마지막
   // 세대를 다시 싣는 첫 줄은 이미 센 사람이라 빼고 셉니다.
   const repeated=top>first?(byGeneration.get(top)||[]).length:0;
-  // 한 번에 500명씩(전에는 50명): 잴 때마다 화면 전체를 다시 배치하므로 횟수를 줄입니다(2026-12-12
-  // 고객 족보 처음 열기 31.8초 중 24.5초가 재기).
-  const BATCH=500;
+  // 한 번에 50명씩: 500명씩(2026-12-12)은 한 번 잴 때 화면이 0.3~1초씩 멈춰, 30만 명 족보책을 만드는 동안
+  // 화면이 흔들리고 입력이 막혔습니다(2026-12-13 사장님). 첫 장이 뜨는 때는 같았습니다(6초).
+  const BATCH=50;
   for(let at=0;at<htmls.length;at+=BATCH){
    await measureBookEntries(htmls.slice(at,at+BATCH));
    // 진행의 절반은 재기, 절반은 장 만들기(2026-12-13 사장님 창: 재기만 셈해 30만 명에서 재기가 끝난 뒤
