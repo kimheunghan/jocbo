@@ -4425,6 +4425,9 @@ $('#printScale').onchange=async()=>{
  if(printLayerKind!=='tree')return;
  printBusy(true);
  printMaking=true;
+ // 배율을 바꾸면 전처럼 가운데 대기 표시로 돌아갑니다. 진행 카드 모양이 남아 있으면 대기 표시가
+ // 왼쪽의 큰 붉은 칸으로 나왔습니다(2026-12-13 사장님). 새 장이 보이기 시작하면 다시 카드가 됩니다.
+ document.body.classList.remove('print-making');
  document.body.classList.add('print-waiting');
  printWaitStart('tree');
  $('#printLayerInfo').textContent='';

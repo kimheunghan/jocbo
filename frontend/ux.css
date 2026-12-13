@@ -3201,7 +3201,7 @@ body.print-preview.print-waiting .print-wait {
 /* 족보책: 첫 장이 생기면 대기 화면을 걷고 미리보기를 보이며, 같은 진행 표시는 미리보기 아래쪽 띠로 둡니다. */
 /* 다 만들기 전에 장이 보이기 시작하면, 진행은 왼쪽 설정 칸 맨 아래의 작은 카드로 보입니다(2026-12-13
    사장님: 아래 띠는 미리보기를 가림). */
-body.print-preview.print-making .print-wait {
+body.print-preview.print-making:not(.print-waiting) .print-wait {
   position: fixed;
   z-index: 73;
   left: 32px;
@@ -3234,19 +3234,19 @@ body.print-preview.print-waiting #printWaitText {
   text-align: center;
 }
 
-body.print-preview.print-making #printWaitText strong {
+body.print-preview.print-making:not(.print-waiting) #printWaitText strong {
   font-size: 13px;
 }
 
-body.print-preview.print-making #printWaitText span {
+body.print-preview.print-making:not(.print-waiting) #printWaitText span {
   color: rgba(255, 255, 255, 0.85);
 }
 
-body.print-preview.print-making .print-layer-side {
+body.print-preview.print-making:not(.print-waiting) .print-layer-side {
   padding-bottom: 120px;
 }
 
-body.print-preview.print-making .print-wait i {
+body.print-preview.print-making:not(.print-waiting) .print-wait i {
   flex: none;
   width: 16px;
   height: 16px;
