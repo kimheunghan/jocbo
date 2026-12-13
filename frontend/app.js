@@ -1152,7 +1152,7 @@ function searchHitTargets(person,query){
  const {rest:q}=searchGeneration(String(query||'').toLowerCase().trim());
  if(!person||!q)return [];
  const flat=v=>String(v||'').replace(/\s+/g,'').toLowerCase();
- const fits=q.includes('*')?(re=>v=>!!re&&re.test(flat(v)))(searchWildcard(q)):(v=>flat(v).includes(flat(q)));
+ const fits=hasWildcard(q)?(re=>v=>!!re&&re.test(flat(v)))(searchWildcard(q)):(v=>flat(v).includes(flat(q)));
  const korean=familyName(person.korean_name),hanja=familyName(person.hanja_name);
  const own=[person.korean_name,person.hanja_name,...(String(person.korean_name||'').match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/g)||[])].filter(Boolean);
  const ownHit=own.find(fits);
@@ -1167,7 +1167,7 @@ function searchHitVia(person,query){
  const {rest:q}=searchGeneration(String(query||'').toLowerCase().trim());
  if(!person||!q)return null;
  const flat=v=>String(v||'').replace(/\s+/g,'').toLowerCase();
- const fits=q.includes('*')?(re=>v=>!!re&&re.test(flat(v)))(searchWildcard(q)):(v=>flat(v).includes(flat(q)));
+ const fits=hasWildcard(q)?(re=>v=>!!re&&re.test(flat(v)))(searchWildcard(q)):(v=>flat(v).includes(flat(q)));
  const own=[person.korean_name,person.hanja_name,...(String(person.korean_name||'').match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/g)||[])].filter(Boolean);
  if(own.some(fits))return null;
  const korean=familyName(person.korean_name),hanja=familyName(person.hanja_name);
@@ -1185,7 +1185,7 @@ function searchHitRange(node){
   return null;
  };
  // 적은 그대로 보이면 그 글자, 아니면 걸린 이름(본이름·자·호·초명) 글자.
- const plain=!q.includes('*')&&searchGeneration(q).rest===q?find(q):null;
+ const plain=!hasWildcard(q)&&searchGeneration(q).rest===q?find(q):null;
  if(plain)return plain;
  const targets=searchHitTargets(searchHitPerson,q);
  for(const word of targets){const range=find(String(word).toLowerCase());if(range)return range;}
@@ -1566,35 +1566,31 @@ function searchNamesOf(person){
   .flatMap(name=>{const parts=name.match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/g)||[];return parts.length>1?parts:[name];});
 }
 // Spaces are not held against a search: 김 용학 finds 김용학.
-// 별표(*)는 모르는 글자 자리입니다(2026-12-12 사장님: 김*웅으로 김철웅·김영웅, 김영*으로 김영수).
-// 맨 끝·맨 앞의 별표는 하나에 꼭 한 글자입니다: `윤**`는 세 글자, `김***`는 네 글자 이름만. 글자와 글자
-// 사이의 별표는 한 글자 이상 무엇이든: `김*웅`은 김철웅·김철수웅(2026-12-13 사장님; 전에는 어디서나 한 글자
-// 이상이라 `윤**`에 네 글자 이상도 나왔음). 김*유에 김유는 나오지 않습니다.
-// 별표가 있으면 이름(한글·한자·자·호·초명 등)에서만, 이름 처음부터 끝까지 맞춰 봅니다.
+// 모르는 글자는 엑셀·윈도우 찾기와 같은 규칙으로 찾습니다(2026-12-13 사장님이 정함): `?`는 꼭 한 글자, `*`는
+// 글자 수 상관없음(없어도 됨). `윤??`는 세 글자 이름만, `김*웅`은 김웅·김시웅·김시율웅, `윤*`는 윤으로 시작하는
+// 이름 모두. 전에는 `*`만 있었고 한 글자 이상이었습니다(2026-12-12).
+// 이런 글자가 있으면 이름(한글·한자·자·호·초명 등)에서만, 이름 처음부터 끝까지 맞춰 봅니다.
+function hasWildcard(q){return /[*?]/.test(q);}
 let searchPattern={q:null,re:null};
 function searchWildcard(q){
  if(searchPattern.q!==q){
-  // 별표 묶음 하나하나: 글자와 글자 사이에 있으면 그 수 이상, 맨 앞·맨 끝에 있으면 꼭 그 수만큼.
-  const pieces=q.replace(/\s+/g,'').split(/(\*+)/);
-  const body=pieces.map((piece,i)=>{
-   if(!piece.startsWith('*'))return piece.replace(/[.+?^${}()|[\]\\]/g,'\\$&');
-   const between=!!pieces[i-1]&&!!pieces[i+1];
-   return between?`[^\\s]{${piece.length},}`:`[^\\s]{${piece.length}}`;
-  }).join('');
-  searchPattern={q,re:pieces.some(piece=>piece&&!piece.startsWith('*'))?new RegExp('^'+body+'$'):null};
+  const bare=q.replace(/\s+/g,'');
+  const body=bare.split('').map(c=>c==='*'?'[^\\s]*':c==='?'?'[^\\s]':c.replace(/[.+^${}()|[\]\\]/g,'\\$&')).join('');
+  // 별표만 적었으면 아무것도 가리지 않습니다. 물음표가 있으면 그 글자 수의 이름을 찾습니다.
+  searchPattern={q,re:/[^*]/.test(bare)?new RegExp('^'+body+'$'):null};
  }
  return searchPattern.re;
 }
 // 이름 뒤에 `20세`·`20세대`·`20대`를 붙이면 그 세대의 사람만 찾습니다(2026-12-12 사장님: 성과 끝
-// 글자, 몇 세대까지만 기억날 때 — `김*웅 20세`, `김*태 * 5*대*`). 세대에도 별표를 쓸 수 있어
-// `5*대`는 50~59세·500세…(별표 자리는 한 자리 이상), 혼자 적힌 별표는 건너뜁니다. 세대만 넣어도 그 세대 사람이 모두 나옵니다.
+// 글자, 몇 세대까지만 기억날 때 — `김*웅 20세`, `김*태 * 5*대*`). 세대에도 같은 규칙을 써서 `5?대`는 50~59세,
+// `5*대`는 5세·50~59세·500세…, 혼자 적힌 별표는 건너뜁니다. 세대만 넣어도 그 세대 사람이 모두 나옵니다.
 let searchGenerationOf={q:null,rest:'',generation:null};
 function searchGeneration(q){
  if(searchGenerationOf.q!==q){
   let generation=null;
   const rest=q.split(/\s+/).filter(word=>{
-   const m=word.replace(/\*+$/,'').match(/^([\d*]*\d[\d*]*)(세대|세|대)$/);
-   if(m&&generation===null){generation=new RegExp('^'+m[1].replace(/\*+/g,'\\d+')+'$');return false;}
+   const m=word.replace(/\*+$/,'').match(/^([\d*?]*\d[\d*?]*)(세대|세|대)$/);
+   if(m&&generation===null){generation=new RegExp('^'+m[1].replace(/\*/g,'\\d*').replace(/\?/g,'\\d')+'$');return false;}
    return !/^\*+$/.test(word);
   }).join(' ');
   searchGenerationOf={q,rest,generation};
@@ -1606,7 +1602,7 @@ function searchMatches(person,query){
  const {rest:q,generation}=searchGeneration(asked);
  if(generation&&!generation.test(String(person.generation)))return false;
  if(!q)return true;
- if(q.includes('*')){const re=searchWildcard(q);return re?searchNames(person).some(name=>re.test(name)):true;}
+ if(hasWildcard(q)){const re=searchWildcard(q);return re?searchNames(person).some(name=>re.test(name)):true;}
  const kept=searchKeys(person);
  return kept.text.includes(q)||kept.bare.includes(q.replace(/\s+/g,''));
 }
