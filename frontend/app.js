@@ -969,7 +969,8 @@ let searchTimer=null;
 // A list drawn again (after an edit) stays on the page that was showing.
 const PAGE_SIZES=[50,100,200];
 const pageAt=new Map();
-function pageSize(){const n=Number(localStorage.getItem('jocbo.pageSize'));return PAGE_SIZES.includes(n)?n:100;}
+// 처음은 50명입니다(2026-12-13 사장님: 100명도 많음). 손님이 고른 수는 그대로 따릅니다.
+function pageSize(){const n=Number(localStorage.getItem('jocbo.pageSize'));return PAGE_SIZES.includes(n)?n:50;}
 function nodesIn(nodes,selector){return nodes.flatMap(node=>[...(node.matches(selector)?[node]:[]),...node.querySelectorAll(selector)]);}
 function dropPager(list){if(list._pager){list._pager.remove();list._pager=null;}}
 function showInPages(list,items,toHTML,bind,key,unit,total){
