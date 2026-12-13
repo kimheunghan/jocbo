@@ -1528,7 +1528,20 @@ function bothNames(person,mode=scriptMode){
 // beside the name and found by a search in either script.
 function otherNames(person){
  const found=[];
- for(const match of String(person.note||'').matchAll(/(字|初名|號|諱)\s*([一-鿿]{1,4}|[가-힣]{2,4})/g)){
+ // 字·初名·號·諱는 기록에서 따로 선 낱말일 때만 다른 이름 표시로 봅니다. 글 한가운데의 '十字山', '五號嶝',
+ // '先考諱璇', '字九月九日生'은 이름이 아닙니다: `김???` 검색에 이런 글이 세 글자 이름으로 섞였습니다(2026-12-13).
+ // 初諱·雅號·舊譜諱·改諱·別號·一諱·本字·小字·雄號처럼 앞에 붙는 말은 그대로 다른 이름입니다.
+ // 이름도 그 자리에서 끝나야 합니다(뒤에 띄어쓰기·괄호·문장부호·한글이 오거나 글이 끝남).
+ // '원문:' 줄은 사진을 그대로 옮긴 것이라 뒷글자가 붙어 있기도 합니다(字安德七 己卯…). 고친 줄에 같은 표시(字 安德)가
+ // 이미 있으면 원문 줄의 것은 쓰지 않습니다: 김찬희가 김안덕칠로 `김???`에 걸렸습니다(2026-12-13 사장님).
+ const lines=String(person.note||'').split('\n'),raw=line=>/^\s*원문\s*[:：]/.test(line);
+ const clean=lines.filter(line=>!raw(line)).join('\n'),cleanKinds=new Set();
+ const text=clean+'\n'+lines.filter(raw).join('\n');
+ for(const match of text.matchAll(/(?<![^\s(（\[·,，/:：;初雅舊改別兒譜一本小雄])(字|初名|號|諱)\s*([一-鿿]{1,4}|[가-힣]{2,4})(?![^\s)）\]·,，/:：;…。.가-힣])/g)){
+  if(match.index<clean.length)cleanKinds.add(match[1]);
+  else if(cleanKinds.has(match[1]))continue;
+  // '字 卒未詳'(사망일 모름)이나 '九月九日' 같은 날짜는 이름이 아닙니다. 月峯·日新 같은 호는 그대로 둡니다.
+  if(/未詳|[卒歿]|미상|모름|[〇○一二三四五六七八九十]\s*[年月日]/.test(match[2]))continue;
   const hanja=/[一-鿿]/.test(match[2])?match[2]:'';
   found.push({kind:match[1],hanja,korean:hanja?readingOf(hanja)||'':match[2]});
  }
