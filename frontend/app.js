@@ -3749,10 +3749,11 @@ function printStatus(text,tone=''){const el=$('#printStatus');el.textContent=tex
 function printMadeSheets(){
  return printLayerKind==='book'?document.querySelectorAll('#view .book-sheet').length:(document.querySelector('.tree-print-pages')?.children.length||0);
 }
-// 장이 보이기 시작하면 다 만들기 전에도 인쇄·PDF를 누를 수 있습니다(만든 장까지). 배율은 그대로 잠가 둡니다.
+// 장이 보이기 시작하면 다 만들기 전에도 인쇄·PDF를 누를 수 있습니다(만든 장까지). 배율도 바꿀 수 있고,
+// 바꾸면 하던 것은 멈추고 새 배율로 다시 만듭니다.
 function printEarly(){
  if(!printMaking||printJob)return;
- printBusy(false);$('#printScale').disabled=true;
+ printBusy(false);
  printStatus('지금 누르면 그때까지 만든 장까지만 인쇄하거나 PDF로 만듭니다.');
 }
 function printBusy(on){
@@ -3940,10 +3941,9 @@ async function startPrint(target){
   if(printJob!==job.id)return;
   let s;
   try{s=await api('/print/'+job.id);}catch(err){printBusy(false);printStatus(err.message,'error');printJob=null;return;}
-  if(s.stage==='error'){printBusy(false);if(printMaking)$('#printScale').disabled=true;printStatus(s.error,'error');printJob=null;return;}
+  if(s.stage==='error'){printBusy(false);printStatus(s.error,'error');printJob=null;return;}
   if(s.stage==='done'){
    printBusy(false);printJob=null;
-   if(printMaking)$('#printScale').disabled=true;
    if(target==='pdf'){printStatus(`저장했습니다 · ${s.file}`,'done');$('#printShow').hidden=false;$('#printShow').onclick=()=>api(`/print/${job.id}/show`,'POST').catch(()=>{});}
    else printStatus(`프린터로 보냈습니다 · ${s.total}장${copies>1?` × ${copies}부`:''}`,'done');
    return;
@@ -4382,6 +4382,7 @@ $('#printScale').onchange=async()=>{
  try{localStorage.setItem('jocbo.treePrintScale',$('#printScale').value);}catch{}
  if(printLayerKind!=='tree')return;
  printBusy(true);
+ printMaking=true;
  document.body.classList.add('print-waiting');
  printWaitStart('tree');
  $('#printLayerInfo').textContent='';
