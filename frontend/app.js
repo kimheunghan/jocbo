@@ -3904,7 +3904,7 @@ function printMadeSheets(){
 function printEarly(){
  if(!printMaking||printJob)return;
  printBusy(false);
- printStatus('지금 누르면 그때까지 만든 장까지만 인쇄하거나 PDF로 만듭니다.');
+ printStatus(printLayerKind==='tree'?'':'지금 누르면 그때까지 만든 장까지만 인쇄하거나 PDF로 만듭니다.');
 }
 function printBusy(on){
  $('#printDo').disabled=$('#printPdf').disabled=on;
@@ -3977,6 +3977,7 @@ function printShowCurrent(){
   if(!printLayerKind||document.body.classList.contains('print-waiting'))return;
   const n=printCurrentSheet();
   $('#printCurrentNo').textContent=n?`(${n}장)`:'';
+  if(printLayerKind==='tree')treePreviewMore(n);
  });
 }
 document.addEventListener('scroll',event=>{
@@ -4017,8 +4018,8 @@ function printWaitStart(kind){
   // 족보책 미리보기의 카드와 같은 두 줄: 무엇을 하는지, 그리고 만든 장 수 · % · 남은 시간(모르면 지난 시간).
   // 배율을 바꾼 뒤 새 장이 보이기 전에는 뒤에 남은 장(바꾸기 전 배율)을 세지 않습니다.
   const made=kind==='tree'?(document.body.classList.contains('print-rescale')?0:printMadeSheets()):bookMadeCount;
-  const left=(kind==='tree'?treePrintLeft(sec):((total,done)=>(total&&done/total>=0.02?` · ${Math.floor(done/total*100)}%`:'')+bookLeft(sec))(bookWork.total,bookWork.done)).replace(/\(.*\)/,'');
-  const detail=`${made?`${made.toLocaleString('ko-KR')}장까지 완료`:''}${left||passed||''}${!left&&kind==='tree'&&sec>=2?' · 남은 시간을 재는 중…':''}`.replace(/^ · /,'');
+  const left=(kind==='tree'?(treePrintPaused?treePrintLeft(sec).replace(/ · 약 .*$/,''):treePrintLeft(sec)):((total,done)=>(total&&done/total>=0.02?` · ${Math.floor(done/total*100)}%`:'')+bookLeft(sec))(bookWork.total,bookWork.done)).replace(/\(.*\)/,'');
+  const detail=`${made?`${made.toLocaleString('ko-KR')}장까지 완료`:''}${left||passed||''}${!left&&kind==='tree'&&!treePrintPaused&&sec>=2?' · 남은 시간을 재는 중…':''}`.replace(/^ · /,'');
   const text=$('#printWaitText');
   text.innerHTML=`<strong>${kind==='tree'?'가계도':'족보책'} 장을 만드는 중입니다</strong><span>${esc(detail)}</span>`;
  };
@@ -4092,8 +4093,11 @@ async function startPrint(target){
  printBusy(true);
  printStatus('준비하는 중입니다…');
  // 아직 만드는 중이면 지금까지 만든 장까지만 냅니다(2026-12-13 사장님).
- const upto=printMaking?printMadeSheets():0;
- if(printMaking&&!upto){printStatus('아직 만든 장이 없습니다. 잠시 뒤에 눌러 주십시오.','error');return;}
+ // 가계도는 미리보기가 보는 곳까지만 만들므로, 고른 장(현재·범위)은 그 마지막 장까지, 모두·홀수·짝수는
+ // 끝까지 프로그램이 따로 만듭니다(upto 0). 미리보기에 아직 없는 장도 낼 수 있습니다.
+ const treeLazy=printMaking&&printLayerKind==='tree';
+ const upto=!printMaking?0:treeLazy?(choice==='current'||some?Math.max(0,...(pages.match(/\d+/g)||[]).map(Number)):0):printMadeSheets();
+ if(printMaking&&!treeLazy&&!upto){printStatus('아직 만든 장이 없습니다. 잠시 뒤에 눌러 주십시오.','error');return;}
  // 다 만든 족보책이면 그 장 수: 프로그램이 낼 장을 먼저 정해, 필요한 장까지만 만들게 합니다.
  const total=printMaking?0:printLayerKind==='book'?bookStore.total||bookMadeCount:treeSheetsHeld?.length||printMadeSheets();
  let job;
@@ -4177,13 +4181,17 @@ async function printPrepare(kind,bookId,upto=0,from=1,total=0){
   let made=null;
   const tell=()=>Object.assign(state,{made:made?.length||0,work:treePrintWork.placed||0,of:treePrintWork.people||0});
   const timer=setInterval(tell,1000);
-  let sheets;
-  try{sheets=await treePrintHTML(()=>!!upto&&made!==null&&made.length>=upto,got=>{made=got;});}
+  let full;
+  try{full=await treePrintHTML(()=>!!upto&&made!==null&&made.length>=upto,got=>{made=got;});}
   finally{clearInterval(timer);}
-  if(upto&&made)sheets=made.slice(0,upto);
-  // 머리의 `n / 전체`: 다 만들지 않았으면 알려 준 전체 장 수(화면에서 다 만든 장 수)로, 없으면 낸 장 수로.
-  if(made)made.upto=total||sheets.length;
-  sheets.upto=total||sheets.length;
+  // 중간에 멈추면 빈 목록이 오고, 그때까지 만든 장은 made에 있습니다.
+  const finished=full.length>0;
+  const sheets=upto?(finished?full:made||[]).slice(0,upto):full;
+  // 머리의 `n / 전체`: 알려 준 전체 장 수(화면에서 다 만든 장 수), 끝까지 만들었으면 그 수. 둘 다 모르면
+  // (미리보기가 아직 만드는 중) 번호만 적습니다. 전에는 그때까지 만든 장 수가 전체처럼 적혔습니다.
+  const of=total||(finished?full.length:0);
+  if(made)made.upto=of;
+  sheets.upto=of;
   treeSheetsPut(sheets,false);
   // 맡은 첫 장보다 앞의 장은 칸도 두지 않습니다(장 번호는 data-sheet로 셉니다).
   if(from>1)document.querySelectorAll('.tree-print-pages .tree-page').forEach(one=>{if(Number(one.dataset.sheet)+1<from)one.remove();});
@@ -4250,11 +4258,21 @@ const TREE_PART_LARGEST=2;
 // 차례를 넘깁니다. 인쇄 창을 닫으면 그 자리에서 멈춥니다.
 const TREE_PRINT_STOP=Symbol('tree print stopped');
 let treePrintBreath=0,treePrintCancelled=()=>false;
+// 미리보기는 보고 있는 곳 앞의 장까지만 만들고 쉽니다(2026-12-13 사장님: 30만 명 가계도 13만 장을 창이
+// 한꺼번에 만드느라 몇 초씩 멈추고 누르기·닫기도 안 됨). 아래로 내리면 이어서 만듭니다(treePreviewWant).
+let treePrintEnough=()=>false,treePrintPaused=false,treePrintWake=null;
 async function treePrintBreathe(){
  if(performance.now()-treePrintBreath<40)return;
  await new Promise(done=>{const channel=new MessageChannel();channel.port1.onmessage=()=>done();channel.port2.postMessage(0);});
  treePrintBreath=performance.now();
  if(treePrintCancelled())throw TREE_PRINT_STOP;
+ if(treePrintEnough()){
+  treePrintPaused=true;
+  try{while(treePrintEnough()&&!treePrintCancelled())await new Promise(done=>{treePrintWake=done;setTimeout(done,1000);});}
+  finally{treePrintPaused=false;treePrintWake=null;}
+  treePrintBreath=performance.now();
+  if(treePrintCancelled())throw TREE_PRINT_STOP;
+ }
 }
 // keepAbove: 장마다 다시 그리는 윗대를 몇 대까지 둘지(종이에 맞춤은 시조부터 모두). 고정 배율은
 // 시조부터 모두 그리면 깊은 집안의 장 위쪽이 조상 한 줄로만 몇 장씩 차므로 바로 윗대 2대만 둡니다.
@@ -4401,7 +4419,7 @@ function renderKeepingSheets(){
  render();
  if(keep&&!keep.isConnected){$('#view').append(keep);keep.scrollTop=top;}
 }
-async function treePrintHTML(cancelled=()=>false,onMore=null){
+async function treePrintHTML(cancelled=()=>false,onMore=null,enough=null){
  // The pages are worked out, not drawn on screen one after another; what the
  // whole book says about everyone is gone through once for all of them.
  view='tree';renderKeepingSheets();
@@ -4411,16 +4429,16 @@ async function treePrintHTML(cancelled=()=>false,onMore=null){
   await treePrintBreathe();
   treeFactsHeld=null;treeFactsHeld=treeFacts();
   await treePrintBreathe();
-  return await treePrintPages(onMore);
+  return await treePrintPages(onMore,enough);
  }
  catch(err){if(err===TREE_PRINT_STOP)return [];throw err;}
  // 닫힌 가계도 인쇄가 뒤늦게 멈출 때 그사이 족보책 인쇄 창이 열려 있으면 화면을 다시 그리지
  // 않습니다. 다시 그리면 만들던 족보책 장이 처음부터 다시 시작됩니다(2026-12-13 사장님: 족보책 인쇄가 0장).
- finally{treeFactsHeld=null;treePrintCancelled=()=>false;if(printLayerKind==='tree')renderKeepingSheets();else if(printLayerKind!=='book')render();}
+ finally{treeFactsHeld=null;treePrintCancelled=()=>false;treePrintEnough=()=>false;if(printLayerKind==='tree')renderKeepingSheets();else if(printLayerKind!=='book')render();}
 }
 // onMore(sheets): 장이 늘 때마다(1초에 한 번쯤) 지금까지 만든 장을 알립니다. 장 번호의 전체 수는 다
 // 만든 뒤에 정해지므로 그전에는 `3 / …`로 적힙니다.
-async function treePrintPages(onMore=null){
+async function treePrintPages(onMore=null,enough=null){
  if(!book.persons.length)return [];
  const all=treeLayout(book.persons);
  await treePrintBreathe();
@@ -4447,9 +4465,12 @@ async function treePrintPages(onMore=null){
  const title=esc(scriptText(book.title))+' 가계도';
  let total=null;
  const page=`tree-page${tall?' tall':''}`;
- const head=(number,note='')=>`<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number} / ${total??sheets.upto??'…'} · <span class="sheet-date"></span></span></div>`;
+ // 전체 장 수: 다 만들면 그 수, 인쇄용 창이 알려 받은 수(sheets.upto), 모르고 인쇄하면(0) 번호만.
+ const head=(number,note='')=>{const of=total??sheets.upto;return `<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number}${of===0?'':` / ${of??'…'}`} · <span class="sheet-date"></span></span></div>`;};
  const k=best.scale;
  const sheets=[];
+ // 쉴 때는 그때까지 만든 장을 미리보기에 먼저 세웁니다.
+ if(enough)treePrintEnough=()=>{if(!enough(sheets))return false;if(!treePrintPaused)onMore?.(sheets);return true;};
  if(withOverview)sheets.push({cls:`tree-page${best.paper===TREE_SHEET_TALL?' tall':''}`,inner:()=>head(1)
   +(best.turned
    ?`<div class="tree-turned" style="width:${Math.ceil(H*k)}px;height:${Math.ceil(W*k)}px"><div class="tree-turned-inner" style="width:${Math.ceil(W*k)}px;height:${Math.ceil(H*k)}px;transform:translateX(${Math.ceil(H*k)}px) rotate(90deg)"><div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${treeCanvasHTML(all,true)}</div></div></div>`
@@ -4586,13 +4607,22 @@ async function printKeep(kind,keep){
 }
 // 만드는 중에 배율을 바꾸면 하던 것은 멈추고 새 배율로 다시 만듭니다(한 번에 하나만).
 let treePrintRun=0,treePrintGoing=null;
+// 미리보기는 보고 있는 장보다 이만큼 앞까지만 만들어 둡니다. 아래로 내리면 이어서 만듭니다.
+const TREE_PREVIEW_AHEAD=40;
+let treePreviewWant=TREE_PREVIEW_AHEAD;
+function treePreviewMore(seen){
+ if(printLayerKind!=='tree'||!printMaking||seen+TREE_PREVIEW_AHEAD<=treePreviewWant)return;
+ treePreviewWant=seen+TREE_PREVIEW_AHEAD;
+ treePrintWake?.();
+}
 async function treePrintBuild(){
  const run=++treePrintRun;
  if(treePrintGoing)await treePrintGoing.catch(()=>{});
  if(run!==treePrintRun)return;
  await nextPaint();
  const current=()=>printLayerKind==='tree'&&run===treePrintRun;
- treePrintGoing=treePrintHTML(()=>!current(),sheets=>{if(current())treeSheetsGrow(sheets);});
+ treePreviewWant=TREE_PREVIEW_AHEAD;
+ treePrintGoing=treePrintHTML(()=>!current(),sheets=>{if(current())treeSheetsGrow(sheets);},sheets=>sheets.length>=treePreviewWant);
  let sheets;
  try{sheets=await treePrintGoing;}finally{treePrintGoing=null;}
  if(!current())return;
@@ -4605,12 +4635,7 @@ async function treePrintBuild(){
  document.body.classList.add('print-tree');
  printLayerReady(sheets.length);
 }
-// 인물이 아주 많으면 가계도 장이 수십만 장이 되어 만드는 동안 PC가 느려집니다. 열기 전에 묻습니다
-// (2026-12-13 사장님: 30만 명 가계도 인쇄를 누르니 PC가 멈춘 듯했음).
-const TREE_PRINT_ASK=10000;
 $('#printTree').onclick=async()=>{
- const people=book?.persons?.length||0;
- if(people>=TREE_PRINT_ASK&&!await ask(`인물이 ${people.toLocaleString('ko-KR')}명이라 가계도 장을 모두 만드는 데 아주 오래 걸리고, 그동안 PC가 느려질 수 있습니다. 만든 장부터 미리보기에 나오며, 그때까지 만든 장은 바로 인쇄하거나 PDF로 낼 수 있습니다. 가계도 인쇄를 열까요?`,'열기'))return;
  view='tree';$('#search').value='';
  openPrintLayer('tree');
  await treePrintBuild();

@@ -284,8 +284,11 @@ class Job:
                 break
             time.sleep(0.1)
         first, last = (min(run), max(run)) if run else (1, self.upto)
+        # 장 아래 `n / 전체`의 전체: 알려 받은 장 수, 족보책은 그때까지 만든 장 수. 가계도의 upto는 고른 장의
+        # 마지막 번호일 뿐(미리보기가 아직 만드는 중)이라 전체로 쓰지 않습니다(0이면 번호만).
+        total = self.known or (self.upto if self.kind == 'book' else 0)
         tab.js("(window.printPrepared={made:0,work:0,of:0,count:null,error:''},"
-               f"printPrepare({json.dumps(self.kind)},{int(self.book_id)},{int(last)},{int(first)},{int(self.known or self.upto)})"
+               f"printPrepare({json.dumps(self.kind)},{int(self.book_id)},{int(last)},{int(first)},{int(total)})"
                ".then(n=>{printPrepared.count=n||0;},e=>{printPrepared.error=String(e&&e.message||e)||'error';}),0)")
 
     @staticmethod
@@ -327,7 +330,9 @@ class Job:
             # 가계도도 같습니다(30만 명이면 약 27만 장).
             known = self.upto or self.known
             pages = page_list(self.pages_text, known) if known else None
-            runs = chunks(pages, workers) if known else [None] * workers
+            # 장 수를 모르면(가계도 미리보기가 아직 만드는 중에 모두·홀수·짝수) 탭마다 끝까지 같은 장을 만들게
+            # 되므로 탭 하나만 씁니다: 넷이면 메모리를 네 배 먹어 PC가 멈춥니다.
+            runs = chunks(pages, workers) if known else [None]
             tabs, failure = [None] * len(runs), []
 
             def open_tab(i):
