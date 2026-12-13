@@ -5039,16 +5039,16 @@ function scanRowHTML(id,generation){
  const genders=['미상','남','여']
   .map(value=>`<option value="${value}">${value}</option>`).join('');
  return `<div class="scan-row" data-row="${id}">
-  <label>세대<input name="generation" type="number" min="1" max="200" value="${generation}"></label>
-  <label>한글명<input name="korean_name" maxlength="100" autocomplete="off"></label>
-  <label>한자명<input name="hanja_name" maxlength="100" autocomplete="off"></label>
+  <label>세대<input name="generation" type="number" min="1" max="200" value="${generation}" placeholder="예: 9"></label>
+  <label>한글명<input name="korean_name" maxlength="100" autocomplete="off" placeholder="예: 김지대"></label>
+  <label>한자명<input name="hanja_name" maxlength="100" autocomplete="off" placeholder="한글명 입력 후 [한자]"></label>
   <button type="button" class="secondary scan-hanja" data-hanja-row="${id}">한자</button>
   <label>성별<select name="gender">${genders}</select></label>
   <button type="button" class="scan-drop" data-drop="${id}" aria-label="이 줄 지우기" title="이 줄 지우기">×</button>
-  <label>본관<input name="bon_gwan" maxlength="200" autocomplete="off"></label>
+  <label>본관<input name="bon_gwan" maxlength="200" autocomplete="off" placeholder="예: 청도"></label>
   <label>출생일<div class="date-control"><input name="birth_date" type="date" min="0001-01-01" max="${todayISO()}"><select name="birth_cal" class="date-cal" aria-label="출생일 양력·음력">${CAL_OPTIONS}</select></div></label>
   <label>사망일<div class="date-control"><input name="death_date" type="date" min="0001-01-01" max="${todayISO()}"><select name="death_cal" class="date-cal" aria-label="사망일 양력·음력">${CAL_OPTIONS}</select></div></label>
-  <label>기록<textarea name="note" rows="2" maxlength="10000" autocomplete="off"></textarea></label>
+  <label>기록<textarea name="note" rows="2" maxlength="10000" autocomplete="off" placeholder="예: 字 仁甫(인보) · 號 靑山(청산)"></textarea></label>
   <p class="scan-match" hidden></p>
  </div>`;
 }

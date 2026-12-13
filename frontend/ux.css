@@ -2457,6 +2457,9 @@ dialog .dialog-head [data-script-toggle] {
 dialog .dialog-close {
   position: sticky;
   top: -18px;
+  /* 오른쪽 거리는 아래 바깥 여백으로만 정함: 남은 right 값은 안쪽 여백부터
+     재어져서 ×가 위쪽보다 오른쪽 끝에서 세 배쯤 떨어져 보였음. */
+  right: auto;
   float: right;
   z-index: 21;
   margin: -18px -18px 0 0;
