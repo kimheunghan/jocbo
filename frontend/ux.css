@@ -3601,3 +3601,42 @@ dialog .form-error { position: relative; padding-right: 44px; }
 .note-reading[hidden] { display: none; }
 .note-reading b { display: block; margin-bottom: 2px; color: #7a6f5c; font-size: 12px; }
 
+
+/* 족보책 미리보기를 만드는 동안 아래에 늘 보이는 진행 띠(인쇄 창의 띠와 같은 모양). */
+.book-making-bar {
+  position: sticky;
+  z-index: 5;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-height: 44px;
+  margin: 0;
+  padding: 0 16px;
+  border-radius: 0 0 12px 12px;
+  background: #1f3a68;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 700;
+  box-shadow: 0 -4px 14px rgba(31, 58, 104, 0.35);
+}
+
+.book-making-bar i {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+}
+
+body.print-preview .book-making-bar {
+  display: none;
+}
+
+@media print {
+  .book-making-bar {
+    display: none !important;
+  }
+}

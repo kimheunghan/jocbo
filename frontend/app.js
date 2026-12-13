@@ -844,6 +844,7 @@ function searchNow(step=1){
  if(book&&q&&(view==='tree'||view==='book')&&$('#view .zoom-scroll')&&searchStep.q===q&&searchStep.book===book.id&&searchStep.count)
   searchStep.at=((searchStep.at+step)%searchStep.count+searchStep.count)%searchStep.count;
  else searchStep={q,book:book?.id??null,at:0,count:0};
+ searchStep.dir=step<0?-1:1;
  return searchAsTyped()?searchChanged():drawing(searchChanged,'찾는 중입니다.');
 }
 // Enter looks at once. The cursor stays in the box, at the end of what was typed,
@@ -934,7 +935,19 @@ function findInDrawing(){
  if(searchStep.q!==q||searchStep.book!==book.id)searchStep={q,book:book.id,at:0,count:0};
  searchStep.count=people.length;
  if(searchStep.at>=people.length)searchStep.at=0;
+ // 족보책을 아직 만드는 중이면, 실린 장이 아직 없는 사람은 건너뛰고 이미 만든 장에 있는 다음
+ // 사람으로 갑니다(2026-12-13 사장님: Enter를 눌러도 그 자리에 머물러 있으면 안 됨).
+ let skipped=0,none=false;
+ if(view==='book'&&people.length&&$('.zoom-body .book-progress')&&!bookNodeOf(people[searchStep.at])){
+  const made=new Set([...document.querySelectorAll('#view [data-book-person]')].map(node=>node.dataset.bookPerson));
+  const isMade=p=>made.has(String(p.id))||made.has(String(bookHostOf.get(p.id)));
+  const n=people.length,dir=searchStep.dir||1;
+  let found=-1;
+  for(let k=0;k<n;k++){const i=((searchStep.at+dir*k)%n+n)%n;if(isMade(people[i])){found=i;skipped=k;break;}}
+  if(found>=0)searchStep.at=found;else none=true;
+ }
  paintSearchNotice(q,people,false,searchStep.at);
+ if(skipped||none)searchNotice.insertAdjacentHTML('beforeend',`<small class="search-wait-note"> · ${none?'찾은 사람이 실린 장을 아직 만드는 중입니다. 만들어지면 바로 옮깁니다.':`아직 만들지 않은 장의 ${skipped.toLocaleString('ko-KR')}명은 건너뜀`}</small>`);
  const person=people[searchStep.at]||null;
  if(view==='tree'){markFound(person,'[data-tree-person]');return;}
  // A sheet still to be made rings its person when it is added.
@@ -1084,6 +1097,20 @@ function renderBook(found){
    bindZoom('book');
    const frame=$('#view .zoom-scroll');
    if(frame)bindBookParts(frame);
+   // 만드는 동안 미리보기 아래에 진행 띠를 늘 보입니다(2026-12-13 사장님: 장 끝의 표시는 2만 장째까지
+   // 내려가야 보여 끝난 줄 앎). 인쇄 창의 띠와 같은 모양이고, 다 만들면 사라집니다.
+   if(frame){
+    frame.insertAdjacentHTML('afterend','<p class="book-making-bar" role="status"><i aria-hidden="true"></i><span></span></p>');
+    const started=Date.now(),bar=$('#view .book-making-bar');
+    const tick=()=>{
+     if(run!==bookRun||!bar.isConnected){clearInterval(timer);bar.remove();return;}
+     const sec=Math.floor((Date.now()-started)/1000),{done,total}=bookWork;
+     bar.lastChild.textContent=`족보책 장을 만드는 중입니다… ${bookMadeCount.toLocaleString('ko-KR')}장까지 완료`
+      +(sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:'')
+      +(total&&done/total>=0.02?` · ${Math.floor(done/total*100)}%`:'')+bookLeft(sec);
+    };
+    const timer=setInterval(tick,1000);tick();
+   }
    shown=true;
    firstShown();
   }else{
@@ -1101,6 +1128,7 @@ function renderBook(found){
   bookMadeRun=run;
   if(total===0){box.innerHTML='<p class="empty">인쇄할 기록이 없습니다.</p>';firstShown();return;}
   $('.zoom-body .book-progress')?.remove();
+  $('#view .book-making-bar')?.remove();
   document.querySelectorAll('.zoom-body .sheet-foot').forEach((foot,index)=>{foot.textContent=`${index+1} / ${total}`;});
   refitZoom();
  }).catch(err=>{firstShown();message(err.message,'error');});
