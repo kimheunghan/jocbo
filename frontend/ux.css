@@ -525,6 +525,14 @@ button.busy {
 #bookMenuDelete:hover,
 #bookMenuDelete:focus-visible { background: var(--accent-wash); color: var(--accent); outline: 0; }
 #deleteBook { width: 100%; margin-top: 8px; }
+/* 선택한 족보 정보: [수정]을 누르기 전에는 읽기만(app.js setBookInfoEditing). */
+#bookInfoForm .form-head #bookInfoEdit { margin-left: auto; }
+#bookInfoForm:not(.editing) input,
+#bookInfoForm:not(.editing) textarea { background: #f7f5ef; }
+#bookInfoForm:not(.editing) ::placeholder { color: transparent; }
+#bookInfoForm:not(.editing) [data-hanja-field] { display: none; }
+.book-info-actions { display: flex; gap: 8px; }
+.book-info-actions button:first-child { flex: 1; }
 
 /* 인물 검색 제목 옆 괄호: ?와 *의 뜻과 예. */
 .search-hint { margin-left: 4px; color: var(--ink-soft); font-weight: 400; }

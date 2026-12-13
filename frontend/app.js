@@ -852,6 +852,21 @@ async function deleteBook(id,button){
  message(`'${sideScriptText(b.title)}' 족보를 지웠습니다. 백업은 족보 불러오기에서 볼 수 있습니다.`);
 }
 $('#deleteBook').onclick=run(async()=>{if(book)await deleteBook(book.id,$('#deleteBook'));});
+// 선택한 족보 정보: 평소에는 읽기만 하고, [수정]을 눌러야 칸을 고칠 수 있으며 그때만 저장·취소·
+// 지우기가 나옵니다(2026-12-13 사장님: 지우기 단추가 늘 보이면 실수로 누를 수 있음).
+function setBookInfoEditing(on){
+ const form=$('#bookInfoForm');
+ form.classList.toggle('editing',on);
+ for(const el of form.querySelectorAll('input,textarea'))if(el.name!=='volume')el.readOnly=!on;
+ $('#bookInfoEdit').hidden=on;
+ for(const el of form.querySelectorAll('[data-book-edit]'))el.hidden=!on;
+}
+setBookInfoEditing(false);
+$('#bookInfoEdit').onclick=()=>{setBookInfoEditing(true);$('#bookInfoForm').elements.title.focus();};
+$('#bookInfoCancel').onclick=()=>{
+ if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}
+ setBookInfoEditing(false);
+};
 async function loadBooks(selected){bookList=await api('/books');paintScriptToggle();paintBookOptions();if(selected)$('#bookSelect').value=selected;await openBook();}
 function openBook(){return refresh('족보를 여는 중입니다.');}
 function refresh(text='족보를 다시 불러오는 중입니다.'){bookPickLabel();const at=bookList.find(b=>String(b.id)===$('#bookSelect').value);return drawing(fetchBook,text,Math.max(at?.people||0,String(book?.id)===$('#bookSelect').value?book.persons.length:0));}
@@ -862,7 +877,7 @@ function repaintScript(){
  if(book){$('#bookTitle').textContent=scriptText(book.title);$('#shareBook').textContent=sideScriptText(book.title);paintBookFields();}
  paintReadings();paintBookFacts();render();renderRelations();
 }
-async function fetchBook(){const bid=$('#bookSelect').value;book=bid?await api('/books/'+bid):null;if(book){normalizeBookGenerations();warmSearch();}$('#bookTitle').textContent=book?scriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
+async function fetchBook(){setBookInfoEditing(false);const bid=$('#bookSelect').value;book=bid?await api('/books/'+bid):null;if(book){normalizeBookGenerations();warmSearch();}$('#bookTitle').textContent=book?scriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
 $('#authForm').onsubmit=run(async e=>{e.preventDefault();await api('/login','POST',formData(e.target));await enter();});
 $('#register').onclick=run(async()=>{if(!$('#authForm').reportValidity())return;const r=await api('/register','POST',formData($('#authForm')));message(r.message);});
 $('#logout').onclick=run(async()=>{await api('/logout','POST');location.reload();});
@@ -897,7 +912,7 @@ async function paintShare(){
  // 올리는 중이거나 실패했으면 곧 다시, 아니면 가끔 상태를 새로 봅니다.
  shareTimer=setTimeout(()=>{if(!$('#sharePanel').contains(document.activeElement))paintShare();},state.pending?2000:state.error?5000:30000);
 }
-$('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
+$('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();if(!e.target.classList.contains('editing'))return;await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
 $('#bookSelect').onchange=run(openBook);
 // 인물이 1만 명 아래인 족보는 입력이 멈추면 찾고, 그보다 큰 족보는 Enter나 [검색]을 눌러야 찾습니다
 // (2026-12-12 고객 의견: 큰 족보에서 글자마다 찾으면 버벅임). 칸을 비우면 어느 족보든 바로 전체로.
