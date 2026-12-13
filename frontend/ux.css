@@ -526,6 +526,8 @@ button.busy {
 #bookMenuDelete:focus-visible { background: var(--accent-wash); color: var(--accent); outline: 0; }
 #deleteBook { width: 100%; margin-top: 8px; }
 
+/* 인물 검색 제목 옆 괄호: ?와 *의 뜻과 예. */
+.search-hint { margin-left: 4px; color: var(--ink-soft); font-weight: 400; }
 /* 인물 검색 칸 오른쪽 [검색]. */
 .search-control { display: flex; gap: 7px; margin-top: 6px; }
 .search-control input { flex: 1; min-width: 0; margin: 0; }
