@@ -4095,7 +4095,7 @@ async function startPrint(target){
  const upto=printMaking?printMadeSheets():0;
  if(printMaking&&!upto){printStatus('아직 만든 장이 없습니다. 잠시 뒤에 눌러 주십시오.','error');return;}
  // 다 만든 족보책이면 그 장 수: 프로그램이 낼 장을 먼저 정해, 필요한 장까지만 만들게 합니다.
- const total=printLayerKind==='book'&&!printMaking?bookStore.total||bookMadeCount:0;
+ const total=printMaking?0:printLayerKind==='book'?bookStore.total||bookMadeCount:treeSheetsHeld?.length||printMadeSheets();
  let job;
  try{job=await api('/print','POST',{upto,total,kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1,
   color:$('#printColorBox').hidden?'':$('#printColor').value,
@@ -4172,14 +4172,26 @@ async function printPrepare(kind,bookId,upto=0,from=1,total=0){
   return last;
  }else{
   view='tree';
+  // 가계도도 맡은 마지막 장까지만 만들고 멈춥니다(2026-12-13 사장님: 30만 명 가계도는 약 27만 장이라 1장
+  // PDF도 탭 넷이 전부 만드느라 PC가 멈춤). 진행은 1초마다 printPrepared에 적습니다.
   let made=null;
-  let sheets=await treePrintHTML(()=>!!upto&&made!==null&&made.length>=upto,got=>{made=got;});
-  if(upto&&made){sheets=made.slice(0,upto);made.upto=sheets.upto=sheets.length;}
+  const tell=()=>Object.assign(state,{made:made?.length||0,work:treePrintWork.placed||0,of:treePrintWork.people||0});
+  const timer=setInterval(tell,1000);
+  let sheets;
+  try{sheets=await treePrintHTML(()=>!!upto&&made!==null&&made.length>=upto,got=>{made=got;});}
+  finally{clearInterval(timer);}
+  if(upto&&made)sheets=made.slice(0,upto);
+  // 머리의 `n / 전체`: 다 만들지 않았으면 알려 준 전체 장 수(화면에서 다 만든 장 수)로, 없으면 낸 장 수로.
+  if(made)made.upto=total||sheets.length;
+  sheets.upto=total||sheets.length;
   treeSheetsPut(sheets,false);
+  // 맡은 첫 장보다 앞의 장은 칸도 두지 않습니다(장 번호는 data-sheet로 셉니다).
+  if(from>1)document.querySelectorAll('.tree-print-pages .tree-page').forEach(one=>{if(Number(one.dataset.sheet)+1<from)one.remove();});
   document.body.classList.add('print-tree');
+  state.made=sheets.length;
+  stampSheets();
+  return sheets.length;
  }
- stampSheets();
- return kind==='book'?document.querySelectorAll('#view .book-sheet').length:document.querySelectorAll('.tree-print-pages .tree-page').length;
 }
 document.addEventListener('keydown',event=>{
  if(event.key==='Escape'&&printLayerKind&&!document.querySelector('dialog[open]')){event.preventDefault();closePrintLayer();}
@@ -4563,7 +4575,7 @@ async function printKeep(kind,keep){
  const all=document.querySelectorAll(kind==='tree'?'.tree-print-pages .tree-page':'#view .book-sheet');
  all.forEach((one,i)=>{
   // 족보책은 장 번호(data-no)로: 인쇄용 창은 맡은 장보다 앞의 장을 버려 자리 순서가 장 번호와 다릅니다.
-  const no=kind==='tree'?i+1:Number(one.dataset.no)||i+1,kept=on.has(no);
+  const no=kind==='tree'?Number(one.dataset.sheet)+1||i+1:Number(one.dataset.no)||i+1,kept=on.has(no);
   if(kind==='tree')(kept?treeSheetFill:treeSheetEmpty)(one);
   one.style.display=kept?'':'none';
   one.style.breakAfter=no===last?'auto':'';

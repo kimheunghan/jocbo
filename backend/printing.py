@@ -324,7 +324,8 @@ class Job:
             # 족보책의 장 수를 알면(화면에서 다 만들었거나 그때까지 만든 장 수) 낼 장을 먼저 정하고, 탭마다
             # 맡은 장까지만 만듭니다: 1장만 인쇄해도 탭 넷이 46,524장을 다 만들어 십몇 분을 기다렸고, 메모리가
             # 모자라 PC가 느려졌습니다(2026-12-13 사장님, 30만 명).
-            known = (self.upto or self.known) if self.kind == 'book' else 0
+            # 가계도도 같습니다(30만 명이면 약 27만 장).
+            known = self.upto or self.known
             pages = page_list(self.pages_text, known) if known else None
             runs = chunks(pages, workers) if known else [None] * workers
             tabs, failure = [None] * len(runs), []
@@ -359,16 +360,15 @@ class Job:
                     now = (p.get('made'), p.get('work'))
                     if now != seen[i]:
                         seen[i], moved[i] = now, time.time()
-                    elif self.kind == 'book' and time.time() - moved[i] > STALL:
+                    elif time.time() - moved[i] > STALL:
                         raise RuntimeError('인쇄할 장을 만들다 멈췄습니다. 인쇄 창을 닫고 다시 눌러 주십시오.')
                     # 맡은 마지막 장까지 만든 비율과, 사람을 잰 비율 가운데 큰 쪽(재는 동안에는 장 수가 그대로임).
                     last = max(runs[i]) if runs[i] else (self.upto or 0)
                     made = (p.get('made') or 0) / last if last else 0
                     work = (p.get('work') or 0) / p['of'] if p.get('of') else 0
                     shares.append(min(1.0, max(made, work)))
-                # 준비 단계의 진행(%): 가장 늦은 탭 기준. 가계도는 진행을 알리지 않으므로 그대로 둡니다.
-                if self.kind == 'book':
-                    self.done, self.total = int(min(shares) * 100), 100
+                # 준비 단계의 진행(%): 가장 늦은 탭 기준.
+                self.done, self.total = int(min(shares) * 100), 100
                 if None in counts:
                     time.sleep(1)
             if self.cancelled:
