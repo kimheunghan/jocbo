@@ -4261,8 +4261,9 @@ let treePrintBreath=0,treePrintCancelled=()=>false;
 // 미리보기는 보고 있는 곳 앞의 장까지만 만들고 쉽니다(2026-12-13 사장님: 30만 명 가계도 13만 장을 창이
 // 한꺼번에 만드느라 몇 초씩 멈추고 누르기·닫기도 안 됨). 아래로 내리면 이어서 만듭니다(treePreviewWant).
 let treePrintEnough=()=>false,treePrintPaused=false,treePrintWake=null;
-async function treePrintBreathe(){
- if(performance.now()-treePrintBreath<40)return;
+// now: 큰 셈 바로 뒤라 40ms를 기다리지 않고 바로 화면에 차례를 넘깁니다.
+async function treePrintBreathe(now=false){
+ if(!now&&performance.now()-treePrintBreath<40)return;
  await new Promise(done=>{const channel=new MessageChannel();channel.port1.onmessage=()=>done();channel.port2.postMessage(0);});
  treePrintBreath=performance.now();
  if(treePrintCancelled())throw TREE_PRINT_STOP;
@@ -4279,6 +4280,7 @@ async function treePrintBreathe(){
 // onSheet: 장 하나가 정해질 때마다 바로 알립니다(미리보기에 만든 장부터 보이게, 2026-12-13 사장님).
 async function treeBranches(limit,keepAbove=Infinity,onSheet=null){
  const {hostOf}=spouseHosts();
+ await treePrintBreathe(true);
  const byId=new Map(book.persons.map(p=>[p.id,p]));
  const parentsOf=new Map(),childrenOf=new Map();
  for(const r of book.relations){
@@ -4293,6 +4295,7 @@ async function treeBranches(limit,keepAbove=Infinity,onSheet=null){
   if(!matesOf.has(one))matesOf.set(one,[]);
   matesOf.get(one).push(other);
  }
+ await treePrintBreathe(true);
  const mates=id=>(matesOf.get(id)||[]).filter(other=>byId.has(other));
  const rank=p=>p.gender==='남'?0:p.gender==='여'?2:1;
  const born=p=>/^\d{4}/.test(p.birth_date||'')?p.birth_date:'9999';
@@ -4414,6 +4417,14 @@ function treeTileHTML(layout,x,y,w,h){
 // 가계도를 다시 그려도 인쇄 미리보기의 장은 그대로 둡니다. 배율을 바꾸면 새 장이 보일 때까지 보던 장이
 // 뒤에 남아 있어야 하고(2026-12-13 사장님: 100%를 보다가 75%를 고르면 뒤에 100% 화면, 다 되면 75%),
 // 다 만든 뒤 다시 그려도 보던 자리가 처음으로 돌아가지 않습니다.
+// 가계도 인쇄를 여는 동안 뒤의 화면: 그리지 않고 비워 둡니다(만든 인쇄 장은 그대로).
+function treePrintClearView(){
+ document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
+ $('#viewTools').replaceChildren();searchNotice.hidden=true;
+ treeShown.watch?.disconnect();
+ const keep=document.querySelector('.tree-print-pages');
+ $('#view').replaceChildren(...(keep?[keep]:[]));
+}
 function renderKeepingSheets(){
  const keep=document.querySelector('.tree-print-pages'),top=keep?.scrollTop||0;
  render();
@@ -4422,13 +4433,15 @@ function renderKeepingSheets(){
 async function treePrintHTML(cancelled=()=>false,onMore=null,enough=null){
  // The pages are worked out, not drawn on screen one after another; what the
  // whole book says about everyone is gone through once for all of them.
- view='tree';renderKeepingSheets();
+ // 인쇄 창 뒤에 가려 보이지 않는 가계도 화면은 여는 동안 그리지 않고 닫을 때 그립니다(아래 finally).
+ // 30만 명이면 그 그리기와 기록 모으기, 전체 자리 셈이 한꺼번에 돌아 열 때 2~3초 멈췄습니다(2026-12-13 사장님 창).
+ view='tree';treePrintClearView();
  treePrintCancelled=cancelled;treePrintBreath=performance.now();
  // 큰 걸음 사이마다 화면에 차례를 넘겨, 그 사이에 누른 × 닫기가 바로 듣게 합니다.
  try{
-  await treePrintBreathe();
+  await treePrintBreathe(true);
   treeFactsHeld=null;treeFactsHeld=treeFacts();
-  await treePrintBreathe();
+  await treePrintBreathe(true);
   return await treePrintPages(onMore,enough);
  }
  catch(err){if(err===TREE_PRINT_STOP)return [];throw err;}
@@ -4441,7 +4454,7 @@ async function treePrintHTML(cancelled=()=>false,onMore=null,enough=null){
 async function treePrintPages(onMore=null,enough=null){
  if(!book.persons.length)return [];
  const all=treeLayout(book.persons);
- await treePrintBreathe();
+ await treePrintBreathe(true);
  const W=all.width,H=all.height;
  const tall=TREE_SHEET.height/H<TREE_READABLE;
  const sheet=tall?TREE_SHEET_TALL:TREE_SHEET;
