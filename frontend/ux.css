@@ -1166,12 +1166,19 @@ body.view-full .zoom-bar .zoom-script {
 /* Trim the empty space around 一 (top, then bottom in vertical text) to about
    the gap between other characters; trimmed any further, 一 would touch them. */
 /* 세로쓰기 속 숫자: 두 자리까지는 한 칸에 가로로, 세 자리부터는 한 글자씩 세워 씁니다. */
-.genealogy-person b.num-across {
+/* 세(世) 칸과 권 표시도 같은 규칙(2026-12-13 사장님: 한글로 보기의 9세가 누워 있음). */
+.genealogy-person b.num-across,
+.genealogy-generation h3 b.num-across,
+.genealogy-margin b.num-across,
+.genealogy-side b.num-across {
   font-weight: inherit;
   text-combine-upright: all;
 }
 
-.genealogy-person b.num-upright {
+.genealogy-person b.num-upright,
+.genealogy-generation h3 b.num-upright,
+.genealogy-margin b.num-upright,
+.genealogy-side b.num-upright {
   font-weight: inherit;
   text-orientation: upright;
   letter-spacing: 0;

@@ -1971,7 +1971,7 @@ async function makeBook(people,add,cancelled=()=>false){
        :`right:${at.get(p.id)-sheet*room}px`;
       return html.replace('<section class="genealogy-person"',`<section class="genealogy-person placed" style="${style}"`);
      }).join('');
-    rows.push(`<section class="genealogy-generation"><h3>${bookWord(hanjaNumber(generation)+'世',generation+'세')}</h3><div class="genealogy-entries">${entries}</div></section>`);
+    rows.push(`<section class="genealogy-generation"><h3>${scriptMode==='hangul'?evenText(generation+'세'):hanjaNumber(generation)+'世'}</h3><div class="genealogy-entries">${entries}</div></section>`);
    }
    if(!any&&sheet>0)continue;
    // The first sheet carries the book's name and its 파 in two columns at the
@@ -1979,8 +1979,8 @@ async function makeBook(people,add,cancelled=()=>false){
    // in one column, the name above the 파, and keeps only the 世 at its right.
    const branch=esc(scriptText(book.branch_name||book.bon_gwan||''));
    const margin=count
-    ?`<aside class="genealogy-margin"><strong>${esc(scriptText(book.title))}</strong>${branch?`<b>${branch}</b>`:''}${volume?`<span>${esc(volume)}</span>`:''}${origin?`<small>${esc(origin)}</small>`:''}</aside>`
-    :`<aside class="genealogy-side"><strong>${esc(scriptText(book.title))}</strong>${volume?`<span>${esc(volume)}</span>`:''}${origin?`<small>${esc(origin)}</small>`:''}</aside><aside class="genealogy-branch">${branch}</aside>`;
+    ?`<aside class="genealogy-margin"><strong>${esc(scriptText(book.title))}</strong>${branch?`<b>${branch}</b>`:''}${volume?`<span>${scriptMode==='hangul'?evenText(volume):esc(volume)}</span>`:''}${origin?`<small>${esc(origin)}</small>`:''}</aside>`
+    :`<aside class="genealogy-side"><strong>${esc(scriptText(book.title))}</strong>${volume?`<span>${scriptMode==='hangul'?evenText(volume):esc(volume)}</span>`:''}${origin?`<small>${esc(origin)}</small>`:''}</aside><aside class="genealogy-branch">${branch}</aside>`;
    if(count)number+=1;
    if(sheet===0&&jumps.has(top))number=jumps.get(top);
    count+=1;
