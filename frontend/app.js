@@ -1344,14 +1344,22 @@ function spousePhrase(spouse,index=0){
  // 족보는 배우자를 이름 → 父 → 생졸 → 墓 순서로 적습니다(청도김씨대동보, 원주원씨·풍천임씨 수단
  // 기재요령). 父는 기록 칸에 함께 들어 있으므로, 父로 시작하는 줄(또는 · 로 나눈 항목)만 생졸
  // 앞으로 옮기고 나머지 기록은 생졸 뒤에 둡니다(2026-12-13 손님 요청).
- const father=item=>/^\s*(父|부친|부\s)/.test(item);
+ // '在明 女'(청도김씨대동보 방식)와 '在明의 딸'도 父로 봅니다. 이름은 두세 글자만 보며,
+ // 長女·二女처럼 한 글자 말이나 外孫女 같은 손녀 말은 父가 아닙니다.
+ const father=item=>/^\s*(父|부친|부\s)/.test(item)
+  ||(/^\s*[㐀-鿿가-힣]{2,3}(\([가-힣]{2,3}\))?\s*(女|의\s*딸)\s*$/.test(item)&&!/孫|손/.test(item));
  const front=[],back=[];
  String(noteWithoutRite(spouse.note,spouse.death_date)||'').split('\n').forEach(line=>{
-  const items=line.split(/\s*·\s*/);
+  // ' · '와 쉼표로 나눈 항목마다 봅니다. 父가 없는 줄은 손대지 않습니다.
+  const parts=line.split(/(\s*[·,，]\s*)/),items=parts.filter((_,i)=>i%2===0);
   if(!items.some(father)){back.push(line);return;}
   front.push(items.filter(father).join(' · '));
-  const rest=items.filter(item=>!father(item)&&item.trim());
-  if(rest.length)back.push(rest.join(' · '));
+  let rest='';
+  for(let i=0;i<parts.length;i+=2){
+   if(father(parts[i])||!parts[i].trim())continue;
+   rest+=(rest?(parts[i-1]||' · '):'')+parts[i];
+  }
+  if(rest)back.push(rest);
  });
  // 기록 줄바꿈이 켜져 있으면 생졸 뒤의 기록(墓 등)은 전처럼 새 줄에서 시작합니다.
  const head=[noteText(front.join('\n')),born,died].filter(Boolean).join(' '),rest=noteText(back.join('\n')).trim();
