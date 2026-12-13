@@ -62,9 +62,10 @@ CHILDREN = [('p1', 'p3'), ('p2', 'p3'), ('p1', 'p5'), ('p2', 'p5'),
             ('p12', 'p17'), ('p13', 'p17'), ('p12', 'p19'), ('p13', 'p19'), ('p17', 'p20'), ('p18', 'p20')]
 
 
-def create_sample(c, uid, books, persons, relations):
+def create_sample(c, uid, books, persons, relations, book_id=None):
     """Fill a new sample book for the user; its id comes back."""
-    bid = c.execute(insert(books).values(user_id=uid, **BOOK)).inserted_primary_key[0]
+    extra = {'id': book_id} if book_id else {}
+    bid = c.execute(insert(books).values(user_id=uid, **extra, **BOOK)).inserted_primary_key[0]
     ids = {}
     for key, korean, hanja, gen, gender, bon, born, died, note in PEOPLE:
         ids[key] = c.execute(insert(persons).values(

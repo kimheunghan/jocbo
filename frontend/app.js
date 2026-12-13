@@ -775,10 +775,86 @@ async function enter(){await api('/me');$('#search').value='';$('#auth').hidden=
  if(new URLSearchParams(location.search).has('printing'))return;
  await loadBooks();}
 let bookList=[];
-function paintBookOptions(){const select=$('#bookSelect'),at=select.value;select.innerHTML=bookList.map(b=>`<option value="${b.id}">${esc(sideScriptText(b.title))}</option>`).join('');if(at)select.value=at;}
+function paintBookOptions(){const select=$('#bookSelect'),at=select.value;select.innerHTML=bookList.map(b=>`<option value="${b.id}">${esc(sideScriptText(b.title))}</option>`).join('');if(at)select.value=at;bookPickLabel();}
+// 족보 선택: 윈도우가 그리는 기본 목록은 항목에 오른쪽 마우스를 받지 못해, 같은 모양의 목록을
+// 앱이 그립니다(2026-12-13 사장님: 목록에서 오른쪽 마우스로 지우기). 고른 값은 숨긴
+// #bookSelect에 그대로 두어, 족보를 여는 나머지 코드는 바뀌지 않습니다.
+function bookPickLabel(){const b=bookList.find(x=>String(x.id)===$('#bookSelect').value);$('#bookPick span').textContent=b?sideScriptText(b.title):'족보 없음';}
+function bookPickItems(){return [...$('#bookPickList').querySelectorAll('li[data-id]')];}
+function bookPickMark(li){for(const x of bookPickItems())x.setAttribute('aria-selected',String(x===li));li?.scrollIntoView({block:'nearest'});}
+function openBookPick(){
+ const list=$('#bookPickList'),at=$('#bookSelect').value;
+ closeBookMenu();
+ list.innerHTML=bookList.map(b=>`<li role="option" data-id="${b.id}">${esc(sideScriptText(b.title))}</li>`).join('');
+ list.hidden=false;$('#bookPick').setAttribute('aria-expanded','true');
+ bookPickMark(bookPickItems().find(li=>li.dataset.id===at));
+}
+function closeBookPick(){$('#bookPickList').hidden=true;$('#bookPick').setAttribute('aria-expanded','false');}
+function chooseBook(id){
+ closeBookPick();
+ const select=$('#bookSelect');
+ if(select.value!==String(id)){select.value=String(id);bookPickLabel();select.dispatchEvent(new Event('change'));}
+}
+$('#bookPick').onclick=()=>$('#bookPickList').hidden?openBookPick():closeBookPick();
+$('#bookPick').onkeydown=e=>{
+ const list=$('#bookPickList');
+ if(list.hidden){if(['ArrowDown','ArrowUp','Enter',' '].includes(e.key)){e.preventDefault();openBookPick();}return;}
+ const items=bookPickItems(),at=items.findIndex(li=>li.getAttribute('aria-selected')==='true');
+ if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();bookPickMark(items[Math.min(items.length-1,Math.max(0,at+(e.key==='ArrowDown'?1:-1)))]);}
+ else if(e.key==='Enter'||e.key===' '){e.preventDefault();if(items[at])chooseBook(items[at].dataset.id);else closeBookPick();}
+ else if(e.key==='Escape'||e.key==='Tab')closeBookPick();
+};
+// 목록은 <label> 안에 있어, 누르면 라벨이 숨긴 칸을 누르지 않게 막습니다.
+$('#bookPickList').onclick=e=>{e.preventDefault();const li=e.target.closest('li[data-id]');if(li)chooseBook(li.dataset.id);};
+$('#bookPickList').onmousemove=e=>{const li=e.target.closest('li[data-id]');if(li&&li.getAttribute('aria-selected')!=='true')bookPickMark(li);};
+// 오른쪽 마우스: 목록의 족보, 또는 닫힌 칸의 지금 족보.
+let bookMenuFor=null;
+function openBookMenu(e,id){
+ e.preventDefault();
+ if(!id)return;
+ bookMenuFor=Number(id);
+ const menu=$('#bookMenu');
+ menu.hidden=false;
+ menu.style.left=Math.min(e.clientX,innerWidth-menu.offsetWidth-8)+'px';
+ menu.style.top=Math.min(e.clientY,innerHeight-menu.offsetHeight-8)+'px';
+ $('#bookMenuDelete').focus();
+}
+function closeBookMenu(){$('#bookMenu').hidden=true;bookMenuFor=null;}
+$('#bookPickList').oncontextmenu=e=>{const li=e.target.closest('li[data-id]');if(!li)return e.preventDefault();bookPickMark(li);openBookMenu(e,li.dataset.id);};
+$('#bookPick').oncontextmenu=e=>{closeBookPick();openBookMenu(e,$('#bookSelect').value);};
+$('#bookMenuDelete').onclick=run(async()=>{const id=bookMenuFor;closeBookMenu();closeBookPick();await deleteBook(id);});
+$('#bookMenu').onkeydown=e=>{if(e.key==='Escape'){closeBookMenu();$('#bookPick').focus();}};
+document.addEventListener('mousedown',e=>{
+ if(!$('#bookMenu').hidden&&!e.target.closest('#bookMenu'))closeBookMenu();
+ if(!$('#bookPickList').hidden&&!e.target.closest('.book-pick')&&!e.target.closest('#bookMenu'))closeBookPick();
+},true);
+addEventListener('blur',()=>{closeBookMenu();closeBookPick();});
+// 족보 지우기: 지우기 직전의 족보는 서버가 백업으로 남겨, 족보 불러오기에서 되살릴 수 있습니다
+// (사진과 족보 이미지는 백업에 들어가지 않음). 가족에게 공유한 족보는 공유본을 먼저 내립니다.
+async function deleteBook(id,button){
+ const b=bookList.find(x=>x.id===Number(id));
+ if(!b)return;
+ const shared=(await api(`/books/${b.id}/share`)).shared;
+ const lines=[`'${sideScriptText(b.title)}' 족보를 지웁니다.`,
+  `인물 ${(b.people||0).toLocaleString()}명과 관계·기록·사진·족보 이미지가 모두 지워집니다.`];
+ if(shared)lines.push('가족에게 보낸 공유 링크도 더 열리지 않습니다.');
+ lines.push('지우기 전에 백업을 남겨, 인물·관계·기록은 족보 불러오기의 백업에서 되살릴 수 있습니다. 사진과 족보 이미지는 되살릴 수 없습니다.');
+ if(!await ask(lines.join('\n'),'지우기'))return;
+ const task=()=>api('/books/'+b.id,'DELETE');
+ await (button?busy(button,'지우는 중…',()=>drawing(task,'족보를 지우는 중입니다.',b.people||0)):drawing(task,'족보를 지우는 중입니다.',b.people||0));
+ localStorage.removeItem('jocbo.loose.hidden.'+b.id);
+ if(book&&book.id===b.id){
+  const next=bookList.find(x=>x.id!==b.id);
+  await loadBooks(next?next.id:undefined);
+ }else{
+  bookList=await api('/books');paintBookOptions();paintPlan();
+ }
+ message(`'${sideScriptText(b.title)}' 족보를 지웠습니다. 백업은 족보 불러오기에서 볼 수 있습니다.`);
+}
+$('#deleteBook').onclick=run(async()=>{if(book)await deleteBook(book.id,$('#deleteBook'));});
 async function loadBooks(selected){bookList=await api('/books');paintScriptToggle();paintBookOptions();if(selected)$('#bookSelect').value=selected;await openBook();}
 function openBook(){return refresh('족보를 여는 중입니다.');}
-function refresh(text='족보를 다시 불러오는 중입니다.'){const at=bookList.find(b=>String(b.id)===$('#bookSelect').value);return drawing(fetchBook,text,Math.max(at?.people||0,String(book?.id)===$('#bookSelect').value?book.persons.length:0));}
+function refresh(text='족보를 다시 불러오는 중입니다.'){bookPickLabel();const at=bookList.find(b=>String(b.id)===$('#bookSelect').value);return drawing(fetchBook,text,Math.max(at?.people||0,String(book?.id)===$('#bookSelect').value?book.persons.length:0));}
 // 한글/漢字 changes only how the names read: the book already in hand is drawn
 // again, not fetched again — fetching 23,519 people anew took seconds of its own.
 function repaintScript(){

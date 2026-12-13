@@ -69,7 +69,56 @@ def test_person_crud_and_dates(client):
     assert client.get(f'/api/books/{bid}').json()['persons'] == []
 
 
-def test_book_metadata_can_be_created_and_edited(client):
+def test_deleting_a_book_leaves_other_books_and_a_backup(client, tmp_path):
+    owner = account(client)
+    gone, kept = book(client), book(client)
+    father, son = person(client, gone, '지울아버지'), person(client, gone, '지울아들')
+    assert client.post('/api/relations', json={'source_id': father, 'target_id': son, 'kind': 'parent'}).status_code == 201
+    photo = client.post(f'/api/persons/{son}/files', files={'file': ('photo.pdf', b'%PDF-1.4 photo', 'application/pdf')}).json()['id']
+    png = b'\x89PNG\r\n\x1a\n' + b'\x00' * 64
+    scan = client.post(f'/api/books/{gone}/scans', files={'file': ('1쪽.png', png, 'image/png')}).json()['id']
+    with m.engine.connect() as c:
+        stored = list(c.execute(select(m.files.c.storage_key)).scalars()) + list(c.execute(select(m.scans.c.storage_key)).scalars())
+    assert all((tmp_path / 'uploads' / key).exists() for key in stored)
+    a, b = person(client, kept, '남을 아버지'), person(client, kept, '남을 아들')
+    assert client.post('/api/relations', json={'source_id': a, 'target_id': b, 'kind': 'parent'}).status_code == 201
+
+    # 남의 족보는 지울 수 없습니다.
+    client.post('/api/logout')
+    account(client)
+    assert client.delete(f'/api/books/{gone}').status_code == 404
+    client.post('/api/logout')
+    assert client.post('/api/login', json=owner).status_code == 200
+
+    r = client.delete(f'/api/books/{gone}')
+    assert r.status_code == 200
+    assert client.get(f'/api/books/{gone}').status_code == 404
+    assert [b['id'] for b in client.get('/api/books').json()] == [kept]
+    # 지운 족보의 사람·관계·사진·족보 이미지는 행도 파일도 남지 않습니다.
+    with m.engine.connect() as c:
+        assert not c.execute(select(m.persons).where(m.persons.c.id.in_([father, son]))).first()
+        assert not c.execute(select(m.relations).where(m.relations.c.source_id == father)).first()
+        assert not c.execute(select(m.files).where(m.files.c.id == photo)).first()
+        assert not c.execute(select(m.scans).where(m.scans.c.id == scan)).first()
+        # 외래키 검사는 다시 켜져 있습니다.
+        assert c.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
+    assert not any((tmp_path / 'uploads' / key).exists() for key in stored)
+    # 다른 족보와 그 관계는 그대로입니다.
+    left = client.get(f'/api/books/{kept}').json()
+    assert sorted(p['korean_name'] for p in left['persons']) == ['남을 아들', '남을 아버지']
+    assert len(left['relations']) == 1
+
+    # 지우기 직전의 족보가 백업으로 남아, 불러오기로 되살릴 수 있습니다.
+    backups = [x for x in client.get('/api/backups').json() if x['book_id'] == gone]
+    assert [x['name'] for x in backups] == [r.json()['backup']]
+    again = client.post('/api/import/backup', json={'name': backups[0]['name']}).json()
+    assert sorted(p['korean_name'] for p in again['people']) == ['지울아들', '지울아버지']
+
+    # 새 족보는 지운 족보의 번호를 다시 받지 않습니다(받으면 그 백업을 물려받음).
+    newer = book(client)
+    assert newer > gone and newer > kept
+    assert not [x for x in client.get('/api/backups').json() if x['book_id'] == newer]
+
     account(client)
     created = client.post('/api/books', json={
         'title': '청도김씨대동보', 'clan_name': '김씨', 'bon_gwan': '청도',

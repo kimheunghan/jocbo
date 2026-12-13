@@ -102,6 +102,22 @@ def test_stopping(client, site):
     assert site.removed == ['/abcdefghijkl']
 
 
+def test_deleting_a_shared_book_takes_its_copy_down_first(client, site):
+    account(client)
+    bid = book(client)
+    client.post(f'/api/books/{bid}/share')
+    assert web_share.sync_all()
+    # 공유본을 내리지 못하면 족보도 지우지 않습니다(남은 링크가 계속 열리므로).
+    site.down = True
+    r = client.delete(f'/api/books/{bid}')
+    assert r.status_code == 502 and '지우지 않았습니다' in r.json()['detail']
+    assert client.get(f'/api/books/{bid}').status_code == 200
+    site.down = False
+    assert client.delete(f'/api/books/{bid}').status_code == 200
+    assert site.removed == ['/abcdefghijkl']
+    assert client.get(f'/api/books/{bid}').status_code == 404
+
+
 def test_someone_elses_book_cannot_be_shared(client, site):
     account(client)
     bid = book(client)

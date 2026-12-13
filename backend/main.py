@@ -51,6 +51,9 @@ files = Table('files', meta, Column('id', Integer, primary_key=True), Column('pe
 # A book shown on the share site: where it went, the key to send to it, and
 # what was last sent.
 shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'))
+# 지운 족보: 그 족보의 백업을 주인이 계속 볼 수 있게 하고, 새 족보가 같은 번호를
+# 다시 받지 않게 합니다(번호가 같으면 지운 족보의 백업을 물려받습니다).
+deleted_books = Table('deleted_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('deleted_at', Integer, nullable=False))
 
 @asynccontextmanager
 async def lifespan(app):
@@ -242,6 +245,12 @@ def own_book(c, book_id, uid):
         raise HTTPException(404, '족보를 찾을 수 없습니다.')
     return row
 
+def next_book_id(c):
+    """새 족보의 번호: 있는 족보와 지운 족보의 번호보다 큰 수."""
+    highest = c.execute(select(func.max(books.c.id))).scalar() or 0
+    gone = c.execute(select(func.max(deleted_books.c.id))).scalar() or 0
+    return max(highest, gone) + 1
+
 def own_person(c, pid, uid):
     row = c.execute(select(persons).where(persons.c.id == pid)).mappings().first()
     if not row:
@@ -341,7 +350,7 @@ def create_book(data: Book, uid=Depends(auth)):
     with engine.begin() as c:
         values = data.model_dump()
         values['volume'] = values['volume'] or '1'
-        return {'id': c.execute(books.insert().values(user_id=uid, **values)).inserted_primary_key[0]}
+        return {'id': c.execute(books.insert().values(id=next_book_id(c), user_id=uid, **values)).inserted_primary_key[0]}
 
 @app.post('/api/books/sample', status_code=201)
 def add_sample_book(uid=Depends(auth)):
@@ -349,7 +358,7 @@ def add_sample_book(uid=Depends(auth)):
     from backend.sample import create_sample, PEOPLE
     with engine.begin() as c:
         room_for(c, uid, len(PEOPLE))
-        return {'id': create_sample(c, uid, books, persons, relations)}
+        return {'id': create_sample(c, uid, books, persons, relations, next_book_id(c))}
 
 @app.put('/api/books/{bid}')
 def edit_book(bid: int, data: Book, uid=Depends(auth)):
@@ -466,6 +475,71 @@ def stop_share(bid: int, uid=Depends(auth)):
             c.execute(delete(shares).where(shares.c.book_id == bid))
     return {'shared': False}
 
+def erase_book_rows(bid, uid, title):
+    """족보와 거기에 딸린 행을 지우고, 지울 파일 이름을 돌려줍니다.
+
+    관계와 사진은 사람을 거쳐 cascade로도 지워지지만, relations.target_id에는 색인이
+    없어 사람 한 명마다 관계 표 전체를 훑습니다. 30만 명 족보라면 끝나지 않으므로
+    외래키 검사를 잠시 끄고 딸린 행을 한 번씩 직접 지웁니다."""
+    if engine.dialect.name != 'sqlite':
+        with engine.begin() as c:
+            ids = select(persons.c.id).where(persons.c.book_id == bid)
+            keys = list(c.execute(select(files.c.storage_key).where(files.c.person_id.in_(ids))).scalars())
+            keys += list(c.execute(select(scans.c.storage_key).where(scans.c.book_id == bid)).scalars())
+            c.execute(delete(books).where(books.c.id == bid, books.c.user_id == uid))
+            c.execute(deleted_books.insert().values(id=bid, user_id=uid, title=title, deleted_at=int(time.time())))
+        return keys
+    people = 'SELECT id FROM persons WHERE book_id = ?'
+    raw = engine.raw_connection()
+    try:
+        cur = raw.cursor()
+        cur.execute('PRAGMA foreign_keys=OFF')
+        try:
+            keys = [r[0] for r in cur.execute(f'SELECT storage_key FROM files WHERE person_id IN ({people})', (bid,)).fetchall()]
+            keys += [r[0] for r in cur.execute('SELECT storage_key FROM scans WHERE book_id = ?', (bid,)).fetchall()]
+            cur.execute(f'DELETE FROM relations WHERE source_id IN ({people}) OR target_id IN ({people})', (bid, bid))
+            cur.execute(f'DELETE FROM files WHERE person_id IN ({people})', (bid,))
+            cur.execute('DELETE FROM scans WHERE book_id = ?', (bid,))
+            cur.execute('DELETE FROM shares WHERE book_id = ?', (bid,))
+            cur.execute('DELETE FROM persons WHERE book_id = ?', (bid,))
+            cur.execute('DELETE FROM family_books WHERE id = ? AND user_id = ?', (bid, uid))
+            cur.execute('INSERT INTO deleted_books (id, user_id, title, deleted_at) VALUES (?, ?, ?, ?)',
+                        (bid, uid, title, int(time.time())))
+            raw.commit()
+        except Exception:
+            raw.rollback()
+            raise
+        finally:
+            cur.execute('PRAGMA foreign_keys=ON')
+    finally:
+        raw.close()
+    return keys
+
+@app.delete('/api/books/{bid}')
+def remove_book(bid: int, uid=Depends(auth)):
+    """족보 하나를 지웁니다. 지우기 직전의 족보를 백업으로 남겨 불러오기로 되살릴 수
+    있게 하고(사진과 족보 이미지는 남지 않음), 가족에게 보낸 공유본은 먼저 내립니다."""
+    with engine.connect() as c:
+        own_book(c, bid, uid)
+        detail = book_detail(c, bid, uid)
+        row = share_row(c, bid)
+    backup = write_backup(detail)
+    if row:
+        try:
+            web_share.remove(row)
+        except web_share.ShareError as error:
+            raise HTTPException(502, f'가족에게 보낸 공유를 끝내지 못해 족보를 지우지 않았습니다. {error}')
+    from backend import printing
+    for job in list(printing.JOBS.values()):
+        if job.book_id == bid and job.stage not in ('done', 'error'):
+            job.cancel()
+    keys = erase_book_rows(bid, uid, detail['title'])
+    for key in keys:
+        (UPLOADS / key).unlink(missing_ok=True)
+        for thumb in (UPLOADS / 'thumbs').glob(f'{Path(key).stem}-*.jpg'):
+            thumb.unlink(missing_ok=True)
+    return {'ok': True, 'backup': backup.name}
+
 # ── 내보내기 · 불러오기 ─────────────────────────────────────
 # A book goes out as GEDCOM (for other genealogy programs) or as an Excel tree,
 # and comes in from either. A file is read first and shown; nothing is filed
@@ -522,6 +596,8 @@ def backup_folder():
 
 def own_backups(c, uid):
     ids = set(c.execute(select(books.c.id).where(books.c.user_id == uid)).scalars())
+    # 지운 족보의 백업도 주인에게 보여, 불러오기로 되살릴 수 있게 합니다.
+    ids |= set(c.execute(select(deleted_books.c.id).where(deleted_books.c.user_id == uid)).scalars())
     found = []
     if backup_folder().is_dir():
         for path in backup_folder().iterdir():
@@ -710,7 +786,7 @@ def import_book(data: ImportFamily, uid=Depends(auth)):
         room_for(c, uid, len(people))
         values = data.book.model_dump()
         values['volume'] = values['volume'] or '1'
-        bid = c.execute(books.insert().values(user_id=uid, **values)).inserted_primary_key[0]
+        bid = c.execute(books.insert().values(id=next_book_id(c), user_id=uid, **values)).inserted_primary_key[0]
         ids = {}
         for person in people:
             ids[person['key']] = c.execute(persons.insert().values(

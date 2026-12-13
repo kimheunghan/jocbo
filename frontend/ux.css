@@ -461,6 +461,71 @@ button.busy {
 .picker-list li[aria-selected="true"] { background: var(--green-wash); }
 .picker-list .picker-more { padding: 7px 10px; color: var(--ink-soft); font-size: 12px; }
 
+/* 족보 선택: 기본 목록 칸과 같은 모양으로 앱이 그리는 목록(app.js openBookPick). */
+.book-pick { position: relative; }
+#bookPick {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 34px 10px 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: 15px/1.5 var(--sans);
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#bookPick span { display: block; overflow: hidden; text-overflow: ellipsis; }
+#bookPick::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 7px;
+  height: 7px;
+  margin-top: -6px;
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  transform: rotate(45deg);
+}
+#bookPick:hover { border-color: var(--line); background: #fff; }
+#bookPick:focus-visible,
+#bookPick[aria-expanded="true"] {
+  border-color: var(--green);
+  outline: 0;
+  box-shadow: 0 0 0 3px #2f5d4a22;
+}
+#bookPickList { color: var(--ink); font-size: 15px; font-weight: 400; }
+/* 오른쪽 마우스로 여는 작은 메뉴. */
+.book-menu {
+  position: fixed;
+  z-index: 60;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px #1b223333;
+}
+#bookMenuDelete {
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+#bookMenuDelete:hover,
+#bookMenuDelete:focus-visible { background: var(--accent-wash); color: var(--accent); outline: 0; }
+#deleteBook { width: 100%; margin-top: 8px; }
+
 /* 인물 검색 칸 오른쪽 [검색]. */
 .search-control { display: flex; gap: 7px; margin-top: 6px; }
 .search-control input { flex: 1; min-width: 0; margin: 0; }
