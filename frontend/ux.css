@@ -3213,19 +3213,22 @@ body.print-preview.print-making .print-wait {
   justify-content: center;
   gap: 10px;
   padding: 0 16px;
-  border: 1px solid var(--line);
+  /* 아직 끝나지 않았음이 한눈에 보이도록 진한 남색 바탕에 흰 글씨(2026-12-13 사장님: 회색은 눈에 띄지 않음). */
+  border: 1px solid #1f3a68;
   border-radius: 0 0 12px 12px;
-  background: rgba(231, 227, 215, 0.96);
-  color: var(--ink);
-  font-size: 14px;
+  background: #1f3a68;
+  color: #fff;
+  font-size: 15px;
   font-weight: 700;
-  box-shadow: 0 -4px 12px rgba(0, 0, 0, 0.08);
+  box-shadow: 0 -4px 14px rgba(31, 58, 104, 0.35);
 }
 
 body.print-preview.print-making .print-wait i {
   width: 18px;
   height: 18px;
   border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
 }
 
 /* 표시는 인쇄 창 안에 있어 미리보기 칸보다 아래에 깔리므로, 만드는 동안은 칸을 감춥니다. */
