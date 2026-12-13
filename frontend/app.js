@@ -3644,8 +3644,9 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
  const paintActive=()=>list.querySelectorAll('li[data-id]').forEach((li,i)=>{li.setAttribute('aria-selected',String(i===active));if(i===active)li.scrollIntoView({block:'nearest'});});
  const open=()=>{
   if(!book){close();return;}
-  // 치기 전에는 위 인물 검색의 검색어로(있으면), 아니면 앞에서부터 보여 줍니다.
-  const q=(typed?input.value:(hint&&hint())||'').toLowerCase().trim();
+  // 치기 전이나 칸을 비웠을 때는 위 인물 검색의 검색어로(있으면), 아니면 앞에서부터 보여 줍니다.
+  // 전에는 칸을 지우면 위 검색어와 상관없이 처음 사람부터 모두 나왔습니다(2026-12-13 사장님: `김을?`로 찾았으면 같이).
+  const q=((typed&&input.value.trim())?input.value:(hint&&hint())||'').toLowerCase().trim();
   const all=pool();
   const found=[];let total=0;
   for(const p of all){if(!q||searchMatches(p,q,true)){total++;if(found.length<PICK_SHOWN)found.push(p);}}
