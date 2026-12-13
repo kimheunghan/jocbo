@@ -832,7 +832,7 @@ $('#search').oninput=()=>{
  if(searchAsTyped()||!$('#search').value.trim()){searchTimer=setTimeout(searchChanged,250);return;}
  searchTimer=setTimeout(()=>{
   const q=$('#search').value.toLowerCase().trim();
-  if(q)paintSearchNotice(q,book.persons.filter(p=>searchMatches(p,q,view==='people')),true);
+  if(q)paintSearchNotice(q,book.persons.filter(p=>searchMatches(p,q,searchNamesOnly())),true);
  },250);
 };
 $('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchNow(1);};
@@ -894,7 +894,7 @@ function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||
 // someone who married in, entered at 1, takes the generation of the one married.
 function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
 function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
- const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q,view==='people'));
+ const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q,searchNamesOnly()));
  if(view==='tree'||view==='book'){
   // 가계도·족보책은 찾은 사람 중 지금 차례인 사람에게(Enter로 다음).
   const ordered=q?inBookOrder(people):[];
@@ -931,7 +931,7 @@ function paintSearchNotice(q,people,waiting,at=0){
 function findInDrawing(){
  const q=$('#search').value.toLowerCase().trim();
  // 찾은 사람은 족보 순서(세대·집안 차례)로 하나씩 갑니다.
- const people=q?inBookOrder(book.persons.filter(p=>searchMatches(p,q))):[];
+ const people=q?inBookOrder(book.persons.filter(p=>searchMatches(p,q,searchNamesOnly()))):[];
  if(searchStep.q!==q||searchStep.book!==book.id)searchStep={q,book:book.id,at:0,count:0};
  searchStep.count=people.length;
  if(searchStep.at>=people.length)searchStep.at=0;
@@ -1719,6 +1719,9 @@ function searchGeneration(q){
 // namesOnly: 이름(한글·한자)으로만 찾습니다. 인물 목록과 사람 고르는 칸은 자·호·초명을 보이지 않으므로
 // 그것으로 걸린 사람이 엉뚱해 보였습니다(2026-12-13 사장님: `김태`에 호 泰軒인 김덕태, `김을`에 호 乙軒인 김태을).
 // 자·호가 적힌 가계도·족보책은 전처럼 자·호·초명으로도 찾습니다.
+// 검색 결과에는 화면에 드래그 표시가 되는 사람만 나옵니다(2026-12-13 사장님이 정한 원칙). 자·호·초명·기록이
+// 보이는 곳(족보책, 기록/생애를 켠 가계도)만 그것으로도 찾고, 인물 목록과 기록/생애를 끈 가계도는 이름으로만.
+function searchNamesOnly(){return view==='people'||(view==='tree'&&!treeOptions.note);}
 function searchMatches(person,query,namesOnly=false){
  const asked=String(query||'').toLowerCase().trim();
  const {rest:q,generation}=searchGeneration(asked);
