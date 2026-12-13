@@ -3929,6 +3929,7 @@ function openPrintLayer(kind){
 }
 function printLayerReady(count){
  printMaking=false;
+ document.body.classList.remove('print-rescale');
  document.body.classList.remove('print-making');
  $('#printLayerInfo').textContent=`모두 ${count}장 · A4`;
  $('#printAllCount').textContent=`(${count}장)`;
@@ -3947,7 +3948,7 @@ function closePrintLayer(){
  clearTimeout(printTimer);
  printLayerKind=null;
  $('#printLayer').hidden=true;
- document.body.classList.remove('print-preview','print-tree','print-waiting','print-making');
+ document.body.classList.remove('print-preview','print-tree','print-waiting','print-making','print-rescale');
  document.querySelector('.tree-print-pages')?.remove();
  treeSheetsWatch?.disconnect();treeSheetsWatch=null;treeSheetsHeld=null;
  // 미리보기 동안 숨은 채로 다시 그린 가계도는 크기를 0으로 재어, 닫은 뒤 카드 없이 세대 글자만
@@ -4366,7 +4367,7 @@ function treeSheetsGrow(sheets){
   if(!sheets.length)return;
   treeSheetsPut(sheets);
   document.body.classList.add('print-tree','print-making');
-  document.body.classList.remove('print-waiting');
+  document.body.classList.remove('print-waiting','print-rescale');
   printEarly();
   return;
  }
@@ -4429,6 +4430,8 @@ $('#printScale').onchange=async()=>{
  // 왼쪽의 큰 붉은 칸으로 나왔습니다(2026-12-13 사장님). 새 장이 보이기 시작하면 다시 카드가 됩니다.
  document.body.classList.remove('print-making');
  document.body.classList.add('print-waiting');
+ // 바꾸기 전의 장이 보이고 있을 때만 그 위에 글씨만 띄웁니다. 아직 장이 없으면 처음 열 때와 같은 바탕.
+ if(document.querySelector('.tree-print-pages section'))document.body.classList.add('print-rescale');
  printWaitStart('tree');
  $('#printLayerInfo').textContent='';
  printStatus('인쇄할 장을 만드는 중입니다…');

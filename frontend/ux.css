@@ -3198,6 +3198,18 @@ body.print-preview.print-waiting .print-wait {
   font-weight: 700;
 }
 
+/* 배율을 바꾼 때만: 대기 표시의 바탕은 투명하고 글씨만 보이며, 뒤에는 바꾸기 전의 미리보기가 그대로
+   보입니다(2026-12-13 사장님: 레이어 팝업처럼. 처음 열 때는 위의 바탕 그대로). */
+body.print-preview.print-waiting.print-rescale .print-wait {
+  border: 0;
+  background: transparent;
+  text-shadow: 0 0 6px #fff, 0 0 12px #fff;
+}
+
+body.print-preview.print-waiting.print-rescale .tree-print-pages {
+  visibility: visible;
+}
+
 /* 족보책: 첫 장이 생기면 대기 화면을 걷고 미리보기를 보이며, 같은 진행 표시는 미리보기 아래쪽 띠로 둡니다. */
 /* 다 만들기 전에 장이 보이기 시작하면, 진행은 왼쪽 설정 칸 맨 아래의 작은 카드로 보입니다(2026-12-13
    사장님: 아래 띠는 미리보기를 가림). */
