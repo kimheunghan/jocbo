@@ -1100,7 +1100,39 @@ function bindBookParts(frame){
   requestAnimationFrame(()=>{moving=false;});
  },{passive:true});
 }
+// 다 만든 족보책은 다른 탭을 보고 와도 다시 만들지 않고 그대로 꺼내 보입니다(2026-12-13 사장님: 가계도에서
+// 김문을을 찾고 족보책 탭으로 오면 30만 명 책을 처음부터 다시 만드느라 엉뚱한 장이 보이다 1~1.5초 뒤에 옮겨 감).
+// 족보를 다시 불러왔거나(고침·다른 족보) 장 모양에 드는 설정(한글/漢字, 기록 줄바꿈 등)이 바뀌면 새로 만듭니다.
+let bookKept=null;
+function bookKeptKey(){
+ const skip=/^jocbo\.(zoom\.|sideWidth|view$|treePrintScale|bookWidths|dialogScript|sideScript)/;
+ const all=[];
+ for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith('jocbo.')&&!skip.test(key))all.push(key+'='+localStorage.getItem(key));}
+ return all.sort().join('|');
+}
+function bookFromKept(found){
+ if(BOOK_ALL_IN_PAGE||!bookKept||bookKept.book!==book||bookKept.store!==bookStore||!bookStore.total||bookKept.key!==bookKeptKey())return false;
+ const part=found&&bookHas(found)?bookPartOf(found):bookPart;
+ const stored=bookStore.parts.get(part);
+ if(!stored?.length)return false;
+ bookRun++;
+ bookFound=found;bookFoundMarked=true;
+ bookPart=part;
+ $('#view').innerHTML=bookOptionsHTML()+wrapZoom(stored.join(''));
+ bindNoteOptions();
+ bindZoom('book');
+ const frame=$('#view .zoom-scroll');
+ if(frame)bindBookParts(frame);
+ bookMadeCount=bookStore.total;
+ bookReady=Promise.resolve();
+ bookFillFeet();
+ refitZoom();
+ if(found)markFound(found,'[data-book-person]');
+ return true;
+}
 function renderBook(found){
+ if(bookFromKept(found))return Promise.resolve();
+ bookKept=null;
  const run=++bookRun,box=$('#view');
  bookFound=found;bookFoundMarked=!found;
  bookPart=0;
@@ -1171,6 +1203,7 @@ function renderBook(found){
   $('.zoom-body .book-progress')?.remove();
   $('#view .book-making-bar')?.remove();
   bookStore.total=total;
+  bookKept={book,store:bookStore,key:bookKeptKey()};
   bookFillFeet();
   refitZoom();
  }).catch(err=>{firstShown();message(err.message,'error');});
