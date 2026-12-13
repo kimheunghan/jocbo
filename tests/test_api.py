@@ -100,8 +100,9 @@ def test_deleting_a_book_leaves_other_books_and_a_backup(client, tmp_path):
         assert not c.execute(select(m.relations).where(m.relations.c.source_id == father)).first()
         assert not c.execute(select(m.files).where(m.files.c.id == photo)).first()
         assert not c.execute(select(m.scans).where(m.scans.c.id == scan)).first()
-        # 외래키 검사는 다시 켜져 있습니다.
-        assert c.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
+        # 외래키 검사는 다시 켜져 있습니다(SQLite에서만 잠시 끕니다).
+        if m.engine.dialect.name == 'sqlite':
+            assert c.exec_driver_sql('PRAGMA foreign_keys').scalar() == 1
     assert not any((tmp_path / 'uploads' / key).exists() for key in stored)
     # 다른 족보와 그 관계는 그대로입니다.
     left = client.get(f'/api/books/{kept}').json()
