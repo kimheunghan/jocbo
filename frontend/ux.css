@@ -524,7 +524,6 @@ button.busy {
 }
 #bookMenuDelete:hover,
 #bookMenuDelete:focus-visible { background: var(--accent-wash); color: var(--accent); outline: 0; }
-#deleteBook { width: 100%; margin-top: 8px; }
 /* 선택한 족보 정보: [수정]을 누르기 전에는 읽기만(app.js setBookInfoEditing). */
 #bookInfoForm:not(.editing) input,
 #bookInfoForm:not(.editing) textarea { background: #f7f5ef; }
@@ -533,7 +532,9 @@ button.busy {
 /* 제목은 왼쪽, [한글로 보기]와 [수정]은 오른쪽에 나란히. */
 #workspace > aside #bookInfoForm .form-head h3 { margin-right: auto; }
 #workspace > aside #bookInfoForm .form-head #bookInfoEdit { margin-left: -4px; }
-.book-info-actions { display: flex; gap: 8px; }
+/* [기본정보 저장] [취소] [이 족보 지우기]를 한 줄에. */
+.book-info-actions { display: flex; flex-wrap: nowrap; gap: 5px; }
+.book-info-actions button { flex: 0 1 auto; min-width: 0; width: auto; padding-left: 8px; padding-right: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .book-info-actions button:first-child { flex: 1; }
 
 /* 인물 검색 제목 옆 괄호: ?와 *의 뜻과 예. */
