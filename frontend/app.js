@@ -4605,7 +4605,12 @@ async function treePrintBuild(){
  document.body.classList.add('print-tree');
  printLayerReady(sheets.length);
 }
+// 인물이 아주 많으면 가계도 장이 수십만 장이 되어 만드는 동안 PC가 느려집니다. 열기 전에 묻습니다
+// (2026-12-13 사장님: 30만 명 가계도 인쇄를 누르니 PC가 멈춘 듯했음).
+const TREE_PRINT_ASK=10000;
 $('#printTree').onclick=async()=>{
+ const people=book?.persons?.length||0;
+ if(people>=TREE_PRINT_ASK&&!await ask(`인물이 ${people.toLocaleString('ko-KR')}명이라 가계도 장을 모두 만드는 데 아주 오래 걸리고, 그동안 PC가 느려질 수 있습니다. 만든 장부터 미리보기에 나오며, 그때까지 만든 장은 바로 인쇄하거나 PDF로 낼 수 있습니다. 가계도 인쇄를 열까요?`,'열기'))return;
  view='tree';$('#search').value='';
  openPrintLayer('tree');
  await treePrintBuild();
