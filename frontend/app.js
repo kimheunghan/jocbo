@@ -938,9 +938,9 @@ function findInDrawing(){
  // 족보책을 아직 만드는 중이면, 실린 장이 아직 없는 사람은 건너뛰고 이미 만든 장에 있는 다음
  // 사람으로 갑니다(2026-12-13 사장님: Enter를 눌러도 그 자리에 머물러 있으면 안 됨).
  let skipped=0,none=false;
- if(view==='book'&&people.length&&$('.zoom-body .book-progress')&&!bookNodeOf(people[searchStep.at])){
-  const made=new Set([...document.querySelectorAll('#view [data-book-person]')].map(node=>node.dataset.bookPerson));
-  const isMade=p=>made.has(String(p.id))||made.has(String(bookHostOf.get(p.id)));
+ if(view==='book'&&people.length&&$('.zoom-body .book-progress')&&!bookHas(people[searchStep.at])){
+  // 다른 부분에 실려 화면에 없는 장도 만든 장입니다(bookStore).
+  const isMade=bookHas;
   const n=people.length,dir=searchStep.dir||1;
   let found=-1;
   for(let k=0;k<n;k++){const i=((searchStep.at+dir*k)%n+n)%n;if(isMade(people[i])){found=i;skipped=k;break;}}
@@ -953,7 +953,7 @@ function findInDrawing(){
  // A sheet still to be made rings its person when it is added.
  bookFound=person;
  bookFoundMarked=!person;
- if(!person||bookNodeOf(person)){markFound(person,'[data-book-person]');bookFoundMarked=true;}
+ if(!person||bookHas(person)){markFound(person,'[data-book-person]');bookFoundMarked=true;}
  else document.querySelectorAll('.found').forEach(node=>node.classList.remove('found'));
 }
 function searchChanged(){
@@ -1047,11 +1047,42 @@ function bookNodeOf(person){
 // 맨 위에서 더 올리면 앞 부분으로 이어지며, 검색한 사람이 다른 부분에 있으면 그 부분으로 바꿉니다.
 const BOOK_PART=10000;
 let bookPart=0;
+// 화면에는 지금 부분의 장만 둡니다. 나머지 부분은 글로 들고 있다가 그 부분으로 넘어갈 때 넣습니다:
+// 46,524장(요소 335만 개)을 모두 두었더니 장이 붙을 때마다 브라우저가 문서 전체를 다시 다뤄, 30만 명
+// 족보책을 만드는 동안 스크롤·클릭·인쇄 창이 몇 초씩 늦었습니다(2026-12-13 사장님). 인쇄용 창(?printing)은
+// 모든 장이 있어야 하므로 전처럼 다 둡니다.
+const BOOK_ALL_IN_PAGE=new URLSearchParams(location.search).has('printing');
+let bookStore={parts:new Map(),personPart:new Map(),total:0};
+// 그 사람(시집·장가온 사람이면 배우자 칸)이 실린 장이 이미 만들어졌는지, 몇째 부분인지.
+function bookPartOf(person){
+ if(!person)return undefined;
+ const own=bookStore.personPart.get(person.id);
+ if(own!==undefined)return own;
+ const host=bookHostOf.get(person.id);
+ return host===undefined?undefined:bookStore.personPart.get(host);
+}
+function bookHas(person){return bookPartOf(person)!==undefined;}
+// 장 아래 `n / 전체`: 다 만든 뒤 전체 장 수로 채웁니다. 부분을 새로 넣을 때도 채웁니다.
+function bookFillFeet(){
+ if(!bookStore.total)return;
+ document.querySelectorAll('#view .book-sheet').forEach(sheet=>{const foot=sheet.querySelector('.sheet-foot');if(foot)foot.textContent=`${sheet.dataset.no} / ${bookStore.total}`;});
+}
 function showBookPart(index){
- const groups=document.querySelectorAll('#view .book-group');
- if(![...groups].some(g=>Number(g.dataset.part)===index))return false;
+ if(index===bookPart&&document.querySelector('#view .book-group'))return true;
+ const stored=bookStore.parts.get(index);
+ if(!stored||!stored.length)return false;
+ const body=$('#view .zoom-body');
+ if(!body)return false;
+ if(BOOK_ALL_IN_PAGE){
+  body.querySelectorAll('.book-group').forEach(g=>g.classList.toggle('book-off',Number(g.dataset.part)!==index));
+ }else{
+  body.querySelectorAll('.book-group').forEach(g=>g.remove());
+  const line=body.querySelector('.book-progress');
+  if(line)line.insertAdjacentHTML('beforebegin',stored.join(''));
+  else body.insertAdjacentHTML('beforeend',stored.join(''));
+ }
  bookPart=index;
- groups.forEach(g=>g.classList.toggle('book-off',Number(g.dataset.part)!==index));
+ bookFillFeet();
  refitZoom();
  return true;
 }
@@ -1073,6 +1104,7 @@ function renderBook(found){
  const run=++bookRun,box=$('#view');
  bookFound=found;bookFoundMarked=!found;
  bookPart=0;
+ bookStore={parts:new Map(),personPart:new Map(),total:0};
  let sheetsSoFar=0,refitAt=0;
  let shown=false,firstShown;
  const showing=new Promise(done=>{firstShown=done;});
@@ -1088,7 +1120,15 @@ function renderBook(found){
   const many=(sheets.match(/<section class="book-sheet"/g)||[]).length;
   const part=Math.floor(sheetsSoFar/BOOK_PART);
   sheetsSoFar+=many;
-  if(many)sheets=`<div class="book-group${part!==bookPart?' book-off':''}" data-part="${part}" style="contain-intrinsic-size:auto 680px auto ${many*bookSheetHeight+(many-1)*BOOK_SHEET_GAP}px">${sheets}</div>`;
+  let here=true;
+  if(many){
+   const group=`<div class="book-group" data-part="${part}" style="contain-intrinsic-size:auto 680px auto ${many*bookSheetHeight+(many-1)*BOOK_SHEET_GAP}px">${sheets}</div>`;
+   if(!bookStore.parts.has(part))bookStore.parts.set(part,[]);
+   bookStore.parts.get(part).push(group);
+   for(const m of sheets.matchAll(/data-book-person="(\d+)"/g)){const id=Number(m[1]);if(!bookStore.personPart.has(id))bookStore.personPart.set(id,part);}
+   here=part===bookPart||BOOK_ALL_IN_PAGE;
+   sheets=BOOK_ALL_IN_PAGE&&part!==bookPart?group.replace('class="book-group"','class="book-group book-off"'):group;
+  }
   if(!shown){
    box.innerHTML=bookOptionsHTML()+wrapZoom(sheets+progress(count));
    // Read before the zoom is put on, so it is the sheet's own height.
@@ -1116,13 +1156,13 @@ function renderBook(found){
    firstShown();
   }else{
    const line=$('.zoom-body .book-progress');
-   line.insertAdjacentHTML('beforebegin',sheets);
+   if(here)line.insertAdjacentHTML('beforebegin',sheets);
    line.outerHTML=progress(count);
    // 화면 크기 다시 재기는 1.5초에 한 번만: 잴 때마다 쌓인 장 전체를 다시 배치해, 장이 늘수록
    // 100장 붙이는 데 드는 시간이 늘었습니다(2026-12-13 사장님: 30만 명 5초에 100장). 끝나면 한 번 더 잽니다.
    if(performance.now()-refitAt>1500){refitZoom();refitAt=performance.now();}
   }
-  if(!bookFoundMarked&&bookFound&&bookNodeOf(bookFound)){bookFoundMarked=true;markFound(bookFound,'[data-book-person]');}
+  if(!bookFoundMarked&&bookFound&&bookHas(bookFound)){bookFoundMarked=true;markFound(bookFound,'[data-book-person]');}
  };
  bookReady=makeBook(book.persons,add,()=>run!==bookRun||view!=='book').then(total=>{
   if(total===null)return;
@@ -1130,7 +1170,8 @@ function renderBook(found){
   if(total===0){box.innerHTML='<p class="empty">인쇄할 기록이 없습니다.</p>';firstShown();return;}
   $('.zoom-body .book-progress')?.remove();
   $('#view .book-making-bar')?.remove();
-  document.querySelectorAll('.zoom-body .sheet-foot').forEach((foot,index)=>{foot.textContent=`${index+1} / ${total}`;});
+  bookStore.total=total;
+  bookFillFeet();
   refitZoom();
  }).catch(err=>{firstShown();message(err.message,'error');});
  return Promise.race([showing,bookReady]);
@@ -1228,6 +1269,11 @@ function markFound(person,selector){
  if(!person)return;
  let node=document.querySelector(`${selector.slice(0,-1)}="${person.id}"]`);
  if(!node&&selector==='[data-book-person]')node=bookNodeOf(person);
+ // 족보책의 다른 부분에 실린 사람이면 그 부분을 화면에 넣고 찾습니다.
+ if(!node&&selector==='[data-book-person]'){
+  const part=bookPartOf(person);
+  if(part!==undefined&&showBookPart(part))node=bookNodeOf(person);
+ }
  // The tree puts in only the cards near what is in view: one further off is
  // brought into view first.
  if(!node&&selector==='[data-tree-person]'&&treeShown.bringNear){
@@ -3850,7 +3896,8 @@ function printStatus(text,tone=''){
  });
 }
 function printMadeSheets(){
- return printLayerKind==='book'?document.querySelectorAll('#view .book-sheet').length:(document.querySelector('.tree-print-pages')?.children.length||0);
+ // 족보책은 만든 장 수로: 화면에는 지금 부분의 장만 있습니다.
+ return printLayerKind==='book'?(document.querySelector('#view .book-sheet')?bookMadeCount:0):(document.querySelector('.tree-print-pages')?.children.length||0);
 }
 // 장이 보이기 시작하면 다 만들기 전에도 인쇄·PDF를 누를 수 있습니다(만든 장까지). 배율도 바꿀 수 있고,
 // 바꾸면 하던 것은 멈추고 새 배율로 다시 만듭니다.
@@ -4048,7 +4095,7 @@ async function startPrint(target){
  const upto=printMaking?printMadeSheets():0;
  if(printMaking&&!upto){printStatus('아직 만든 장이 없습니다. 잠시 뒤에 눌러 주십시오.','error');return;}
  // 다 만든 족보책이면 그 장 수: 프로그램이 낼 장을 먼저 정해, 필요한 장까지만 만들게 합니다.
- const total=printLayerKind==='book'&&!printMaking?document.querySelectorAll('#view .book-sheet').length:0;
+ const total=printLayerKind==='book'&&!printMaking?bookStore.total||bookMadeCount:0;
  let job;
  try{job=await api('/print','POST',{upto,total,kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1,
   color:$('#printColorBox').hidden?'':$('#printColor').value,
@@ -4167,7 +4214,7 @@ $('#print').onclick=async()=>{
  // 그래도 끝까지 만들지 못하고 그만두어졌으면(그사이 보기가 바뀌는 등) 다시 만들어 기다립니다.
  // 다 만들기 전에는 장 수를 내보이지 않습니다(사장님: 0장, 시간 표시도 사라짐).
  for(let tries=0;tries<3&&printLayerKind==='book'&&bookMadeRun!==bookRun;tries++){view='book';render();await bookDone();}
- if(printLayerKind==='book')printLayerReady(document.querySelectorAll('#view .book-sheet').length);
+ if(printLayerKind==='book')printLayerReady(bookStore.total||bookMadeCount);
 };
 // The tree goes on one landscape sheet, shrunk to fit whatever its size, with
 // the book's name and the moment of printing above it. The + handles and the
