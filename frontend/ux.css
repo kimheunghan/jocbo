@@ -3215,14 +3215,14 @@ body.print-preview.print-making .print-wait {
   padding: 10px 14px;
   /* 족보책 미리보기의 진행 카드와 같은 모양(2026-12-13 사장님: 통일성 있게). */
   border: 1.5px solid rgba(255, 255, 255, 0.85);
-  border-left: 5px solid var(--accent);
+  border-left: 5px solid #d9b45a;
   border-radius: 10px;
-  background: #1f3a68;
+  background: var(--accent);
   color: #fff;
   font-size: 12px;
   font-weight: 400;
   line-height: 1.45;
-  box-shadow: 0 6px 18px rgba(31, 58, 104, 0.35);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
 }
 
 #printWaitText strong,
@@ -3630,15 +3630,15 @@ dialog .form-error { position: relative; padding-right: 44px; }
   box-sizing: border-box;
   width: calc(var(--side-width, 286px) - 32px);
   padding: 10px 14px;
-  /* 남색 바탕에 흰 글씨, 붉은 왼쪽 줄과 흰 테두리로 남색 왼쪽 메뉴 위에서도 떠 보이게(2026-12-13 사장님). */
+  /* 붉은 바탕에 흰 글씨, 금색 왼쪽 줄과 흰 테두리(2026-12-13 사장님이 세 색 견본 중 고름). */
   border: 1.5px solid rgba(255, 255, 255, 0.85);
-  border-left: 5px solid var(--accent);
+  border-left: 5px solid #d9b45a;
   border-radius: 10px;
-  background: #1f3a68;
+  background: var(--accent);
   color: #fff;
   font-size: 12px;
   line-height: 1.45;
-  box-shadow: 0 6px 18px rgba(31, 58, 104, 0.35);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
 }
 
 .book-making-bar strong {
