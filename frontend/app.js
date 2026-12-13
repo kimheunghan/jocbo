@@ -4068,6 +4068,9 @@ async function printPrepare(kind,bookId,upto=0){
    while(!done&&document.querySelectorAll('#view .book-sheet').length<upto)await new Promise(r=>setTimeout(r,100));
    bookRun++;
    document.querySelectorAll('#view .book-sheet').forEach((one,i)=>{if(i>=upto)one.remove();});
+   // 장 아래 번호의 전체 장 수는 다 만든 뒤에 채우므로, 여기서는 낼 장 수로 채웁니다(전에는 `12 / …`).
+   const feet=document.querySelectorAll('#view .book-sheet .sheet-foot');
+   feet.forEach((foot,i)=>{foot.textContent=`${i+1} / ${feet.length}`;});
   }
  }else{
   view='tree';
