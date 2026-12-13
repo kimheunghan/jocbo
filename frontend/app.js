@@ -852,6 +852,16 @@ function searchNow(step=1){
 $('#search').addEventListener('keydown',event=>{
  if(event.key!=='Enter'||event.isComposing)return;
  event.preventDefault();
+ // 인물 목록에서 보이는 검색 결과와 같은 검색어로 Enter를 다시 누르면 다음 쪽으로 넘깁니다. 마지막
+ // 쪽 다음은 1쪽, Shift+Enter는 앞쪽으로(2026-12-13 사장님: 김*을 7,709명을 50명씩 Enter로 넘겨 보기).
+ const q=$('#search').value.trim(),pager=view==='people'&&q?document.querySelector('#view .pager'):null;
+ if(pager&&pager.dataset.q===q){
+  const buttons=[...pager.querySelectorAll('.pager-pages [data-page]')];
+  const step=buttons[event.shiftKey?0:buttons.length-1];
+  const wrap=event.shiftKey?buttons[buttons.length-2]:buttons.find(b=>b.dataset.page==='1');
+  const go=step&&!step.disabled?step:wrap&&!wrap.disabled?wrap:null;
+  if(go){go.click();return;}
+ }
  clearTimeout(searchTimer);
  searchNow(event.shiftKey?-1:1);
 });
@@ -969,6 +979,7 @@ function showInPages(list,items,toHTML,bind,key,unit,total){
  }
  const pager=document.createElement('div');
  pager.className='pager';
+ pager.dataset.q=$('#search').value.trim();
  // 검색으로 걸렀으면 몇이 찾아졌는지와 전체를 함께 적습니다(2026-12-12 사장님 요청).
  const n=v=>v.toLocaleString('ko-KR'),range=`${n(from+1)}–${n(from+part.length)}번째`;
  const count=total&&total!==items.length
