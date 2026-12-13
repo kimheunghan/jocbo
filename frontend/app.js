@@ -3894,9 +3894,12 @@ function printWaitStart(kind){
  const tick=()=>{
   if(printLayerKind!==kind||!printMaking){clearInterval(printWaitTimer);return;}
   const sec=Math.floor((Date.now()-started)/1000),passed=sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:'';
-  $('#printWaitText').textContent=kind==='tree'
-   ?`가계도 장을 만드는 중입니다…${printMadeSheets()?` ${printMadeSheets().toLocaleString('ko-KR')}장까지 완료`:''}${passed}${treePrintLeft(sec)||(sec>=2?' · 남은 시간을 재는 중…':'')}`
-   :`족보책 장을 만드는 중입니다…${bookMadeCount?` ${bookMadeCount.toLocaleString('ko-KR')}장까지 완료`:''}${passed}${bookLeft(sec)}`;
+  // 족보책 미리보기의 카드와 같은 두 줄: 무엇을 하는지, 그리고 만든 장 수 · % · 남은 시간(모르면 지난 시간).
+  const made=kind==='tree'?printMadeSheets():bookMadeCount;
+  const left=(kind==='tree'?treePrintLeft(sec):((total,done)=>(total&&done/total>=0.02?` · ${Math.floor(done/total*100)}%`:'')+bookLeft(sec))(bookWork.total,bookWork.done)).replace(/\(.*\)/,'');
+  const detail=`${made?`${made.toLocaleString('ko-KR')}장까지 완료`:''}${left||passed||''}${!left&&kind==='tree'&&sec>=2?' · 남은 시간을 재는 중…':''}`.replace(/^ · /,'');
+  const text=$('#printWaitText');
+  text.innerHTML=`<strong>${kind==='tree'?'가계도':'족보책'} 장을 만드는 중입니다</strong><span>${esc(detail)}</span>`;
  };
  clearInterval(printWaitTimer);printWaitTimer=setInterval(tick,1000);tick();
 }

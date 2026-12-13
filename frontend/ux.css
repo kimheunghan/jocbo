@@ -3213,13 +3213,33 @@ body.print-preview.print-making .print-wait {
   align-items: center;
   gap: 10px;
   padding: 10px 14px;
+  /* 족보책 미리보기의 진행 카드와 같은 모양(2026-12-13 사장님: 통일성 있게). */
+  border: 2px solid #fff;
+  border-left: 5px solid var(--accent);
   border-radius: 10px;
-  background: #1f3a68;
-  color: #fff;
+  background: #fffdf7;
+  color: #1f3a68;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 400;
   line-height: 1.45;
   box-shadow: 0 6px 18px rgba(31, 58, 104, 0.35);
+}
+
+#printWaitText strong,
+#printWaitText span {
+  display: block;
+}
+
+body.print-preview.print-waiting #printWaitText {
+  text-align: center;
+}
+
+body.print-preview.print-making #printWaitText strong {
+  font-size: 13px;
+}
+
+body.print-preview.print-making #printWaitText span {
+  color: var(--ink-soft);
 }
 
 body.print-preview.print-making .print-layer-side {
@@ -3231,8 +3251,8 @@ body.print-preview.print-making .print-wait i {
   width: 16px;
   height: 16px;
   border-width: 2px;
-  border-color: rgba(255, 255, 255, 0.35);
-  border-top-color: #fff;
+  border-color: #c9d3e3;
+  border-top-color: #1f3a68;
 }
 
 /* 표시는 인쇄 창 안에 있어 미리보기 칸보다 아래에 깔리므로, 만드는 동안은 칸을 감춥니다. */
@@ -3610,9 +3630,12 @@ dialog .form-error { position: relative; padding-right: 44px; }
   box-sizing: border-box;
   width: calc(var(--side-width, 286px) - 32px);
   padding: 10px 14px;
+  /* 왼쪽 메뉴가 남색이라 남색 카드는 묻힘(2026-12-13 사장님): 흰 바탕에 남색 글씨와 붉은 왼쪽 줄. */
+  border: 2px solid #fff;
+  border-left: 5px solid var(--accent);
   border-radius: 10px;
-  background: #1f3a68;
-  color: #fff;
+  background: #fffdf7;
+  color: #1f3a68;
   font-size: 12px;
   line-height: 1.45;
   box-shadow: 0 6px 18px rgba(31, 58, 104, 0.35);
@@ -3624,15 +3647,15 @@ dialog .form-error { position: relative; padding-right: 44px; }
 }
 
 .book-making-bar span {
-  opacity: 0.9;
+  color: var(--ink-soft);
 }
 
 .book-making-bar i {
   flex: none;
   width: 16px;
   height: 16px;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: #fff;
+  border: 2px solid #c9d3e3;
+  border-top-color: #1f3a68;
   border-radius: 50%;
   animation: draw-wait-turn 0.9s linear infinite;
 }
