@@ -832,7 +832,7 @@ $('#search').oninput=()=>{
  if(searchAsTyped()||!$('#search').value.trim()){searchTimer=setTimeout(searchChanged,250);return;}
  searchTimer=setTimeout(()=>{
   const q=$('#search').value.toLowerCase().trim();
-  if(q)paintSearchNotice(q,book.persons.filter(p=>searchMatches(p,q)),true);
+  if(q)paintSearchNotice(q,book.persons.filter(p=>searchMatches(p,q,view==='people')),true);
  },250);
 };
 $('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchNow(1);};
@@ -894,7 +894,7 @@ function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||
 // someone who married in, entered at 1, takes the generation of the one married.
 function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
 function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
- const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q));
+ const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q,view==='people'));
  if(view==='tree'||view==='book'){
   // 가계도·족보책은 찾은 사람 중 지금 차례인 사람에게(Enter로 다음).
   const ordered=q?inBookOrder(people):[];
@@ -1645,7 +1645,7 @@ function searchKeys(person){
  let kept=searchKept.get(person);
  if(!kept||kept.readings!==hanjaReadings){
   const text=searchTextOf(person);
-  kept={readings:hanjaReadings,text,bare:text.replace(/\s+/g,''),names:searchNamesOf(person)};
+  kept={readings:hanjaReadings,text,bare:text.replace(/\s+/g,''),names:searchNamesOf(person),own:searchOwnNamesOf(person)};
   searchKept.set(person,kept);
  }
  return kept;
@@ -1669,6 +1669,11 @@ function searchTextOf(person){
  const others=otherNames(person).flatMap(name=>[
   name.korean,name.korean&&korean+name.korean,name.hanja&&hanja+name.hanja]);
  return [person.korean_name,person.hanja_name,person.note,...others].filter(Boolean).join(' ').toLowerCase();
+}
+// 사람의 이름(한글·한자)만. 자·호·초명·기록은 넣지 않습니다.
+function searchOwnNamesOf(person){
+ return [person.korean_name,person.hanja_name].filter(Boolean).map(name=>String(name).replace(/\s+/g,'').toLowerCase())
+  .flatMap(name=>{const parts=name.match(/[가-힣]+|[\u3400-\u9fff\uf900-\ufaff]+/g)||[];return parts.length>1?[name,...parts]:[name];});
 }
 function searchNamesOf(person){
  const korean=familyName(person.korean_name),hanja=familyName(person.hanja_name);
@@ -1711,11 +1716,20 @@ function searchGeneration(q){
  }
  return searchGenerationOf;
 }
-function searchMatches(person,query){
+// namesOnly: 이름(한글·한자)으로만 찾습니다. 인물 목록과 사람 고르는 칸은 자·호·초명을 보이지 않으므로
+// 그것으로 걸린 사람이 엉뚱해 보였습니다(2026-12-13 사장님: `김태`에 호 泰軒인 김덕태, `김을`에 호 乙軒인 김태을).
+// 자·호가 적힌 가계도·족보책은 전처럼 자·호·초명으로도 찾습니다.
+function searchMatches(person,query,namesOnly=false){
  const asked=String(query||'').toLowerCase().trim();
  const {rest:q,generation}=searchGeneration(asked);
  if(generation&&!generation.test(String(person.generation)))return false;
  if(!q)return true;
+ if(namesOnly){
+  const own=searchKeys(person).own;
+  if(hasWildcard(q)){const re=searchWildcard(q);return re?own.some(name=>re.test(name)):true;}
+  const bare=q.replace(/\s+/g,'');
+  return own.some(name=>name.includes(bare));
+ }
  if(hasWildcard(q)){const re=searchWildcard(q);return re?searchNames(person).some(name=>re.test(name)):true;}
  const kept=searchKeys(person);
  return kept.text.includes(q)||kept.bare.includes(q.replace(/\s+/g,''));
@@ -3634,7 +3648,7 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
   const q=(typed?input.value:(hint&&hint())||'').toLowerCase().trim();
   const all=pool();
   const found=[];let total=0;
-  for(const p of all){if(!q||searchMatches(p,q)){total++;if(found.length<PICK_SHOWN)found.push(p);}}
+  for(const p of all){if(!q||searchMatches(p,q,true)){total++;if(found.length<PICK_SHOWN)found.push(p);}}
   shown=found;active=found.findIndex(p=>String(p.id)===hidden.value);if(active<0&&typed)active=found.length?0:-1;
   list.innerHTML=found.length
    ?found.map(p=>`<li role="option" data-id="${p.id}" aria-selected="false">${line(p)}</li>`).join('')
