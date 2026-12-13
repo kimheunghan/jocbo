@@ -1088,6 +1088,8 @@ class PrintJob(BaseModel):
     tray: str = Field('', max_length=200)
     # 장을 다 만들기 전에 누르면 그때까지 만든 장 수(0이면 모두).
     upto: int = Field(0, ge=0, le=10_000_000)
+    # 화면에서 다 만든 족보책의 장 수(모르면 0). 낼 장을 먼저 정해 필요한 장까지만 만듭니다.
+    total: int = Field(0, ge=0, le=10_000_000)
 
 def printing_here(request: Request):
     from backend import printing
@@ -1116,7 +1118,8 @@ def print_start(data: PrintJob, request: Request, uid=Depends(auth)):
     job = printing.start(base=str(request.base_url), token=request.cookies.get('session', ''), kind=data.kind,
                          book_id=data.book_id, title=title, settings=settings, pages=data.pages,
                          target=data.target, printer=data.printer, copies=data.copies, scale=data.scale,
-                         color=data.color, duplex=data.duplex, tray=data.tray, upto=data.upto)
+                         color=data.color, duplex=data.duplex, tray=data.tray, upto=data.upto,
+                         total=data.total)
     return job.state()
 
 @app.get('/api/print/{job_id}')

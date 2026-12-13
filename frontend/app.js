@@ -2036,7 +2036,8 @@ async function makeBook(people,add,cancelled=()=>false){
    if(sheet===0&&jumps.has(top))number=jumps.get(top);
    count+=1;
    // The count of all the sheets is written in once the last one is made.
-   made.push(`<section class="book-sheet"><div class="sheet-head">`
+   // data-no: 몇째 장인지. 인쇄용 창은 맡은 장보다 앞의 장을 버리므로 자리 순서로는 셀 수 없습니다.
+   made.push(`<section class="book-sheet" data-no="${count}"><div class="sheet-head">`
     +`<span class="sheet-page">${Number.isFinite(number)?number:''}</span><span class="sheet-date"></span></div>`
     +`<article class="book-page traditional-book${count>1?' margin-left':''}">${margin}<div class="genealogy-body">${rows.join('')}</div></article>`
     +`<div class="sheet-foot">${count} / …</div></section>`);
@@ -3835,7 +3836,19 @@ $('#relationForm').onsubmit=e=>{
 // 직접 PDF를 만들어 다운로드 폴더에 저장하거나 고른 프린터로 보내므로 브라우저 인쇄 창은
 // 뜨지 않습니다(backend/printing.py). 그렇게 할 수 없는 곳에서만 브라우저 인쇄를 씁니다.
 let printLayerKind=null,printDirect=null,printJob=null,printTimer=null;
-function printStatus(text,tone=''){const el=$('#printStatus');el.textContent=text;el.className='print-status'+(tone?' '+tone:'');}
+function printStatus(text,tone=''){
+ const el=$('#printStatus'),changed=el.textContent!==text;
+ el.textContent=text;el.className='print-status'+(tone?' '+tone:'');
+ // 장을 만드는 동안 왼쪽 아래에 뜨는 진행 카드가 이 안내(`저장했습니다` 등)를 가리면, 왼쪽 칸을 올려
+ // 카드 위에 보이게 합니다(2026-12-13 사장님). 가려지지 않았으면 읽는 자리를 건드리지 않습니다.
+ // 안내 아래의 [폴더 열기] 단추가 나타난 뒤에 재고, 가려졌으면 칸을 끝까지 내립니다(칸 아래에 카드 높이만큼
+ // 빈자리가 있어, 끝까지 내리면 안내와 단추가 카드 바로 위에 옵니다).
+ if(changed&&text)requestAnimationFrame(()=>{
+  const card=document.body.classList.contains('print-making')&&$('#printLayer .print-wait');
+  const side=el.closest('.print-layer-side');
+  if(card&&side&&el.getBoundingClientRect().bottom>card.getBoundingClientRect().top-12)side.scrollTop=side.scrollHeight;
+ });
+}
 function printMadeSheets(){
  return printLayerKind==='book'?document.querySelectorAll('#view .book-sheet').length:(document.querySelector('.tree-print-pages')?.children.length||0);
 }
@@ -3892,12 +3905,21 @@ $('#printPrinter').onchange=printLoadCaps;
 function printCurrentSheet(){
  const tree=printLayerKind==='tree';
  const frame=document.querySelector(tree?'.tree-print-pages':'.zoom-scroll');
- const sheets=document.querySelectorAll(tree?'.tree-print-pages .tree-page':'#view .book-sheet');
- if(!frame||!sheets.length)return 0;
+ // 1만 장이 넘는 족보책은 지금 부분만 펼쳐 두고 나머지 묶음은 접어 둡니다(book-off). 접힌 장은 자리가
+ // 0으로 재어져 첫 장을 보고 있어도 마지막 장(46,524장)이 현재 페이지로 나왔습니다(2026-12-13 사장님).
+ if(!frame)return 0;
  const box=frame.getBoundingClientRect(),mid=box.top+box.height/2;
- let lo=0,hi=sheets.length-1;
- while(lo<hi){const m=(lo+hi+1)>>1;if(sheets[m].getBoundingClientRect().top<=mid)lo=m;else hi=m-1;}
- return lo+1;
+ const middle=list=>{let lo=0,hi=list.length-1;while(lo<hi){const m=(lo+hi+1)>>1;if(list[m].getBoundingClientRect().top<=mid)lo=m;else hi=m-1;}return list[lo];};
+ if(tree){
+  const sheets=[...document.querySelectorAll('.tree-print-pages .tree-page')];
+  return sheets.length?sheets.indexOf(middle(sheets))+1:0;
+ }
+ // 지금 부분의 묶음 가운데 화면 가운데 것을 먼저 찾고, 그 안에서 장을 찾습니다.
+ const groups=document.querySelectorAll('#view .book-group:not(.book-off)');
+ if(!groups.length)return 0;
+ const group=middle(groups);
+ const sheets=group.querySelectorAll(':scope > .book-sheet');
+ return sheets.length?Number(middle(sheets).dataset.no)||0:0;
 }
 let printCurrentWaiting=false;
 function printShowCurrent(){
@@ -4025,13 +4047,17 @@ async function startPrint(target){
  // 아직 만드는 중이면 지금까지 만든 장까지만 냅니다(2026-12-13 사장님).
  const upto=printMaking?printMadeSheets():0;
  if(printMaking&&!upto){printStatus('아직 만든 장이 없습니다. 잠시 뒤에 눌러 주십시오.','error');return;}
+ // 다 만든 족보책이면 그 장 수: 프로그램이 낼 장을 먼저 정해, 필요한 장까지만 만들게 합니다.
+ const total=printLayerKind==='book'&&!printMaking?document.querySelectorAll('#view .book-sheet').length:0;
  let job;
- try{job=await api('/print','POST',{upto,kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1,
+ try{job=await api('/print','POST',{upto,total,kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1,
   color:$('#printColorBox').hidden?'':$('#printColor').value,
   duplex:$('#printDuplexBox').hidden?'':$('#printDuplex').value,
   tray:$('#printTrayBox').hidden?'':$('#printTray').value});}
  catch(err){printBusy(false);printStatus(err.message,'error');return;}
  printJob=job.id;
+ // 준비하는 동안 몇 %가 한참 그대로일 수 있어(족보를 여는 데만 십여 초) 지난 시간을 함께 보입니다.
+ const started=Date.now(),since=()=>{const sec=Math.floor((Date.now()-started)/1000);return `${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`;};
  const watch=async()=>{
   if(printJob!==job.id)return;
   let s;
@@ -4043,7 +4069,9 @@ async function startPrint(target){
    else printStatus(`프린터로 보냈습니다 · ${s.total}장${copies>1?` × ${copies}부`:''}`,'done');
    return;
   }
-  printStatus(s.stage==='pdf'?`PDF 만드는 중 · ${s.done} / ${s.total}장`:s.stage==='save'?'PDF를 하나로 묶는 중입니다…':s.stage==='printing'?'프린터로 보내는 중입니다…':'준비하는 중입니다…');
+  // 준비(장 만들기)도 몇 분 걸릴 수 있어 몇 %인지 보입니다(2026-12-13 사장님: `준비하는 중`에서 멈춘 줄 앎).
+  printStatus(s.stage==='pdf'?`PDF 만드는 중 · ${s.done.toLocaleString('ko-KR')} / ${s.total.toLocaleString('ko-KR')}장`:s.stage==='save'?'PDF를 하나로 묶는 중입니다…':s.stage==='printing'?'프린터로 보내는 중입니다…'
+   :s.stage==='prepare'&&s.total?`인쇄할 장을 준비하는 중 · ${Math.min(99,Math.floor(s.done*100/s.total))}% · ${since()}`:'준비하는 중입니다…');
   printTimer=setTimeout(watch,400);
  };
  watch();
@@ -4052,8 +4080,13 @@ $('#printDo').onclick=()=>startPrint('printer');
 $('#printPdf').onclick=()=>startPrint('pdf');
 // Used by the program's own off-screen browser (backend/printing.py): the book
 // opened as this window shows it, its sheets made, and their number given back.
-// upto: 화면에서 장을 다 만들기 전에 누른 인쇄면 그때까지 만든 장 수. 그만큼 만들면 멈추고 그 장만 냅니다.
-async function printPrepare(kind,bookId,upto=0){
+// upto: 이 창이 맡은 마지막 장(0이면 끝까지). 그만큼 만들면 멈춥니다. from: 맡은 첫 장. 그 앞의 장은
+// 만드는 대로 버립니다: 30만 명 족보(46,524장)를 창 넷이 모두 다 만들어 PC 메모리가 모자랐고, 1장만
+// 인쇄해도 십몇 분을 기다렸습니다(2026-12-13 사장님). total: 화면에서 다 만든 장 수(장 아래 `n / 전체`).
+// 진행은 window.printPrepared에 적어 두고, 프로그램이 몇 초마다 읽습니다(한 번에 10분을 넘기면 끊겼음).
+async function printPrepare(kind,bookId,upto=0,from=1,total=0){
+ const state=window.printPrepared||(window.printPrepared={});
+ Object.assign(state,{made:0,work:0,of:0});
  await entered;
  await loadBooks(bookId);
  while(!(book&&book.id===bookId))await new Promise(done=>setTimeout(done,50));
@@ -4062,16 +4095,34 @@ async function printPrepare(kind,bookId,upto=0){
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
  if(kind==='book'){
   view='book';render();
-  if(!upto)await bookDone();
-  else{
-   let done=false;bookDone().then(()=>{done=true;});
-   while(!done&&document.querySelectorAll('#view .book-sheet').length<upto)await new Promise(r=>setTimeout(r,100));
-   bookRun++;
-   document.querySelectorAll('#view .book-sheet').forEach((one,i)=>{if(i>=upto)one.remove();});
-   // 장 아래 번호의 전체 장 수는 다 만든 뒤에 채우므로, 여기서는 낼 장 수로 채웁니다(전에는 `12 / …`).
-   const feet=document.querySelectorAll('#view .book-sheet .sheet-foot');
-   feet.forEach((foot,i)=>{foot.textContent=`${i+1} / ${feet.length}`;});
+  let finished=false;bookDone().then(()=>{finished=true;});
+  // 맡은 첫 장보다 앞의 장은 앞에서부터 버립니다.
+  const trim=()=>{
+   for(let one=$('#view .book-sheet');one&&Number(one.dataset.no)<from;){
+    let next=one.nextElementSibling;
+    if(!next||!next.matches('.book-sheet'))next=null;
+    one.remove();
+    one=next||$('#view .book-sheet');
+   }
+  };
+  for(;;){
+   if(from>1)trim();
+   Object.assign(state,{made:bookMadeCount,work:bookWork.done,of:bookWork.total});
+   if(finished||(upto&&bookMadeCount>=upto))break;
+   await new Promise(r=>setTimeout(r,200));
   }
+  if(!finished)bookRun++;
+  if(from>1)trim();
+  if(upto)document.querySelectorAll('#view .book-sheet').forEach(one=>{if(Number(one.dataset.no)>upto)one.remove();});
+  // 장 아래 `n / 전체`: 다 만들기 전에는 전체 장 수를 모르므로 알려 준 수(화면에서 다 만든 장 수, 없으면
+  // 낼 마지막 장)로 채웁니다(전에는 `12 / …`). 앞의 장을 버렸으므로 자리 순서가 아니라 장 번호로 씁니다.
+  const sheets=document.querySelectorAll('#view .book-sheet');
+  const last=sheets.length?Number(sheets[sheets.length-1].dataset.no):0;
+  const all=total||(finished?bookMadeCount:0)||upto||last;
+  sheets.forEach(one=>{const foot=one.querySelector('.sheet-foot');if(foot)foot.textContent=`${one.dataset.no} / ${all}`;});
+  state.made=last;
+  stampSheets();
+  return last;
  }else{
   view='tree';
   let made=null;
@@ -4464,10 +4515,11 @@ async function printKeep(kind,keep){
  const on=new Set(keep),last=highest(keep);
  const all=document.querySelectorAll(kind==='tree'?'.tree-print-pages .tree-page':'#view .book-sheet');
  all.forEach((one,i)=>{
-  const kept=on.has(i+1);
+  // 족보책은 장 번호(data-no)로: 인쇄용 창은 맡은 장보다 앞의 장을 버려 자리 순서가 장 번호와 다릅니다.
+  const no=kind==='tree'?i+1:Number(one.dataset.no)||i+1,kept=on.has(no);
   if(kind==='tree')(kept?treeSheetFill:treeSheetEmpty)(one);
   one.style.display=kept?'':'none';
-  one.style.breakAfter=i+1===last?'auto':'';
+  one.style.breakAfter=no===last?'auto':'';
  });
  await document.fonts.ready;
  await Promise.all([...document.images].filter(img=>!img.complete).map(img=>new Promise(done=>{img.onload=img.onerror=done;})));

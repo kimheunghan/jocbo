@@ -23,6 +23,8 @@ import uuid
 from pathlib import Path
 
 CHUNK = 30            # 한 번에 PDF로 만드는 장 수: 작을수록 진행이 자주 보입니다.
+PDF_PART = 500        # 탭 하나가 printToPDF 한 번에 만드는 최대 장 수(진행이 보이고 10분 제한에 걸리지 않게).
+STALL = 300           # 장 만들기가 이만큼(초) 조금도 나아가지 않으면 멈춘 것으로 봅니다.
 NO_WINDOW = 0x08000000 if os.name == 'nt' else 0
 
 
@@ -224,9 +226,11 @@ class Tab:
 
 class Job:
     def __init__(self, base, token, kind, book_id, title, settings, pages, target, printer, copies, scale=1.0,
-                 color='', duplex='', tray='', upto=0):
+                 color='', duplex='', tray='', upto=0, total=0):
         self.id = uuid.uuid4().hex
         self.upto = max(0, int(upto or 0))
+        # 화면에서 다 만든 족보책의 장 수(모르면 0).
+        self.known = max(0, int(total or 0))
         self.color, self.duplex, self.tray = color, duplex, tray
         self.scale = min(4.0, max(0.5, float(scale or 1)))
         self.base, self.token, self.kind, self.book_id = base.rstrip('/'), token, kind, book_id
@@ -249,8 +253,13 @@ class Job:
         if self.proc and self.proc.poll() is None:
             subprocess.run(['taskkill', '/F', '/T', '/PID', str(self.proc.pid)], capture_output=True, creationflags=NO_WINDOW)
 
-    def prepare(self, tab):
-        """탭에 앱을 열고, 화면에서 쓰던 표기·보기 설정 그대로 인쇄할 장을 만듭니다."""
+    def prepare(self, tab, run=None):
+        """탭에 앱을 열고, 화면에서 쓰던 표기·보기 설정 그대로 인쇄할 장을 만들기 시작합니다.
+
+        run: 이 탭이 맡은 장 번호들. 그 첫 장부터 마지막 장까지만 남기고 만듭니다. 만들기는 탭 안에서
+        이어지고, 진행은 progress()로 읽습니다: 한 번의 호출로 다 만들 때까지 기다리면 30만 명 족보에서
+        10분 제한(웹소켓)에 걸려 끊겼습니다(2026-12-13).
+        """
         tab.call('Network.enable')
         tab.call('Network.setCookie', name='session', value=self.token, url=self.base)
         tab.call('Page.enable')
@@ -274,7 +283,14 @@ class Job:
             if tab.js("typeof printPrepare==='function'&&document.readyState==='complete'"):
                 break
             time.sleep(0.1)
-        return int(tab.js(f"printPrepare({json.dumps(self.kind)},{int(self.book_id)},{self.upto})") or 0)
+        first, last = (min(run), max(run)) if run else (1, self.upto)
+        tab.js("(window.printPrepared={made:0,work:0,of:0,count:null,error:''},"
+               f"printPrepare({json.dumps(self.kind)},{int(self.book_id)},{int(last)},{int(first)},{int(self.known or self.upto)})"
+               ".then(n=>{printPrepared.count=n||0;},e=>{printPrepared.error=String(e&&e.message||e)||'error';}),0)")
+
+    @staticmethod
+    def progress(tab):
+        return json.loads(tab.js('JSON.stringify(window.printPrepared||null)') or 'null') or {}
 
     def run(self):
         # 한 번에 하나만: 같은 브라우저 저장소(글꼴을 담아 둔 곳)를 씁니다.
@@ -303,63 +319,101 @@ class Job:
                     break
                 time.sleep(0.1)
             port = int(port_file.read_text().split()[0])
-            # 탭 몇 개를 한꺼번에 열어 같은 장을 만들어 두고, 장을 나눠 PDF로 만듭니다.
-            # 탭 수: CPU 절반까지, 최대 4개.
+            # 탭 몇 개를 한꺼번에 열어 장을 나눠 만들고 PDF로 만듭니다. 탭 수: CPU 절반까지, 최대 4개.
             workers = max(1, min(4, (os.cpu_count() or 2) // 2))
-            tabs, counts, failure = [None] * workers, [0] * workers, []
+            # 족보책의 장 수를 알면(화면에서 다 만들었거나 그때까지 만든 장 수) 낼 장을 먼저 정하고, 탭마다
+            # 맡은 장까지만 만듭니다: 1장만 인쇄해도 탭 넷이 46,524장을 다 만들어 십몇 분을 기다렸고, 메모리가
+            # 모자라 PC가 느려졌습니다(2026-12-13 사장님, 30만 명).
+            known = (self.upto or self.known) if self.kind == 'book' else 0
+            pages = page_list(self.pages_text, known) if known else None
+            runs = chunks(pages, workers) if known else [None] * workers
+            tabs, failure = [None] * len(runs), []
 
             def open_tab(i):
                 try:
                     t = Tab(port)
-                    counts[i] = self.prepare(t)
+                    self.prepare(t, runs[i])
                     tabs[i] = t
                 except Exception as e:
                     failure.append(e)
-            ths = [threading.Thread(target=open_tab, args=(i,)) for i in range(workers)]
+            ths = [threading.Thread(target=open_tab, args=(i,)) for i in range(len(runs))]
             [t.start() for t in ths]
             [t.join() for t in ths]
-            tabs_all = tabs
-            tabs = [t for t in tabs if t]
             if self.cancelled:
                 return
-            if not tabs:
+            if failure or not all(tabs):
                 raise failure[0] if failure else RuntimeError('인쇄할 장을 만들지 못했습니다.')
-            # 탭마다 같은 장 수여야 합니다: 다르게 나온 탭은 쓰지 않습니다.
-            ready = [(t, counts[i]) for i, t in enumerate(tabs_all) if t]
-            self.total = max(n for _, n in ready)
-            tabs = [t for t, n in ready if n == self.total]
-            if not self.total:
+            # 다 만들 때까지 몇 초마다 진행을 묻습니다. 5분 동안 조금도 나아가지 않으면 멈춘 것으로 봅니다.
+            counts, seen = [None] * len(tabs), [None] * len(tabs)
+            moved = [time.time()] * len(tabs)
+            while not self.cancelled and None in counts:
+                shares = []
+                for i, t in enumerate(tabs):
+                    p = self.progress(t)
+                    if p.get('error'):
+                        raise RuntimeError(p['error'])
+                    if p.get('count') is not None:
+                        counts[i] = int(p['count'])
+                        shares.append(1.0)
+                        continue
+                    now = (p.get('made'), p.get('work'))
+                    if now != seen[i]:
+                        seen[i], moved[i] = now, time.time()
+                    elif self.kind == 'book' and time.time() - moved[i] > STALL:
+                        raise RuntimeError('인쇄할 장을 만들다 멈췄습니다. 인쇄 창을 닫고 다시 눌러 주십시오.')
+                    # 맡은 마지막 장까지 만든 비율과, 사람을 잰 비율 가운데 큰 쪽(재는 동안에는 장 수가 그대로임).
+                    last = max(runs[i]) if runs[i] else (self.upto or 0)
+                    made = (p.get('made') or 0) / last if last else 0
+                    work = (p.get('work') or 0) / p['of'] if p.get('of') else 0
+                    shares.append(min(1.0, max(made, work)))
+                # 준비 단계의 진행(%): 가장 늦은 탭 기준. 가계도는 진행을 알리지 않으므로 그대로 둡니다.
+                if self.kind == 'book':
+                    self.done, self.total = int(min(shares) * 100), 100
+                if None in counts:
+                    time.sleep(1)
+            if self.cancelled:
+                return
+            if known:
+                # 화면과 배율 등이 달라 장 수가 덜 나왔으면 있는 장까지만 냅니다.
+                runs = [[n for n in run if n <= counts[i]] for i, run in enumerate(runs)]
+            else:
+                # 장 수를 몰랐으면(가계도 등) 모든 탭이 다 만들었습니다: 같은 장 수인 탭끼리 나눕니다.
+                total = max(counts)
+                if not total:
+                    raise RuntimeError('인쇄할 장이 없습니다.')
+                tabs = [t for i, t in enumerate(tabs) if counts[i] == total]
+                pages = page_list(self.pages_text, total)
+                runs = chunks(pages, len(tabs))
+                tabs = tabs[:max(1, len(runs))]
+            if not any(runs):
                 raise RuntimeError('인쇄할 장이 없습니다.')
-            pages = page_list(self.pages_text, self.total)
-            runs = chunks(pages, len(tabs))
-            self.total = len(pages)
+            self.done, self.total = 0, sum(len(run) for run in runs)
             self.stage = 'pdf'
-            parts = [None] * len(runs)
-            queue = list(range(len(runs)))
+            # 탭마다 맡은 장을 PDF_PART장씩 여러 번에 나눠 PDF로: 한 번에 만 장 넘게 부르면 오래 걸려
+            # 진행이 보이지 않고 10분 제한에도 걸립니다.
+            parts = [[] for _ in runs]
             lock = threading.Lock()
             failure = []
-            tabs = tabs[:max(1, len(runs))]
 
-            def work(tab):
-                while not self.cancelled and not failure:
-                    with lock:
-                        if not queue:
-                            return
-                        i = queue.pop(0)
-                    run = runs[i]
+            def work(i):
+                tab, run = tabs[i], runs[i]
+                for at in range(0, len(run), PDF_PART):
+                    if self.cancelled or failure:
+                        return
+                    piece = run[at:at + PDF_PART]
                     try:
                         # 이 덩이의 장만 남기고 나머지는 숨깁니다: 브라우저는 PDF를 만들 때마다
                         # 문서 전체를 다시 배치하므로, 556장 중 5장도 556장 몫의 시간이 걸렸습니다.
-                        tab.js('printKeep(%s,%s)' % (json.dumps(self.kind), json.dumps(run)))
+                        tab.js('printKeep(%s,%s)' % (json.dumps(self.kind), json.dumps(piece)))
                         r = tab.call('Page.printToPDF', preferCSSPageSize=True, printBackground=True,
                                      transferMode='ReturnAsBase64')
                     except Exception as e:
                         failure.append(e)
                         return
-                    parts[i] = trimmed(base64.b64decode(r['data']), len(run))
+                    parts[i].append(trimmed(base64.b64decode(r['data']), len(piece)))
                     with lock:
-                        self.done += len(run)
-            ths = [threading.Thread(target=work, args=(t,)) for t in tabs]
+                        self.done += len(piece)
+            ths = [threading.Thread(target=work, args=(i,)) for i in range(len(runs)) if runs[i]]
             [t.start() for t in ths]
             [t.join() for t in ths]
             for t in tabs:
@@ -369,6 +423,7 @@ class Job:
                 return
             if failure:
                 raise failure[0]
+            parts = [part for share in parts for part in share]
             self.stage = 'save'
             from pypdf import PdfWriter
             import io
