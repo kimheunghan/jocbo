@@ -2152,7 +2152,9 @@ window.addEventListener('beforeprint',stampSheets);
 // Which details each tree card shows. The set is shared by every card so one card
 // height fits all, and it is remembered per browser.
 const TREE_FIELDS=[['generation','세대'],['hanja','이름 병기'],['bon_gwan','본관'],['birth','출생일'],['death','사망일'],['age','나이'],['photo','사진'],['note','기록/생애'],['gender','성별 색']];
-let treeOptions={generation:true,hanja:true,bon_gwan:false,birth:false,death:false,age:false,photo:false,note:false,gender:true};
+// 처음부터 기록/생애도 켭니다(2026-12-13 사장님: 기록에 자·호가 보여야 자·호로 찾은 사람이 왜 나왔는지 보임).
+// 한 번 고른 것은 그대로 둡니다.
+let treeOptions={generation:true,hanja:true,bon_gwan:false,birth:false,death:false,age:false,photo:false,note:true,gender:true};
 try{Object.assign(treeOptions,JSON.parse(localStorage.getItem('jocbo.tree')||'{}'));}catch{}
 function saveTreeOptions(){try{localStorage.setItem('jocbo.tree',JSON.stringify(treeOptions));}catch{}}
 function ageText(person){
