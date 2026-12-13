@@ -4408,6 +4408,22 @@ function treeSheetEmpty(section){
  section.innerHTML='';
  delete section.dataset.drawn;
 }
+// 가계도 인쇄 미리보기도 족보책처럼 Ctrl+휠이면 미리보기의 장만 키우고 줄입니다. 전에는 이 칸에 받는 곳이
+// 없어 창 전체(설정 칸·단추까지)가 커지고 작아졌습니다(2026-12-13 사장님). 마우스가 가리키는 자리는 그대로 둡니다.
+let treePreviewZoom=1;
+document.addEventListener('wheel',event=>{
+ if(!(event.ctrlKey||event.metaKey)||!document.body.classList.contains('print-preview'))return;
+ const frame=event.target instanceof Element&&event.target.closest('.tree-print-pages');
+ if(!frame)return;
+ event.preventDefault();
+ const next=Math.min(4,Math.max(0.2,treePreviewZoom*(event.deltaY<0?1.12:1/1.12)));
+ if(next===treePreviewZoom)return;
+ const box=frame.getBoundingClientRect(),x=event.clientX-box.left,y=event.clientY-box.top;
+ const ratio=next/treePreviewZoom,left=(frame.scrollLeft+x)*ratio-x,top=(frame.scrollTop+y)*ratio-y;
+ treePreviewZoom=next;
+ frame.style.setProperty('--tree-preview-zoom',next);
+ frame.scrollLeft=left;frame.scrollTop=top;
+},{passive:false});
 function treeSheetsPut(sheets,watch=true){
  treeSheetsWatch?.disconnect();
  document.querySelector('.tree-print-pages')?.remove();
@@ -4415,6 +4431,7 @@ function treeSheetsPut(sheets,watch=true){
  printStamp=new Date().toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
  $('#view').insertAdjacentHTML('beforeend',`<div class="tree-print-pages">${sheets.map((sheet,i)=>`<section class="${sheet.cls}" data-sheet="${i}"></section>`).join('')}</div>`);
  const frame=document.querySelector('.tree-print-pages');
+ frame.style.setProperty('--tree-preview-zoom',treePreviewZoom);
  // The program's own browser draws the sheets it prints itself (printKeep).
  if(!watch)return;
  treeSheetsWatch=new IntersectionObserver(entries=>{

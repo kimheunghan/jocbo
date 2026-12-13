@@ -3375,7 +3375,9 @@ body.print-preview.print-waiting .tree-print-pages {
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
   }
 
+  /* Ctrl+휠로 미리보기 장만 키우고 줄입니다(화면에서만, 인쇄·PDF 크기는 그대로). */
   body.print-preview .tree-print-pages .tree-page {
+    zoom: var(--tree-preview-zoom, 1);
     margin: 0 auto 24px;
     background: #fff;
     box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
