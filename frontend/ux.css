@@ -3199,33 +3199,37 @@ body.print-preview.print-waiting .print-wait {
 }
 
 /* 족보책: 첫 장이 생기면 대기 화면을 걷고 미리보기를 보이며, 같은 진행 표시는 미리보기 아래쪽 띠로 둡니다. */
+/* 다 만들기 전에 장이 보이기 시작하면, 진행은 왼쪽 설정 칸 맨 아래의 작은 카드로 보입니다(2026-12-13
+   사장님: 아래 띠는 미리보기를 가림). */
 body.print-preview.print-making .print-wait {
   position: fixed;
   z-index: 73;
-  left: 320px;
-  right: 20px;
-  bottom: 20px;
-  height: 44px;
+  left: 32px;
+  bottom: 32px;
+  width: 276px;
   box-sizing: border-box;
   display: flex;
   flex-direction: row;
   align-items: center;
-  justify-content: center;
   gap: 10px;
-  padding: 0 16px;
-  /* 아직 끝나지 않았음이 한눈에 보이도록 진한 남색 바탕에 흰 글씨(2026-12-13 사장님: 회색은 눈에 띄지 않음). */
-  border: 1px solid #1f3a68;
-  border-radius: 0 0 12px 12px;
+  padding: 10px 14px;
+  border-radius: 10px;
   background: #1f3a68;
   color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  box-shadow: 0 -4px 14px rgba(31, 58, 104, 0.35);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.45;
+  box-shadow: 0 6px 18px rgba(31, 58, 104, 0.35);
+}
+
+body.print-preview.print-making .print-layer-side {
+  padding-bottom: 120px;
 }
 
 body.print-preview.print-making .print-wait i {
-  width: 18px;
-  height: 18px;
+  flex: none;
+  width: 16px;
+  height: 16px;
   border-width: 2px;
   border-color: rgba(255, 255, 255, 0.35);
   border-top-color: #fff;
@@ -3291,14 +3295,6 @@ body.print-preview.print-waiting .tree-print-pages {
     background: #e7e3d7;
     box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
     overscroll-behavior: contain;
-  }
-
-  /* 족보책 장을 다 만들 때까지 미리보기 아래쪽을 비워 진행 띠를 둡니다(띠는 미리보기보다 아래 층이라
-     겹치면 가려짐). */
-  body.print-preview.print-making .zoom-scroll,
-  body.print-preview.print-making .tree-print-pages {
-    bottom: 64px;
-    border-radius: 0;
   }
 
   /* The sheets stand in the middle of the layer, as on a desk. */
@@ -3602,29 +3598,39 @@ dialog .form-error { position: relative; padding-right: 44px; }
 .note-reading b { display: block; margin-bottom: 2px; color: #7a6f5c; font-size: 12px; }
 
 
-/* 족보책 미리보기를 만드는 동안 아래에 늘 보이는 진행 띠(인쇄 창의 띠와 같은 모양). */
+/* 족보책 미리보기를 만드는 동안 왼쪽 메뉴 맨 아래에 떠 있는 작은 알림 카드(인쇄 창과 같은 자리·모양). */
 .book-making-bar {
-  position: sticky;
-  z-index: 5;
-  bottom: 0;
+  position: fixed;
+  z-index: 40;
+  left: 16px;
+  bottom: 16px;
   display: flex;
   align-items: center;
-  justify-content: center;
   gap: 10px;
-  min-height: 44px;
-  margin: 0;
-  padding: 0 16px;
-  border-radius: 0 0 12px 12px;
+  box-sizing: border-box;
+  width: calc(var(--side-width, 286px) - 32px);
+  padding: 10px 14px;
+  border-radius: 10px;
   background: #1f3a68;
   color: #fff;
-  font-size: 15px;
-  font-weight: 700;
-  box-shadow: 0 -4px 14px rgba(31, 58, 104, 0.35);
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 6px 18px rgba(31, 58, 104, 0.35);
+}
+
+.book-making-bar strong {
+  display: block;
+  font-size: 13px;
+}
+
+.book-making-bar span {
+  opacity: 0.9;
 }
 
 .book-making-bar i {
-  width: 18px;
-  height: 18px;
+  flex: none;
+  width: 16px;
+  height: 16px;
   border: 2px solid rgba(255, 255, 255, 0.35);
   border-top-color: #fff;
   border-radius: 50%;

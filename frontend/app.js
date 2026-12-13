@@ -1097,17 +1097,17 @@ function renderBook(found){
    bindZoom('book');
    const frame=$('#view .zoom-scroll');
    if(frame)bindBookParts(frame);
-   // 만드는 동안 미리보기 아래에 진행 띠를 늘 보입니다(2026-12-13 사장님: 장 끝의 표시는 2만 장째까지
-   // 내려가야 보여 끝난 줄 앎). 인쇄 창의 띠와 같은 모양이고, 다 만들면 사라집니다.
+   // 만드는 동안 왼쪽 메뉴 맨 아래에 작은 알림 카드를 늘 보입니다(2026-12-13 사장님: 장 끝의 표시는
+   // 2만 장째까지 내려가야 보여 끝난 줄 앎. 띠는 장을 가려 작은 카드로, 인쇄 창과 같은 자리에). 다 만들면 사라집니다.
    if(frame){
-    frame.insertAdjacentHTML('afterend','<p class="book-making-bar" role="status"><i aria-hidden="true"></i><span></span></p>');
+    frame.insertAdjacentHTML('afterend','<div class="book-making-bar" role="status"><i aria-hidden="true"></i><div><strong>족보책 장을 만드는 중입니다</strong><span></span></div></div>');
     const started=Date.now(),bar=$('#view .book-making-bar');
     const tick=()=>{
      if(run!==bookRun||!bar.isConnected){clearInterval(timer);bar.remove();return;}
      const sec=Math.floor((Date.now()-started)/1000),{done,total}=bookWork;
-     bar.lastChild.textContent=`족보책 장을 만드는 중입니다… ${bookMadeCount.toLocaleString('ko-KR')}장까지 완료`
-      +(sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:'')
-      +(total&&done/total>=0.02?` · ${Math.floor(done/total*100)}%`:'')+bookLeft(sec);
+     bar.querySelector('span').textContent=`${bookMadeCount.toLocaleString('ko-KR')}장까지 완료`
+      +(total&&done/total>=0.02?` · ${Math.floor(done/total*100)}%`:'')
+      +(bookLeft(sec).replace(/\(.*\)/,'')||(sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:''));
     };
     const timer=setInterval(tick,1000);tick();
    }
