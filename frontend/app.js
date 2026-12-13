@@ -3895,7 +3895,8 @@ function printWaitStart(kind){
   if(printLayerKind!==kind||!printMaking){clearInterval(printWaitTimer);return;}
   const sec=Math.floor((Date.now()-started)/1000),passed=sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:'';
   // 족보책 미리보기의 카드와 같은 두 줄: 무엇을 하는지, 그리고 만든 장 수 · % · 남은 시간(모르면 지난 시간).
-  const made=kind==='tree'?printMadeSheets():bookMadeCount;
+  // 배율을 바꾼 뒤 새 장이 보이기 전에는 뒤에 남은 장(바꾸기 전 배율)을 세지 않습니다.
+  const made=kind==='tree'?(document.body.classList.contains('print-rescale')?0:printMadeSheets()):bookMadeCount;
   const left=(kind==='tree'?treePrintLeft(sec):((total,done)=>(total&&done/total>=0.02?` · ${Math.floor(done/total*100)}%`:'')+bookLeft(sec))(bookWork.total,bookWork.done)).replace(/\(.*\)/,'');
   const detail=`${made?`${made.toLocaleString('ko-KR')}장까지 완료`:''}${left||passed||''}${!left&&kind==='tree'&&sec>=2?' · 남은 시간을 재는 중…':''}`.replace(/^ · /,'');
   const text=$('#printWaitText');
@@ -4228,10 +4229,18 @@ function treeTileHTML(layout,x,y,w,h){
   +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${drawn}</g>${labels}</svg>`
   +`<div class="tree-cards">${cards}</div></div>`;
 }
+// 가계도를 다시 그려도 인쇄 미리보기의 장은 그대로 둡니다. 배율을 바꾸면 새 장이 보일 때까지 보던 장이
+// 뒤에 남아 있어야 하고(2026-12-13 사장님: 100%를 보다가 75%를 고르면 뒤에 100% 화면, 다 되면 75%),
+// 다 만든 뒤 다시 그려도 보던 자리가 처음으로 돌아가지 않습니다.
+function renderKeepingSheets(){
+ const keep=document.querySelector('.tree-print-pages'),top=keep?.scrollTop||0;
+ render();
+ if(keep&&!keep.isConnected){$('#view').append(keep);keep.scrollTop=top;}
+}
 async function treePrintHTML(cancelled=()=>false,onMore=null){
  // The pages are worked out, not drawn on screen one after another; what the
  // whole book says about everyone is gone through once for all of them.
- view='tree';render();
+ view='tree';renderKeepingSheets();
  treePrintCancelled=cancelled;treePrintBreath=performance.now();
  // 큰 걸음 사이마다 화면에 차례를 넘겨, 그 사이에 누른 × 닫기가 바로 듣게 합니다.
  try{
@@ -4243,7 +4252,7 @@ async function treePrintHTML(cancelled=()=>false,onMore=null){
  catch(err){if(err===TREE_PRINT_STOP)return [];throw err;}
  // 닫힌 가계도 인쇄가 뒤늦게 멈출 때 그사이 족보책 인쇄 창이 열려 있으면 화면을 다시 그리지
  // 않습니다. 다시 그리면 만들던 족보책 장이 처음부터 다시 시작됩니다(2026-12-13 사장님: 족보책 인쇄가 0장).
- finally{treeFactsHeld=null;treePrintCancelled=()=>false;if(printLayerKind!=='book')render();}
+ finally{treeFactsHeld=null;treePrintCancelled=()=>false;if(printLayerKind==='tree')renderKeepingSheets();else if(printLayerKind!=='book')render();}
 }
 // onMore(sheets): 장이 늘 때마다(1초에 한 번쯤) 지금까지 만든 장을 알립니다. 장 번호의 전체 수는 다
 // 만든 뒤에 정해지므로 그전에는 `3 / …`로 적힙니다.
