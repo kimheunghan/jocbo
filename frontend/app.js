@@ -3637,7 +3637,7 @@ function pickFather(id){
 }
 function makePersonPicker(box,{pool,mode,onPick,hint}){
  const input=box.querySelector('.picker-input'),hidden=box.querySelector('input[type="hidden"]'),list=box.querySelector('.picker-list');
- let shown=[],active=-1,typed=false;
+ let shown=[],active=-1,typed=false,held='';
  const label=p=>`${bothNames(p,mode())} (${p.generation}세대)`;
  const line=p=>{const f=pickFather(p.id);return `<strong>${esc(bothNames(p,mode()))}</strong><small>${p.generation}세대${f?' · 父 '+esc(bothNames(f,mode())):''}</small>`;};
  const close=()=>{list.hidden=true;input.setAttribute('aria-expanded','false');active=-1;};
@@ -3661,8 +3661,13 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
   const p=id?personById(Number(id)):null;
   hidden.value=p?String(p.id):'';
   input.value=p?label(p):'';
-  typed=false;
+  typed=false;held='';
  };
+ // 위 인물 검색어를 칸에 그대로 넣습니다(사람은 아직 고르지 않음). 칸을 누르면 그 글자로 찾은 사람이 나옵니다
+ // (2026-12-13 사장님: 인물 목록에서 `김을?`로 찾았으면 기준 인물 칸에도 `김을?`가 있어야 관계를 빨리 잇는다).
+ const query=text=>{hidden.value='';input.value=text;typed=true;held=text;};
+ // 고르지 않고 벗어나면: 고른 사람이 있으면 그 사람으로, 검색어만 있으면 검색어로 돌아갑니다.
+ const restore=()=>{if(!hidden.value&&held){input.value=held;typed=true;}else set(hidden.value);};
  const pick=p=>{set(p.id);close();onPick&&onPick(p);};
  input.addEventListener('focus',()=>{input.select();open();});
  // 1만 명 이상 족보는 글자마다(한글 자모마다) 찾지 않고, 치기를 멈추면 한 번 찾습니다
@@ -3687,13 +3692,13 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
    // 목록이 펼쳐져 있으면 Enter는 고르기만 하고, 칸이 든 폼을 보내지 않습니다.
    if(!list.hidden&&shown[active]){event.preventDefault();pick(shown[active]);}
    else if(!list.hidden)event.preventDefault();
-  }else if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();clearTimeout(waitTimer);waitTimer=0;set(hidden.value);close();}
+  }else if(event.key==='Escape'&&!list.hidden){event.preventDefault();event.stopPropagation();clearTimeout(waitTimer);waitTimer=0;restore();close();}
  });
  // 마우스를 누르는 순간 고릅니다(칸을 벗어나는 blur보다 먼저).
  list.addEventListener('pointerdown',event=>{const li=event.target.closest('li[data-id]');if(!li)return;event.preventDefault();pick(personById(Number(li.dataset.id)));});
  // 고르지 않고 칸을 벗어나면 앞서 고른 사람으로 돌아갑니다.
- input.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement!==input){set(hidden.value);close();}},0);});
- return {set,get value(){return hidden.value;},input,refresh(){if(document.activeElement!==input)set(hidden.value);}};
+ input.addEventListener('blur',()=>{setTimeout(()=>{if(document.activeElement!==input){restore();close();}},0);});
+ return {set,query,get value(){return hidden.value;},input,refresh(){if(document.activeElement!==input)restore();}};
 }
 function renderRelations(){if(!book)return;const anchor=$('#relationForm').elements.source_id;const kept=anchor.value;
  // Whoever was searched for is the one the reader has in mind, so the form
@@ -3702,8 +3707,9 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
  const q=$('#search').value.toLowerCase().trim();
  const fresh=q!==relationSearchSeen.q||book!==relationSearchSeen.book;
  relationSearchSeen={q,book};
- const found=fresh&&q?book.persons.find(p=>searchMatches(p,q)):null;
- sourcePicker.set(found?found.id:(kept&&personById(Number(kept))?kept:''));
+ // 위 검색어가 바뀌면 그 글자를 기준 인물 칸에 그대로 넣습니다(전에는 찾은 첫 사람을 골라 넣었음).
+ if(fresh&&q)sourcePicker.query($('#search').value.trim());
+ else if(!(fresh===false&&!anchor.value&&sourcePicker.input.value))sourcePicker.set(kept&&personById(Number(kept))?kept:'');
  $('#relationForm').querySelector('button').disabled=!book.persons.length;
  // A search is about one family. The book holds other branches that never meet
  // it, and listing those under a name the reader just searched for is noise.
