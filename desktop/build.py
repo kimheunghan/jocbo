@@ -152,7 +152,10 @@ def print_tool():
     import hashlib
     url = f'https://www.sumatrapdfreader.org/dl/rel/{SUMATRA}/SumatraPDF-{SUMATRA}-64.zip'
     print('SumatraPDF 내려받는 중:', url, flush=True)
-    with urllib.request.urlopen(url) as response:
+    # 2026-12-13부터 이 사이트가 파이썬 기본 요청 머리말을 403으로 막아, 브라우저 머리말로 받습니다.
+    # 받은 파일은 아래에서 고정해 둔 확인값과 맞춰 보므로 안전은 그대로입니다.
+    request = urllib.request.Request(url, headers={'User-Agent': 'Mozilla/5.0'})
+    with urllib.request.urlopen(request) as response:
         data = response.read()
     if hashlib.sha256(data).hexdigest().upper() != SUMATRA_SHA256:
         sys.exit('SumatraPDF 파일이 예상과 다릅니다. 빌드를 멈춥니다.')
