@@ -117,6 +117,37 @@ begin
     WizardForm.CancelButton.Enabled := False;
 end;
 
+// 설치 파일판을 지울 때, 바탕화면 "우리의 족보" 아이콘이 이 판이 아니라 Store 판 등 다른 것을 열면
+// 남겨 둡니다. 전에는 같은 이름이라 함께 지워져 Store 판을 쓰는 손님의 아이콘이 사라졌습니다(2026-12-13).
+var
+  DesktopIconKeep: String;
+
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  LinkPath: String;
+begin
+  LinkPath := ExpandConstant('{autodesktop}\우리의 족보.lnk');
+  if CurUninstallStep = usUninstall then
+  begin
+    DesktopIconKeep := '';
+    if FileExists(LinkPath) and DesktopIconNeedsFix() then
+    begin
+      DesktopIconKeep := AddBackslash(GetTempDir()) + 'jocbo-desktop-icon.lnk';
+      if not FileCopy(LinkPath, DesktopIconKeep, False) then
+        DesktopIconKeep := '';
+    end;
+  end
+  else if CurUninstallStep = usPostUninstall then
+  begin
+    if (DesktopIconKeep <> '') and FileExists(DesktopIconKeep) then
+    begin
+      if not FileExists(LinkPath) then
+        FileCopy(DesktopIconKeep, LinkPath, False);
+      DeleteFile(DesktopIconKeep);
+    end;
+  end;
+end;
+
 procedure CancelButtonClick(CurPageID: Integer; var Cancel, Confirm: Boolean);
 begin
   if Relaunch() then
