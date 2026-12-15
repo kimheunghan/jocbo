@@ -414,7 +414,9 @@ async function api(path, method='GET', data) {
   const options = {method, credentials:'same-origin'};
   if (data instanceof FormData) options.body=data;
   else if (data !== undefined) {options.body=JSON.stringify(data);options.headers={'Content-Type':'application/json'};}
-  const r=await fetch('/api'+path,options);let result={};try{result=await r.json();}catch{}
+  // 서버와 연결이 끊기면 브라우저의 영어 글(Failed to fetch) 대신 우리말로 알립니다. TypeError 그대로
+  // 두어, 업데이트 창은 이것으로 설치가 끝난 것을 알아봅니다.
+  const r=await fetch('/api'+path,options).catch(()=>{throw new TypeError('프로그램과 연결이 끊겼습니다. 잠시 뒤 다시 시도해 주십시오.');});let result={};try{result=await r.json();}catch{}
   // Past the free number of people the server answers 402; the window says so, and
   // the error is kept quiet so the same words do not show twice.
   if(r.status===402){const text=errorText(result.detail);paywall(text);throw Object.assign(Error(text),{quiet:true});}
@@ -637,7 +639,7 @@ async function openLicense(){
   body.innerHTML=`<p>지금은 <b>무료판</b>입니다. 무료판은 인물 <b>${me.free_people}명까지</b> 등록할 수 있고(지금 ${me.people}명), 그 이상 등록하려면 정식판(유료)으로 전환해야 합니다. 정식판은 인원 제한이 없고, 한 번 구매로 PC 2대에서 씁니다.</p>`
    +'<ol class="license-steps"><li>[구매하기]로 결제합니다.</li><li>결제 화면과 이메일로 라이선스 키가 옵니다.</li><li>아래 칸에 키를 붙여 넣고 [키 등록]을 누릅니다.</li></ol>'
    +`<div class="actions"><button type="button" id="licenseBuy">구매하기 ${PRICE}</button></div>`
-   +'<form id="licenseForm"><label>이미 구매했다면 라이선스 키<input name="key" required minlength="8" maxlength="100" autocomplete="off" spellcheck="false" placeholder="결제 확인 이메일의 키를 입력하세요"></label>'
+   +'<form id="licenseForm"><label>이미 구매했다면 라이선스 키<input name="key" required minlength="8" maxlength="100" autocomplete="off" spellcheck="false" placeholder="예: 1A2B3C4D-5E6F-… (결제 확인 이메일에 있음)"></label>'
    +'<div class="actions"><button class="secondary">키 등록</button></div></form>';
   $('#licenseBuy').onclick=()=>{if(me.checkout_url)window.open(me.checkout_url,'_blank');else message('결제 페이지를 준비하고 있습니다. 곧 열립니다.');};
   $('#licenseForm').onsubmit=run(async e=>{
@@ -892,8 +894,18 @@ async function paintShare(){
  const bid=book.id;let state;
  // 웹 공유는 족보 선택보다 위에 있으므로, 어느 족보를 공유하는지 제목 옆에 적습니다.
  $('#shareBook').textContent=sideScriptText(book.title);
- try{state=await api(`/books/${bid}/share`);}catch(err){body.innerHTML=`<p class="muted">${esc(err.message)}</p>`;return;}
+ try{state=await api(`/books/${bid}/share`);}
+ catch(err){
+  if(!book||book.id!==bid)return;
+  // 업데이트 등으로 잠깐 연결이 끊긴 것이면 보이던 화면을 그대로 두고 다시 묻습니다.
+  if(err instanceof TypeError){
+   if(body.dataset.book!==String(bid)){body.dataset.book='';body.innerHTML='<p class="muted">공유 상태를 확인하는 중…</p>';}
+   shareTimer=setTimeout(paintShare,3000);
+  }else{body.dataset.book='';body.innerHTML=`<p class="muted">${esc(err.message)}</p>`;}
+  return;
+ }
  if(!book||book.id!==bid)return;
+ body.dataset.book=String(bid);
  if(!state.shared){
   body.innerHTML='<p class="muted">링크로 가족과 가계도 공유</p><button type="button" id="shareStart">공유 시작</button>';
   $('#shareStart').onclick=run(async()=>{await busy($('#shareStart'),'올리는 중…',()=>api(`/books/${bid}/share`,'POST'));await paintShare();message('웹 공유 시작 · 링크를 가족에게 보내 주십시오');});
@@ -985,6 +997,8 @@ function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||
 // someone who married in, entered at 1, takes the generation of the one married.
 function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
 function render(){document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
+ // 자·호로도 찾는 화면(족보책, 기록/생애를 켠 가계도)에서만 자의 예시를 보입니다.
+ $('#search').placeholder=searchNamesOnly()?'예: 김지대 또는 金之岱':'예: 김지대, 金之岱, 仁甫(자)';
  const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q,searchNamesOnly()));
  if(view==='tree'||view==='book'){
   // 가계도·족보책은 찾은 사람 중 지금 차례인 사람에게(Enter로 다음).
@@ -1509,8 +1523,24 @@ function lineageScore(person,parentTargets,surname){
  if(surname.korean&&person.korean_name?.[0]===surname.korean)score+=2;
  return score;
 }
+// 漢字 족보책의 부인 이름: 본관 + 성 + 氏 + 이름(順興安氏貞淑). 이름을 모르는 부인은 한자명에 安氏,
+// 安, 順興安氏 가운데 무엇으로 적었든 順興安氏로 한 번만 적습니다(2026-12-14 손님: 順興安氏氏로 나옴).
+function wifeName(spouse){
+ const hanja=(spouse.hanja_name||'').trim(),bon=(spouse.bon_gwan||'').trim();
+ if(!hanja)return spouse.korean_name;
+ if(!bon)return hanja;
+ // 한자명이 본관으로 시작하면 본관은 빼고 봅니다. 뒤에 氏가 있을 때만: 金海 김씨 金海淑은 이름입니다.
+ const clan=/^(.{1,2})([氏씨])(.*)$/u;
+ const rest=hanja.startsWith(bon)?hanja.slice(bon.length).trim():'';
+ const found=(clan.test(rest)?rest:hanja).match(clan);
+ if(found)return `${bon}${found[1]}${found[2]}${found[3].trim()}`;
+ // 본관을 다르게 적은 密陽朴氏(본관 칸은 밀양)는 적은 그대로 둡니다.
+ if(/[氏씨]/.test(hanja))return hanja;
+ const [surname,...given]=hanja;
+ return `${bon}${surname}氏${given.join('').trim()}`;
+}
 function spousePhrase(spouse,index=0){
- const hanja=spouse.hanja_name||'',surname=hanja.slice(0,1),given=hanja.slice(1);
+ const hanja=spouse.hanja_name||'';
  const born=bookDate(spouse.birth_date,'生',spouse.birth_cal),died=bookDate(spouse.death_date,'卒',spouse.death_cal);
  // 족보는 배우자를 이름 → 父 → 생졸 → 墓 순서로 적습니다(청도김씨대동보, 원주원씨·풍천임씨 수단
  // 기재요령). 父는 기록 칸에 함께 들어 있으므로, 父로 시작하는 줄(또는 · 로 나눈 항목)만 생졸
@@ -1544,11 +1574,12 @@ function spousePhrase(spouse,index=0){
  }
  // 둘째 이후의 부인은 繼配(후처)로 적습니다.
  if(scriptMode==='hangul'){
-  const clan=spouse.bon_gwan?`${readingOf(spouse.bon_gwan)||spouse.bon_gwan} `:'';
-  return tidy(`${index>0?'후처':'배우자'} ${clan}${spouse.korean_name} ${tail}`);
+  // 한글명에 본관까지 적었으면(밀양박씨) 본관을 앞에 또 적지 않습니다.
+  const bon=spouse.bon_gwan?readingOf(spouse.bon_gwan)||spouse.bon_gwan:'',name=spouse.korean_name||'';
+  const clan=bon&&!(name.startsWith(bon)&&/^\s*[가-힣]{1,2}씨/.test(name.slice(bon.length)))?`${bon} `:'';
+  return tidy(`${index>0?'후처':'배우자'} ${clan}${name} ${tail}`);
  }
- const body=spouse.bon_gwan&&given?`${spouse.bon_gwan}${surname}氏${given}`:(hanja||spouse.korean_name);
- return tidy(`${index>0?'繼配':'配'}${body}(${spouse.korean_name}) ${tail}`);
+ return tidy(`${index>0?'繼配':'配'}${wifeName(spouse)}(${spouse.korean_name}) ${tail}`);
 }
 // The book drops the clan surname from a lineage member's own name and keeps it
 // only for a married-in spouse, who belongs to another clan.
@@ -4059,7 +4090,7 @@ function printEarly(){
 function printBusy(on){
  $('#printDo').disabled=$('#printPdf').disabled=on;
  document.querySelectorAll('.print-layer-side select,.print-layer-side input').forEach(el=>{el.disabled=on;});
- $('#printScale').disabled=on;
+ $('#printScale').disabled=$('#printGens').disabled=on;
 }
 let printersAsked=null;
 async function printLoadPrinters(){
@@ -4184,7 +4215,8 @@ function openPrintLayer(kind){
  $('#printLayerInfo').textContent='';
  $('#printAllCount').textContent='';
  $('#printCurrentNo').textContent='';
- $('#printScaleBox').hidden=kind!=='tree';
+ $('#printScaleBox').hidden=$('#printGensBox').hidden=kind!=='tree';
+ treePrintGens=$('#printGens').value='';treeGensCheck();
  $('#printScale').value=String(treePrintScale());
  $('#printShow').hidden=true;
  printStatus('인쇄할 장을 만드는 중입니다…');
@@ -4219,6 +4251,7 @@ function closePrintLayer(){
  if(printJob){api('/print/'+printJob,'DELETE').catch(()=>{});printJob=null;}
  clearTimeout(printTimer);
  printLayerKind=null;
+ $('#printGensError').hidden=true;
  $('#printLayer').hidden=true;
  document.body.classList.remove('print-preview','print-tree','print-waiting','print-making','print-rescale');
  document.querySelector('.tree-print-pages')?.remove();
@@ -4231,6 +4264,8 @@ function closePrintLayer(){
 $('#printLayerClose').onclick=closePrintLayer;
 $('#printRange').addEventListener('focus',()=>{document.querySelector('[name=printPages][value=some]').checked=true;});
 async function startPrint(target){
+ // 세대 칸이 틀렸으면 앞의 장을 그대로 인쇄하지 않고 고치게 합니다.
+ if(printLayerKind==='tree'&&!treeGensCheck()){$('#printGens').focus();return;}
  await printLoadPrinters();
  if(!printDirect){document.querySelectorAll('.tree-print-pages .tree-page').forEach(treeSheetFill);stampSheets();window.print();return;}
  const choice=document.querySelector('[name=printPages]:checked').value,some=choice==='some';
@@ -4238,6 +4273,7 @@ async function startPrint(target){
  if(some&&!pages){printStatus('인쇄할 페이지를 적어 주십시오. 예: 1-5, 8','error');$('#printRange').focus();return;}
  const settings={};
  for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith('jocbo.'))settings[key]=localStorage.getItem(key);}
+ if(printLayerKind==='tree'&&treePrintGens)settings[TREE_GENS_KEY]=treePrintGens;
  const copies=Math.min(99,Math.max(1,Number($('#printCopies').value)||1));
  $('#printShow').hidden=true;
  printBusy(true);
@@ -4403,6 +4439,37 @@ const TREE_READABLE=0.75;
 // The strip at a sheet's left that holds the 世 of its rows, clear of the cards.
 const TREE_GUTTER=64;
 const TREE_PART_LARGEST=2;
+// 세대 구간을 적은 인쇄: 여러 집안을 한 장에 함께 실을 때와, 한 집안을 한 장에 모을 때 줄이는 한계.
+const TREE_RANGE_SHARED=0.7,TREE_RANGE_LEAST=0.5;
+// 가계도 인쇄 창의 세대 칸(2026-12-16 손님: 마지막 4~5대만 한 장에 크게): `1-5, 4-6, 10-11`처럼 적은 구간
+// 차례대로 장을 만듭니다. 비우면 족보 전체. 인쇄 창을 열 때마다 비우고, 프로그램의 인쇄용 창은 넘겨받은
+// 값을 저장소에서 읽습니다(startPrint).
+const TREE_GENS_KEY='jocbo.treePrintGens';
+let treePrintGens=BOOK_ALL_IN_PAGE?localStorage.getItem(TREE_GENS_KEY)||'':'';
+function treeGenerations(text){
+ const ranges=[];
+ for(const part of String(text||'').split(/[,，、]/).map(one=>one.trim()).filter(Boolean)){
+  const m=part.match(/^(\d{1,3})\s*(?:세대|세|世)?(?:\s*[-~–—∼〜]\s*(\d{1,3})\s*(?:세대|세|世)?)?$/);
+  if(!m)return {ranges:[],error:`알아볼 수 없습니다: ${part} · 예: 1-5, 4-6, 10-11`};
+  const from=Number(m[1]),to=Number(m[2]||m[1]);
+  if(from>to)return {ranges:[],error:`작은 세대부터 적어 주십시오: ${to}-${from}`};
+  if(!book.persons.some(p=>p.generation>=from&&p.generation<=to)){
+   let low=Infinity,high=0;for(const p of book.persons){if(p.generation<low)low=p.generation;if(p.generation>high)high=p.generation;}
+   return {ranges:[],error:`${from===to?from:`${from}~${to}`}세 인물이 없습니다. 이 족보는 ${low}세부터 ${high}세까지입니다.`};
+  }
+  ranges.push([from,to]);
+ }
+ return {ranges,error:''};
+}
+// 적은 글이 맞는지 보고, 틀리면 칸 아래에 까닭을 보입니다.
+function treeGensCheck(){
+ const error=treeGenerations($('#printGens').value).error;
+ const box=$('#printGensError');
+ box.textContent=error;box.hidden=!error;
+ box.style.right=`${Math.max(20,document.documentElement.clientWidth-$('#printGens').getBoundingClientRect().right)}px`;
+ $('#printGens').setAttribute('aria-invalid',String(!!error));
+ return !error;
+}
 // 30만 명 가계도는 인쇄 장을 나누는 데 몇 분이 걸립니다. 그동안 화면을 쉬지 않고 붙잡으면
 // 브라우저가 `응답 없는 페이지` 창을 띄우므로(2026-12-12 사장님), 40ms마다 한 번씩 화면에
 // 차례를 넘깁니다. 인쇄 창을 닫으면 그 자리에서 멈춥니다.
@@ -4428,10 +4495,12 @@ async function treePrintBreathe(now=false){
 // keepAbove: 장마다 다시 그리는 윗대를 몇 대까지 둘지(종이에 맞춤은 시조부터 모두). 고정 배율은
 // 시조부터 모두 그리면 깊은 집안의 장 위쪽이 조상 한 줄로만 몇 장씩 차므로 바로 윗대 2대만 둡니다.
 // onSheet: 장 하나가 정해질 때마다 바로 알립니다(미리보기에 만든 장부터 보이게, 2026-12-13 사장님).
-async function treeBranches(limit,keepAbove=Infinity,onSheet=null){
+// people: 그릴 사람(세대 구간을 적으면 그 구간의 사람만). familyLimit: 맨 윗사람부터의 한 집안은 이 폭까지
+// 줄여서라도 한 장에 모읍니다(구간을 적었을 때만 limit보다 큼).
+async function treeBranches(limit,keepAbove=Infinity,onSheet=null,people=book.persons,familyLimit=limit){
  const {hostOf}=spouseHosts();
  await treePrintBreathe(true);
- const byId=new Map(book.persons.map(p=>[p.id,p]));
+ const byId=new Map(people.map(p=>[p.id,p]));
  const parentsOf=new Map(),childrenOf=new Map();
  for(const r of book.relations){
   if(r.kind!=='parent'||!byId.has(r.source_id)||!byId.has(r.target_id))continue;
@@ -4464,12 +4533,12 @@ async function treeBranches(limit,keepAbove=Infinity,onSheet=null){
  const widths=new Map();
  // 한 세대 줄에 선 사람 수×카드 폭은 그림 폭보다 클 수 없습니다. 이것만으로 한 장을 넘는 게 뻔한
  // 큰 갈래(30만 명의 윗대)는 그려 보지 않고 넘깁니다. 비교에만 쓰이므로 결과는 같습니다.
- const cardW=treeLayout([book.persons[0]]).nodeW;
- const genOf=new Map(book.persons.map(p=>[p.id,p.generation]));
+ const cardW=treeLayout([people[0]]).nodeW;
+ const genOf=new Map(people.map(p=>[p.id,p.generation]));
  const surelyWider=ids=>{
-  if(ids.size*cardW<=limit)return false;
+  if(ids.size*cardW<=familyLimit)return false;
   const rows=new Map();
-  for(const id of ids){const g=genOf.get(id);const n=(rows.get(g)||0)+1;if(n*cardW>limit)return true;rows.set(g,n);}
+  for(const id of ids){const g=genOf.get(id);const n=(rows.get(g)||0)+1;if(n*cardW>familyLimit)return true;rows.set(g,n);}
   return false;
  };
  const width=ids=>{
@@ -4499,7 +4568,7 @@ async function treeBranches(limit,keepAbove=Infinity,onSheet=null){
   for(const branch of branches){
    await treePrintBreathe();
    const whole=line(branch);
-   if(width(withHeads(heads,whole))>limit){
+   if(width(withHeads(heads,whole))>familyLimit){
     flush();
     const above=new Set([...heads,branch,...mates(branch)]);
     const kids=kidsOf(branch);
@@ -4511,7 +4580,7 @@ async function treeBranches(limit,keepAbove=Infinity,onSheet=null){
   }
   flush();
  };
- const roots=book.persons.filter(p=>!hostOf.has(p.id)&&!(parentsOf.get(p.id)||new Set()).size)
+ const roots=people.filter(p=>!hostOf.has(p.id)&&!(parentsOf.get(p.id)||new Set()).size)
   .sort((a,b)=>a.generation-b.generation||a.id-b.id).map(p=>p.id);
  await share(new Set(),roots);
  return sheets;
@@ -4602,11 +4671,30 @@ async function treePrintHTML(cancelled=()=>false,onMore=null,enough=null){
 // onMore(sheets): 장이 늘 때마다(1초에 한 번쯤) 지금까지 만든 장을 알립니다. 장 번호의 전체 수는 다
 // 만든 뒤에 정해지므로 그전에는 `3 / …`로 적힙니다.
 async function treePrintPages(onMore=null,enough=null){
- if(!book.persons.length)return [];
- const all=treeLayout(book.persons);
+ const sheets=[];
+ const ranges=treeGenerations(treePrintGens).ranges;
+ const parts=ranges.length?ranges.map(([from,to])=>book.persons.filter(p=>p.generation>=from&&p.generation<=to)).filter(people=>people.length):[book.persons];
+ // 진행: 갈래로 나눈 인원. 장 수는 끝나야 알므로 나눈 인원을 따라갑니다.
+ treePrintWork={people:parts.reduce((sum,people)=>sum+people.length,0),placed:0,tiles:0,tilesDone:0,stream:true};
+ let before=0;
+ for(const people of parts){
+  if(!people.length)continue;
+  await treePrintPart(sheets,people,!!ranges.length,onMore,enough);
+  before+=people.length;treePrintWork.placed=before;
+ }
+ treePrintWork.tiles=treePrintWork.tilesDone;
+ sheets.total=sheets.length;
+ return sheets;
+}
+// 한 구간(구간을 적지 않았으면 족보 전체)의 장을 만들어 sheets 뒤에 잇습니다.
+async function treePrintPart(sheets,people,ranged,onMore,enough){
+ const all=treeLayout(people);
  await treePrintBreathe(true);
  const W=all.width,H=all.height;
- const tall=TREE_SHEET.height/H<TREE_READABLE;
+ // 세대 구간을 적으면 형제가 나란히 들어가게 되도록 누운 종이를 씁니다. 여러 대라 너무 작아질 때만 세웁니다.
+ // 구간과 배율을 함께 골랐을 때는 누운 종이에 세대가 다 들어가지 않으면 세워, 구간이 위아래로 덜 잘리게 합니다.
+ const fixed=treePrintScale();
+ const tall=ranged&&fixed?TREE_SHEET.height/H<fixed:TREE_SHEET.height/H<(ranged?TREE_RANGE_LEAST:TREE_READABLE);
  const sheet=tall?TREE_SHEET_TALL:TREE_SHEET;
  const scale=Math.min(1,sheet.height/H);
  // The whole tree on a standing sheet; a tree wider than it is tall is
@@ -4620,18 +4708,16 @@ async function treePrintPages(onMore=null,enough=null){
  const best={paper,turned,scale:turned?Math.min(paper.width/H,paper.height/W,1):Math.min(paper.width/W,paper.height/H,1)};
  // A tree too large for one sheet to show anything — 5,181 people came out a
  // hairline down its edge — has no whole-tree sheet; the branch sheets follow.
- const withOverview=best.scale>=0.05;
+ // 세대 구간을 적었으면 전체를 줄인 장은 두지 않습니다: 한 장에 들어가는 구간이면 같은 장이 두 번 나옵니다.
+ const withOverview=!ranged&&best.scale>=0.05;
  // 배율(2026-12-12 사장님 요청): 종이에 맞춤이면 갈래마다 한 장에 맞춰 줄이고, 100%·125%·150%면
  // 그 크기 그대로 그려 한 장에 안 들어가는 갈래를 가로·세로 여러 장에 나눕니다.
- const fixed=treePrintScale();
  const G=TREE_GUTTER;
  const title=esc(scriptText(book.title))+' 가계도';
- let total=null;
  const page=`tree-page${tall?' tall':''}`;
  // 전체 장 수: 다 만들면 그 수, 인쇄용 창이 알려 받은 수(sheets.upto), 모르고 인쇄하면(0) 번호만.
- const head=(number,note='')=>{const of=total??sheets.upto;return `<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number}${of===0?'':` / ${of??'…'}`} · <span class="sheet-date"></span></span></div>`;};
+ const head=(number,note='')=>{const of=sheets.total??sheets.upto;return `<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number}${of===0?'':` / ${of??'…'}`} · <span class="sheet-date"></span></span></div>`;};
  const k=best.scale;
- const sheets=[];
  // 쉴 때는 그때까지 만든 장을 미리보기에 먼저 세웁니다.
  if(enough)treePrintEnough=()=>{if(!enough(sheets))return false;if(!treePrintPaused)onMore?.(sheets);return true;};
  if(withOverview)sheets.push({cls:`tree-page${best.paper===TREE_SHEET_TALL?' tall':''}`,inner:()=>head(1)
@@ -4678,13 +4764,12 @@ async function treePrintPages(onMore=null,enough=null){
   }
   if(onMore&&performance.now()-told>3000){told=performance.now();onMore(sheets);}
  };
- // 진행: 갈래로 나눈 인원(앞 절반)과 만든 장(뒤 절반). 장 수는 끝나야 알므로 나눈 인원을 따라갑니다.
- treePrintWork={people:book.persons.length,placed:0,tiles:0,tilesDone:0,stream:true};
  onMore?.(sheets);
- await treeBranches(tw,fixed?1:Infinity,onBranch);
- treePrintWork.placed=treePrintWork.people;treePrintWork.tiles=treePrintWork.tilesDone;
- total=sheets.length;
- return sheets;
+ if(!ranged){await treeBranches(tw,fixed?1:Infinity,onBranch,people);return;}
+ // 구간을 적었을 때: 짧은 구간이 한 집안에 한 장씩 흩어지지 않게 읽을 만한 크기까지 줄여 여러 집안을 함께
+ // 싣고, 한 집안은 조금 더 줄여서라도 한 장에 모읍니다. 배율을 골랐으면 그 배율을 지킵니다.
+ const room=fixed?tw:Math.max(tw,sheet.width/TREE_RANGE_SHARED-G);
+ await treeBranches(room,fixed&&H>th?1:Infinity,onBranch,people,fixed?room:Math.max(room,sheet.width/TREE_RANGE_LEAST-G));
 }
 // The tree's sheets in the preview: every one stands in its place at its size,
 // and only those near what is in view are drawn.
@@ -4807,6 +4892,18 @@ $('#printTree').onclick=async()=>{
 // the program's own browser (backend/printing.py) reads it from the same place.
 $('#printScale').onchange=async()=>{
  try{localStorage.setItem('jocbo.treePrintScale',$('#printScale').value);}catch{}
+ await treePrintRemake();
+};
+$('#printGens').oninput=()=>{$('#printGensError').hidden=true;$('#printGens').removeAttribute('aria-invalid');};
+$('#printGens').onchange=async()=>{
+ if(!treeGensCheck())return;
+ const text=$('#printGens').value.trim();
+ if(text===treePrintGens)return;
+ treePrintGens=text;
+ await treePrintRemake();
+};
+// 배율이나 세대 구간을 바꾸면 장을 처음부터 다시 만듭니다.
+async function treePrintRemake(){
  if(printLayerKind!=='tree')return;
  printBusy(true);
  printMaking=true;
@@ -4821,7 +4918,7 @@ $('#printScale').onchange=async()=>{
  printStatus('인쇄할 장을 만드는 중입니다…');
  await nextPaint();
  await treePrintBuild();
-};
+}
 window.addEventListener('afterprint',()=>{
  // In the preview the pages stay, for another print or a PDF, until it is closed.
  if(printLayerKind||!document.body.classList.contains('print-tree'))return;
@@ -4911,7 +5008,7 @@ $('#importBackups').ontoggle=async()=>{
  let backups=[];
  try{backups=await api('/backups');}catch(err){list.innerHTML=`<p class="form-error">${esc(err.message)}</p>`;return;}
  list.innerHTML=backups.length?backups.map(b=>`<button type="button" class="link-button" data-backup="${esc(b.name)}">${esc(scriptText(b.title))} · ${esc(b.time)}</button>`).join('')
-  :'<p class="muted">백업이 없습니다. 기존 족보에 반영할 때마다 하나씩 생깁니다.</p>';
+  :'<p class="muted">백업이 없습니다. 기존 족보에 반영하거나 족보를 지우면, 그 직전의 족보가 저절로 저장되어 여기에 나옵니다.</p>';
  list.querySelectorAll('[data-backup]').forEach(button=>button.onclick=async()=>{
   $('#importFile').value='';importError('');
   await readImport(()=>api('/import/backup','POST',{name:button.dataset.backup}));
@@ -5132,7 +5229,7 @@ function scanRowHTML(id,generation){
  return `<div class="scan-row" data-row="${id}">
   <label>세대<input name="generation" type="number" min="1" max="200" value="${generation}" placeholder="예: 9"></label>
   <label>한글명<input name="korean_name" maxlength="100" autocomplete="off" placeholder="예: 김지대"></label>
-  <label>한자명<input name="hanja_name" maxlength="100" autocomplete="off" placeholder="한글명 입력 후 [한자]"></label>
+  <label>한자명<input name="hanja_name" maxlength="100" autocomplete="off" placeholder="예: 金之岱"></label>
   <button type="button" class="secondary scan-hanja" data-hanja-row="${id}">한자</button>
   <label>성별<select name="gender">${genders}</select></label>
   <button type="button" class="scan-drop" data-drop="${id}" aria-label="이 줄 지우기" title="이 줄 지우기">×</button>

@@ -3260,6 +3260,36 @@ button {
   padding: 6px 10px;
 }
 
+/* 세대 구간: 배율 왼쪽. 잘못 적은 까닭은 칸 바로 아래에 뜹니다(미리보기에 가리지 않게 인쇄 창 밖에 둠). */
+.print-gens input {
+  width: 190px;
+  height: 38px;
+  margin: 0;
+  padding: 6px 10px;
+}
+
+.print-gens input[aria-invalid="true"] {
+  border-color: #b3261e;
+}
+
+.print-gens-error {
+  position: fixed;
+  z-index: 75;
+  top: 78px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #b3261e;
+  border-radius: 8px;
+  background: #fff;
+  color: #b3261e;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.print-gens-error[hidden] {
+  display: none;
+}
+
 /* 장을 만드는 동안 미리보기 자리: 종이색 바탕에 돌아가는 표시와 글. 뒤 화면이 비치지 않습니다. */
 .print-wait {
   display: none;
