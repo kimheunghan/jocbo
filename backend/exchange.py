@@ -353,7 +353,7 @@ def blank_person(key):
     #   반영할 때 있는 칸이 비어 있으면 지우고, 없는 칸은 건드리지 않습니다.
     return {'key': key, 'id': None, 'korean_name': '', 'hanja_name': '', 'bon_gwan': '', 'generation': None,
             'gender': '미상', 'birth_date': '', 'death_date': '', 'note': '', 'birth_cal': '', 'death_cal': '',
-            'present': None}
+            'present': None, 'book_style': ''}
 
 
 def person_number(value):
@@ -1978,6 +1978,9 @@ def gedcom(book, version='2026'):
         add(1, '_GEN', str(p['generation']))
         if p['bon_gwan']:
             add(1, '_BONGWAN', p['bon_gwan'])
+        # 족보책에서 바꾼 글자 크기·자간·굵게. 이 프로그램만 읽습니다.
+        if p.get('book_style'):
+            add(1, '_BOOKSTYLE', p['book_style'])
         for ref, is_adopted in famc[p['id']]:
             add(1, 'FAMC', ref)
             if is_adopted:
@@ -2267,6 +2270,9 @@ def gedcom_family(data):
         if generation:
             person['generation'] = generation
         person['bon_gwan'] = _custom(node, '_BONGWAN')
+        style = _sub(node, '_BOOKSTYLE')
+        if style:
+            person['book_style'] = note_text(style).strip()
         for ref in _subs(node, 'REFN'):
             kind = _sub(ref, 'TYPE')
             if kind and kind['value'].strip().lower() == 'jocbo':

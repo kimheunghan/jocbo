@@ -44,7 +44,7 @@ FREE_PERSONS = 20
 users = Table('users', meta, Column('id', Integer, primary_key=True), Column('email', String(255), nullable=False, unique=True), Column('password_hash', String(255), nullable=False), Column('plan', String(10), nullable=False, server_default='free'), Column('license_key', String(100), nullable=False, server_default=''), Column('license_instance', String(100), nullable=False, server_default=''))
 sessions = Table('sessions', meta, Column('token_hash', String(64), primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('expires', Integer, nullable=False))
 books = Table('family_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('clan_name', String(200), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('branch_name', String(200), nullable=False, server_default=''), Column('volume', String(50), nullable=False, server_default=''), Column('founder', String(200), nullable=False, server_default=''), Column('page', String(50), nullable=False, server_default=''), Column('lineage', String(200), nullable=False, server_default=''), Column('page_breaks', String(200), nullable=False, server_default=''), Column('description', Text, nullable=False), Column('book_key', String(32), nullable=False, server_default=''))
-persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), Column('birth_cal', String(10), nullable=False, server_default=''), Column('death_cal', String(10), nullable=False, server_default=''), CheckConstraint('generation > 0'))
+persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), Column('birth_cal', String(10), nullable=False, server_default=''), Column('death_cal', String(10), nullable=False, server_default=''), CheckConstraint('generation > 0'), Column('book_style', Text, nullable=False, server_default=''))
 relations = Table('relations', meta, Column('id', Integer, primary_key=True), Column('source_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('target_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('kind', String(20), nullable=False), Column('marriage_order', Integer, nullable=False, server_default='0'), Column('adopted', Integer, nullable=False, server_default='0'), UniqueConstraint('source_id', 'target_id', 'kind'), CheckConstraint('source_id <> target_id'), CheckConstraint("kind IN ('parent', 'spouse')"))
 scans = Table('scans', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
 files = Table('files', meta, Column('id', Integer, primary_key=True), Column('person_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
@@ -63,7 +63,9 @@ async def lifespan(app):
                          'page': 'VARCHAR(50)', 'lineage': 'VARCHAR(200)', 'page_breaks': 'VARCHAR(200)',
                          'book_key': 'VARCHAR(32)'},
         # 생졸의 양력·음력(2026-12-12 손님 건의). 지금 있는 날짜는 ''(구분 안 함)으로 시작합니다.
-        'persons': {'bon_gwan': 'VARCHAR(200)', 'birth_cal': 'VARCHAR(10)', 'death_cal': 'VARCHAR(10)'},
+        'persons': {'bon_gwan': 'VARCHAR(200)', 'birth_cal': 'VARCHAR(10)', 'death_cal': 'VARCHAR(10)',
+                    # 족보책에서 드래그해 바꾼 글자 크기·자간·굵게(JSON, 화면이 읽고 씀). ''는 바꾼 것 없음.
+                    'book_style': 'TEXT'},
         # Accounts already here take '' — no limit — since they began before it.
         'users': {'plan': 'VARCHAR(10)', 'license_key': 'VARCHAR(100)', 'license_instance': 'VARCHAR(100)'},
         # 혼인 순서(0: 등록 순서를 따름)와 입양 여부. 지금 있는 관계는 0으로 시작합니다.
@@ -645,11 +647,29 @@ def preview_family(name, data, uid):
 MAX_IMPORT = 200 * 1024 * 1024
 PERSON_COLUMNS = [field for field, _ in exchange.PERSON_FIELDS]
 
+BOOK_STYLE_MAX = 200000
+
+def good_style(value):
+    if not value:
+        return True
+    try:
+        return isinstance(json.loads(value), dict)
+    except ValueError:
+        return False
+
 class ImportPerson(Person):
     key: str = Field(min_length=1, max_length=40)
     id: int | None = None
     # 파일에 실제로 있는 칸. None이면 모든 칸이 있는 것으로 봅니다.
     present: list[Literal[tuple(PERSON_COLUMNS)]] | None = None
+    # 백업·내보낸 파일에 담긴 족보책 글자 모양. 읽을 수 없는 것은 버립니다.
+    book_style: str = Field(default='', max_length=BOOK_STYLE_MAX)
+
+    @model_validator(mode='after')
+    def style(self):
+        if not good_style(self.book_style):
+            self.book_style = ''
+        return self
 
 class ImportFamily(Input):
     book: Book
@@ -735,10 +755,12 @@ def merge_into_book(bid: int, data: ImportFamily, uid=Depends(auth)):
             if person['key'] in ids:
                 if values.get('gender') == '미상':
                     values.pop('gender')  # 모른다는 뜻이지 지우라는 뜻이 아닙니다.
+                if person.get('book_style'):
+                    values['book_style'] = person['book_style']
                 if values:
                     c.execute(persons.update().where(persons.c.id == ids[person['key']]).values(**values))
             else:
-                values = {field: person[field] for field in PERSON_COLUMNS}
+                values = {field: person[field] for field in [*PERSON_COLUMNS, 'book_style']}
                 ids[person['key']] = c.execute(persons.insert().values(book_id=bid, **values)).inserted_primary_key[0]
         # The links are found through the book, not by lists of ids: SQLite takes
         # at most 32,766 values in one statement, and a file of 23,519 people
@@ -790,7 +812,7 @@ def import_book(data: ImportFamily, uid=Depends(auth)):
         ids = {}
         for person in people:
             ids[person['key']] = c.execute(persons.insert().values(
-                book_id=bid, **{field: person[field] for field in PERSON_COLUMNS})).inserted_primary_key[0]
+                book_id=bid, **{field: person[field] for field in [*PERSON_COLUMNS, 'book_style']})).inserted_primary_key[0]
         for a, b, order in spouses:
             x, y = sorted((ids[a], ids[b]))
             c.execute(relations.insert().values(source_id=x, target_id=y, kind='spouse', marriage_order=order))
@@ -877,6 +899,27 @@ def edit_person(pid: int, data: Person, uid=Depends(auth)):
     with engine.begin() as c:
         own_person(c, pid, uid)
         c.execute(persons.update().where(persons.c.id == pid).values(**data.model_dump()))
+    return {'ok': True}
+
+class BookStyles(Input):
+    styles: dict[int, str] = Field(max_length=exchange.MAX_PEOPLE)
+
+@app.put('/api/books/{bid}/book-styles')
+def save_book_styles(bid: int, data: BookStyles, uid=Depends(auth)):
+    """족보책에서 드래그해 바꾼 글자 모양. 사람의 기록은 건드리지 않습니다."""
+    if any(len(style) > BOOK_STYLE_MAX or not good_style(style) for style in data.styles.values()):
+        raise HTTPException(400, '글자 모양을 저장할 수 없습니다.')
+    with engine.begin() as c:
+        own_book(c, bid, uid)
+        for pid, style in data.styles.items():
+            c.execute(persons.update().where(persons.c.id == pid, persons.c.book_id == bid).values(book_style=style))
+    return {'ok': True}
+
+@app.delete('/api/books/{bid}/book-styles')
+def reset_book_styles(bid: int, uid=Depends(auth)):
+    with engine.begin() as c:
+        own_book(c, bid, uid)
+        c.execute(persons.update().where(persons.c.book_id == bid, persons.c.book_style != '').values(book_style=''))
     return {'ok': True}
 
 @app.delete('/api/persons/{pid}')

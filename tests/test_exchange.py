@@ -1,5 +1,6 @@
 """엑셀 가계도와 GEDCOM의 내보내기·불러오기·기존 족보 반영 (docs/불러오기-내보내기-기획.md 9장)."""
 import io
+import json
 import zipfile
 
 import pytest
@@ -877,3 +878,21 @@ def test_birth_and_adoptive_fathers_are_not_a_couple():
     assert couples == {frozenset(('김생부', '이어머니'))}
     parents = {(names[p[0]], names[p[1]], bool(p[2]) if len(p) > 2 else False) for p in family['parents']}
     assert parents == {('김생부', '김아들', False), ('김양부', '김아들', True), ('김생부', '김딸', False), ('이어머니', '김딸', False)}
+
+
+def test_book_style_is_saved_reset_and_carried_by_gedcom(client):
+    """족보책에서 드래그해 바꾼 글자 모양: 저장, 인물 수정 뒤 유지, GEDCOM 왕복, 되돌리기."""
+    account(client)
+    bid = client.post('/api/books', json={'title': '글자 모양', 'clan_name': '金氏', 'volume': '1'}).json()['id']
+    pid = client.post(f'/api/books/{bid}/persons', json={'korean_name': '김시험', 'note': '字 仁甫 @가@'}).json()['id']
+    style = json.dumps({'h:n': {'t': '字仁甫@가@' + '가' * 600, 'r': [[0, 3, 11, -5, 1]], 'l': 120}}, ensure_ascii=False)
+    assert client.put(f'/api/books/{bid}/book-styles', json={'styles': {str(pid): style}}).status_code == 200
+    assert client.put(f'/api/books/{bid}/book-styles', json={'styles': {str(pid): 'x'}}).status_code == 400
+    assert client.put(f'/api/persons/{pid}', json={'korean_name': '김시험', 'note': '字 仁甫'}).status_code == 200
+    book = client.get(f'/api/books/{bid}').json()
+    assert book['persons'][0]['book_style'] == style
+    family = x.gedcom_family(x.gedcom(book).encode('utf-8'))
+    assert json.loads(family['people'][0]['book_style']) == json.loads(style)
+    assert client.delete(f'/api/books/{bid}/book-styles').status_code == 200
+    person = client.get(f'/api/books/{bid}').json()['persons'][0]
+    assert (person['book_style'], person['note']) == ('', '字 仁甫')

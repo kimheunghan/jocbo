@@ -572,6 +572,36 @@ button.busy {
   accent-color: var(--green);
 }
 
+#bookOptions select {
+  width: auto;
+  margin: 0;
+  padding: 4px 8px;
+  font-size: 13px;
+}
+
+#bookOptions button {
+  padding: 5px 12px;
+  font-size: 12px;
+}
+
+.book-keys {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin: 0;
+  color: var(--ink-faint);
+  font-size: 12px;
+}
+
+.book-keys kbd {
+  padding: 1px 6px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: #f6f4ee;
+  font: inherit;
+}
+
 /* The sizer is the scrollable box; the body inside it is what gets scaled. */
 /* The bar floats with the page so the controls stay in reach part way down a
    three-sheet book. */
@@ -1265,6 +1295,24 @@ body.view-full .zoom-bar .zoom-script {
 .genealogy-person b.thin-one {
   margin-inline: -0.3em -0.37em;
   font-weight: inherit;
+}
+
+/* 기록 글자: 12.5 버전 크기가 기본이고, 12.6 버전 크기는 족보책 위의 [글자 크기]에서 선택합니다. */
+.genealogy-person .genealogy-note {
+  color: #47504a;
+  font-size: 10px;
+  line-height: 1.35;
+}
+
+.genealogy-person .genealogy-note.large {
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.28;
+}
+
+/* 드래그해서 자간을 바꾼 구간에서는 세워 쓴 숫자의 자간도 함께 바뀝니다. */
+.genealogy-person [style*="letter-spacing"] b.num-upright {
+  letter-spacing: inherit;
 }
 
 /* 기록 줄바꿈: a line of the note (one GEDCOM NOTE) starts a column of its own. */
@@ -2049,6 +2097,7 @@ body.view-full .zoom-bar .zoom-script {
 }
 /* While the cursor stays in the search box, the words found are painted in the
    same colours, so they look selected exactly as after a drag. */
+::highlight(book-held),
 ::highlight(search-hit) {
   background-color: Highlight;
   color: HighlightText;
