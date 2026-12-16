@@ -1,1 +1,1 @@
-{"version": "2026.12.5", "url": "https://jocbo.pages.dev/download/store-v2026.12.5/jocbo-setup.exe", "sha256": "b5939de25558bb9d5c2c0086a0c56019e68e4e410157e09895bdb0735bca6fa4", "notes": "큰 족보도 인쇄 첫 장이 몇 초 안에 보이고 필요한 장만 빨리 인쇄·PDF하며, 족보 지우기와 족보 정보 [수정]을 넣었습니다."}
+{"version":"2026.12.6","url":"https://jocbo.pages.dev/download/store-v2026.12.6/jocbo-setup.exe","sha256":"33300d6daf79f7ac089d2a2f2577f1dac1b9f34b9cd9a91a764bc41745fcc8f5","notes":"가계도를 원하는 세대만 나누어 인쇄하고, 족보책의 배우자 이름 표기와 기록 글자 크기를 바로잡았습니다."}
