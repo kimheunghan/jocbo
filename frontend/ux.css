@@ -572,11 +572,27 @@ button.busy {
   accent-color: var(--green);
 }
 
-#bookOptions select {
-  width: auto;
-  margin: 0;
-  padding: 4px 8px;
+.book-size {
+  display: flex;
+  align-items: center;
+  gap: 4px;
   font-size: 13px;
+}
+
+.book-size button:first-of-type {
+  margin-left: 4px;
+}
+
+#bookOptions .book-size button {
+  border: 1px solid var(--line);
+  background: #fff;
+  color: inherit;
+}
+
+#bookOptions .book-size button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
 }
 
 #bookOptions button {

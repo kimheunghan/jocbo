@@ -2398,9 +2398,9 @@ function treeOptionsHTML(){
 function bookOptionsHTML(){
  return `<form id="bookOptions" class="tree-options"><strong>기록</strong>`
   +`<label><input type="checkbox" name="noteBreaks"${noteBreaks?' checked':''}>기록 항목마다 줄바꿈 (원문·음독·해석을 각각 새 줄에서 시작)</label>`
-  +`<label>글자 크기<select name="noteSize"><option value="small"${noteSize==='small'?' selected':''}>이전 크기</option><option value="large"${noteSize==='large'?' selected':''}>현재 크기</option></select></label>`
-  +'<button type="button" id="bookStyleReset" class="secondary">이전 글자 크기로 되돌리기</button>'
-  +'<p class="book-keys">바꿀 글자를 드래그한 뒤: <span><kbd>Alt+Shift+E</kbd> 크게</span><span><kbd>Alt+Shift+R</kbd> 작게</span><span><kbd>Alt+Shift+N</kbd> 자간 좁게</span><span><kbd>Alt+Shift+W</kbd> 자간 넓게</span><span><kbd>Alt+Shift+A</kbd> 줄간격 좁게</span><span><kbd>Alt+Shift+Z</kbd> 줄간격 넓게</span><span><kbd>Ctrl+B</kbd> 굵게</span></p></form>';
+  +`<span class="book-size" role="group" aria-label="기록 글자 크기">글자 크기${[['small','작게'],['large','크게']].map(([size,word])=>`<button type="button" data-note-size="${size}" aria-pressed="${noteSize===size}">${word}</button>`).join('')}</span>`
+  +'<button type="button" id="bookStyleReset" class="secondary">처음 모양으로 되돌리기</button>'
+  +'<p class="book-keys">바꿀 글자를 드래그한 뒤: <span><kbd>Alt+Shift+E</kbd> 크게</span><span><kbd>Alt+Shift+R</kbd> 작게</span><span><kbd>Alt+Shift+N</kbd> 자간 좁게</span><span><kbd>Alt+Shift+W</kbd> 자간 넓게</span><span><kbd>Alt+Shift+A</kbd> 줄간격 좁게</span><span><kbd>Alt+Shift+Z</kbd> 줄간격 넓게</span><span><kbd>Ctrl+B</kbd> 굵게</span><span><kbd>Ctrl+Z</kbd> 방금 바꾼 것 취소</span></p></form>';
 }
 // 드래그한 구간의 글자 모양 바꾸기. 아래한글과 같은 단축키만 씁니다(따로 도구 막대는 두지 않음).
 let bookEntryOf=null,styleDirty=new Set(),styleSaving=null,styleSaveTimer=0,styleLayoutTimer=0,bookPointerDown=false;
@@ -2467,6 +2467,31 @@ function bookLetGo(){bookHeld=null;if(window.CSS&&CSS.highlights)CSS.highlights.
 addEventListener('pointerdown',bookLetGo,true);
 // 지금 바꿀 글자: 새로 드래그한 것, 없으면 방금 바꾸고 잡아 둔 것.
 function bookPicked(){const picked=bookSelected();return picked.length?picked:bookHeld||[];}
+// Ctrl+Z: 방금 바꾼 것을 한 번씩 되돌립니다. 족보를 바꾸거나 모두 되돌리면 비웁니다.
+let styleUndo=[];
+function undoBookStyle(){
+ const last=styleUndo[styleUndo.length-1];
+ if(!last||last.book!==book.id)return false;
+ styleUndo.pop();
+ const held=bookPicked().map(one=>({...one,nth:one.nth??Math.max(0,bookSections(one.id).indexOf(one.section))}));
+ const people=book.persons.filter(p=>last.was.has(p.id));
+ for(const person of people)person.book_style=last.was.get(person.id);
+ paintBookStyle(people,held);
+ return true;
+}
+// 글자는 누르는 즉시 바뀌고, 쪽 나누기는 손을 뗀 뒤 한 번만 다시 합니다.
+function paintBookStyle(people,held){
+ for(const person of people){
+  styleDirty.add(person.id);
+  const fresh=document.createElement('div');
+  fresh.innerHTML=bookEntryOf(person);
+  bookSections(person.id).forEach(section=>{section.innerHTML=fresh.firstElementChild.innerHTML;});
+ }
+ if(held.length)bookHold(held);
+ bookKept=null;
+ clearTimeout(styleSaveTimer);styleSaveTimer=setTimeout(()=>saveBookStyles().catch(err=>message(err.message,'error')),400);
+ relayoutLater();
+}
 function changeBookStyle([what,step]){
  const picked=bookPicked();
  if(!picked.length)return false;
@@ -2480,6 +2505,7 @@ function changeBookStyle([what,step]){
  }
  const all=[...jobs.values()],bold=all.every(job=>[...job.on].every(i=>job.chars[i][2]))?0:1;
  const keep=(value,[low,high])=>Math.min(high,Math.max(low,value));
+ const was=new Map(all.map(job=>[job.person.id,job.person.book_style||'']));
  for(const {person,key,text,chars,on} of all){
   const base=runBase(key),plain=runLine(key);
   let line=lineOn(person,key,text);
@@ -2499,18 +2525,12 @@ function changeBookStyle([what,step]){
   const styles=bookStyleOf(person);
   if(runs.length||line)styles[runKey(key)]={t:text,r:runs,...(line?{l:line}:{})};else delete styles[runKey(key)];
   person.book_style=Object.keys(styles).length?JSON.stringify(styles):'';
-  styleDirty.add(person.id);
  }
- // 글자는 누르는 즉시 바뀌고, 쪽 나누기는 손을 뗀 뒤 한 번만 다시 합니다.
- for(const person of new Set(all.map(job=>job.person))){
-  const fresh=document.createElement('div');
-  fresh.innerHTML=bookEntryOf(person);
-  bookSections(person.id).forEach(section=>{section.innerHTML=fresh.firstElementChild.innerHTML;});
- }
- bookHold(held);
- bookKept=null;
- clearTimeout(styleSaveTimer);styleSaveTimer=setTimeout(()=>saveBookStyles().catch(err=>message(err.message,'error')),400);
- relayoutLater();
+ const changed=[...new Set(all.map(job=>job.person))];
+ // 더 바뀌지 않았으면(크기 한계 등) 취소할 것으로 세지 않습니다.
+ if(changed.some(person=>(person.book_style||'')!==was.get(person.id)))styleUndo.push({book:book.id,was});
+ if(styleUndo.length>200)styleUndo.shift();
+ paintBookStyle(changed,held);
  return true;
 }
 async function saveBookStyles(){
@@ -2554,36 +2574,37 @@ async function relayoutBook(){
 }
 document.addEventListener('keydown',event=>{
  if(view!=='book'||!book||printLayerKind||document.querySelector('dialog[open]')||/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName||''))return;
+ if(event.ctrlKey&&!event.altKey&&!event.shiftKey&&event.code==='KeyZ'){if(undoBookStyle())event.preventDefault();return;}
  const change=bookStyleKey(event);
  if(change&&changeBookStyle(change))event.preventDefault();
 });
 async function resetBookStyle(){
  const count=book.persons.filter(p=>p.book_style).length;
- if(noteSize==='small'&&!count){message('이미 이전 글자 크기입니다.');return;}
+ if(noteSize==='small'&&!count){message('이미 처음 모양입니다.');return;}
  if(!await ask(count
-  ?`족보책 글자를 모두 이전 글자 크기로 되돌립니다.\n\n드래그해서 바꾼 글자 크기·자간·줄간격·굵게(${count.toLocaleString('ko-KR')}명)도 모두 지워집니다. 기록 내용은 그대로입니다.`
-  :'족보책 글자를 이전 글자 크기로 되돌립니다. 기록 내용은 그대로입니다.','되돌리기'))return;
+  ?`족보책 글자를 모두 처음 모양으로 되돌립니다.\n\n드래그해서 바꾼 글자 크기·자간·줄간격·굵게(${count.toLocaleString('ko-KR')}명)도 모두 지워집니다. 기록 내용은 그대로입니다.`
+  :'족보책 글자 크기를 [작게]로 되돌립니다. 기록 내용은 그대로입니다.','되돌리기'))return;
  clearTimeout(styleSaveTimer);clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
  await styleSaving?.catch(()=>{});
- styleDirty.clear();bookLetGo();
+ styleDirty.clear();styleUndo=[];bookLetGo();
  await api('/books/'+book.id+'/book-styles','DELETE');
  for(const person of book.persons)person.book_style='';
  noteSize='small';
  try{localStorage.removeItem('jocbo.noteSize');}catch{}
  bookKept=null;
  await drawing(render);
- message('이전 글자 크기로 되돌렸습니다.');
+ message('처음 모양으로 되돌렸습니다.');
 }
 function bindNoteOptions(){
  const form=$('#bookOptions'),back=$('#bookStyleReset');
  if(back)back.onclick=run(resetBookStyle);
+ form?.querySelectorAll('[data-note-size]').forEach(button=>button.onclick=()=>{
+  if(noteSize===button.dataset.noteSize)return;
+  noteSize=button.dataset.noteSize;
+  try{localStorage.setItem('jocbo.noteSize',noteSize);}catch{}
+  drawing(render);
+ });
  if(form)form.onchange=event=>{
-  if(event.target.name==='noteSize'){
-   noteSize=event.target.value==='large'?'large':'small';
-   try{localStorage.setItem('jocbo.noteSize',noteSize);}catch{}
-   drawing(render);
-   return;
-  }
   if(event.target.name!=='noteBreaks')return;
   noteBreaks=event.target.checked;
   try{localStorage.setItem('jocbo.noteBreaks',noteBreaks?'1':'0');}catch{}
