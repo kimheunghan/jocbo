@@ -1602,7 +1602,7 @@ function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<
 // ── 족보책 글자 모양: 드래그한 구간만 글자 크기·자간·굵게 (2026-12-17 사장님: 아래한글 기능처럼) ──
 // 사람마다 book_style 칸에 JSON으로 둡니다: {"h:n":{"t":글,"r":[[시작,끝,크기,자간%,굵게],…],"l":줄간격%,"e":[엔터],"j":[붙인 줄]}}.
 // 열쇠는 h(한자)·k(한글 보기) + 칸(b 생, d 졸, n 기록, s0… 배우자). 두 보기는 글과 글자 수가 서로 달라
-// 따로 둡니다. 자리는 빈칸과 줄바꿈을 뺀 글자 수로 세어 [줄 나누기]와 [이어 쓰기]를 바꿔도 그대로입니다.
+// 따로 둡니다. 자리는 빈칸과 줄바꿈을 뺀 글자 수로 세어 [기록 항목마다 줄바꿈]을 켜고 꺼도 그대로입니다.
 // 크기 0은 원래 크기라는 뜻입니다.
 const RUN_SIZE=[7,20],RUN_GAP=[-50,50],RUN_LINE=[110,250],RUN_WHERE='[data-run]';
 const bareText=text=>String(text??'').replace(/\s+/g,'').replace(/︙/g,'…');
@@ -2613,7 +2613,7 @@ function breakLine(add){
  paintBookStyle([person],[]);
  paintCaret();paintBookEditSoon();
 }
-// 이 자리가 기록에 적힌 줄바꿈으로 나뉜 자리인지([줄 나누기]일 때만 줄이 나뉩니다).
+// 이 자리가 기록에 적힌 줄바꿈으로 나뉜 자리인지([기록 항목마다 줄바꿈]이 켜져 있을 때만 줄이 나뉩니다).
 function naturalBreak(part,at){
  if(!part.classList.contains('broken'))return false;
  let seen=0;
@@ -2731,7 +2731,7 @@ function paintBookEdit(){
  }
  bar.querySelector('[data-edit=bold]').setAttribute('aria-pressed',String(bold.size===1&&bold.has(1)));
  bar.querySelectorAll('[data-note-size]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.noteSize===noteSize)));
- bar.querySelectorAll('[data-note-breaks]').forEach(button=>button.setAttribute('aria-pressed',String((button.dataset.noteBreaks==='1')===noteBreaks)));
+ $('#noteBreaks').checked=noteBreaks;
  const undone=plainBook()&&!!readStyleBack(),reset=$('#bookStyleReset');
  reset.textContent=undone?'되돌리기 취소':'모두 되돌리기';
  reset.title=undone?'되돌리기 전에 바꿔 둔 글자 모양을 다시 살립니다':'바꾼 글자 크기·자간·줄간격·굵게·줄바꿈을 모두 처음 모양으로 되돌립니다';
@@ -2825,13 +2825,11 @@ document.querySelectorAll('[data-note-size]').forEach(button=>button.onclick=()=
  try{localStorage.setItem('jocbo.noteSize',noteSize);}catch{}
  drawing(render);
 });
-document.querySelectorAll('[data-note-breaks]').forEach(button=>button.onclick=()=>{
- const on=button.dataset.noteBreaks==='1';
- if(noteBreaks===on)return;
- noteBreaks=on;
+$('#noteBreaks').onchange=event=>{
+ noteBreaks=event.target.checked;
  try{localStorage.setItem('jocbo.noteBreaks',noteBreaks?'1':'0');}catch{}
  drawing(render);
-});
+};
 function treeLegendHTML(){
  const clan=book?[book.bon_gwan,book.clan_name].filter(Boolean).map(scriptText).join(' '):'';
  return `<p class="tree-legend"><span><i class="line-solid"></i>${esc(clan||'이 족보')} 계대</span>`
