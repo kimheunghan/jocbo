@@ -2929,7 +2929,7 @@ function paintBookEdit(){
  bar.querySelectorAll('[data-edit],#noteBreaks,#bookStyleReset').forEach(button=>{button.disabled=!bookEditing;});
  const undone=oldLook(),reset=$('#bookStyleReset');
  reset.textContent=undone?'지금 버전 글자형태로':'이전 버전 글자형태로';
- reset.title=undone?'기록 글자를 크게':'기록 글자를 작게';
+ reset.title=undone?'지금 버전(12.6)의 글자구조로 바꾸기':'이전 버전(12.5)의 글자구조로 되돌리기';
  if(!people.has(bookCaret?.id))bookCaret=null;
  if(!bookCaret)caretMark.hidden=true;
 }
