@@ -2670,7 +2670,7 @@ function moveCaret(code){
  }
  paintCaret();
 }
-const EDIT_ELSEWHERE='글자를 고치거나 지우려면 인물 목록이나 가계도에서 해당 인물을 선택해 수정해 주세요.';
+const EDIT_ELSEWHERE='글자를 고치거나 지우려면 인물 목록이나 가계도에서 해당 인물을 선택해서 수정해 주세요.';
 // what: 'line' 엔터, 'space' 스페이스, 'back' 백스페이스.
 function typeAtCaret(what){
  const {key,at}=bookCaret,{person,part}=caretPart();
