@@ -2682,12 +2682,12 @@ function unsavedStyles(){
 }
 // [편집하기]를 눌러야 글자를 고칠 수 있고, 그때만 편집 단추가 켜집니다(2026-12-17 사장님: 실수를 막음).
 // 단추는 늘 제자리에 있고, [편집하기] 자리에 [저장] [취소]가 나옵니다.
-// 책 전체 [작게][크게]와 [이전 버전 글자형태로]도 편집에 듭니다: 저장해야 남고, 취소하면 savedLook으로 돌아갑니다.
-function holdLook(){savedLook=book?{old:oldLooks[book.id],size:noteSize,back:readStyleBack()}:null;}
+// 책 전체 [작게][크게], [기록 항목마다 줄바꿈], [이전 버전 글자형태로]도 편집에 듭니다: 저장해야 남고, 취소하면 savedLook으로 돌아갑니다.
+function holdLook(){savedLook=book?{old:oldLooks[book.id],size:noteSize,breaks:noteBreaks,back:readStyleBack()}:null;}
 function lookChanged(){
  if(!bookEditing||!savedLook)return false;
  const back=readStyleBack();
- return oldLooks[book.id]!==savedLook.old||noteSize!==savedLook.size||(back!==savedLook.back&&JSON.stringify(back)!==JSON.stringify(savedLook.back));
+ return oldLooks[book.id]!==savedLook.old||noteSize!==savedLook.size||noteBreaks!==savedLook.breaks||(back!==savedLook.back&&JSON.stringify(back)!==JSON.stringify(savedLook.back));
 }
 const hasEdits=()=>unsavedStyles().length>0||lookChanged();
 function setNoteSize(size){if(oldLook())oldLooks[book.id]=size;else noteSize=size;bookKept=null;}
@@ -2705,7 +2705,7 @@ async function cancelEdits(){
  styleUndo=[];
  if(look){
   clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
-  noteSize=savedLook.size;
+  noteSize=savedLook.size;noteBreaks=savedLook.breaks;
   if(savedLook.old)oldLooks[book.id]=savedLook.old;else delete oldLooks[book.id];
   styleBack={book:book.id,styles:savedLook.back};
   bookKept=null;
@@ -2802,7 +2802,7 @@ function paintBookEdit(){
  $('#noteBreaks').checked=noteBreaks;
  $('#styleEdit').hidden=bookEditing;bar.querySelector('.edit-save').hidden=!bookEditing;
  bar.classList.toggle('locked',!bookEditing);
- bar.querySelectorAll('[data-edit],[data-note-size],#bookStyleReset').forEach(button=>{button.disabled=!bookEditing;});
+ bar.querySelectorAll('[data-edit],[data-note-size],#noteBreaks,#bookStyleReset').forEach(button=>{button.disabled=!bookEditing;});
  const undone=oldLook(),reset=$('#bookStyleReset');
  reset.textContent=undone?'지금 버전 글자형태로':'이전 버전 글자형태로';
  reset.title=undone?'지금 버전의 글자형태로 돌아갑니다. 편집한 글자는 그대로 있습니다':'책 전체를 이전 버전의 글자형태로 바꿉니다. 다시 누르면 돌아옵니다';
@@ -2842,7 +2842,7 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
 // 단추는 [지금 버전 글자형태로]가 됩니다(2026-12-17 사장님: 12.6으로 올린 손님의 책 모양이 다 바뀜). 두 모양은 저마다
 // 편집한 글자를 따로 가지며, 누를 때마다 서로 바뀌어 잃는 것이 없습니다. 보이지 않는 쪽의 편집은 저장할 때 이 PC에 적어 둡니다.
 // 부인 이름은 두 모양 모두 안씨·安氏로 한 번만 나옵니다(2026-12-17 사장님).
-// [기록 항목마다 줄바꿈]은 이전 버전에도 있던 손님의 설정이라 건드리지 않습니다.
+// [기록 항목마다 줄바꿈]은 이전 버전에도 있던 손님의 설정이라 이 단추로는 바뀌지 않습니다.
 let styleBack=null;
 const styleBackKey=()=>'jocboBack.'+book.id;
 function readStyleBack(){
@@ -2861,6 +2861,7 @@ function keepStyleBack(styles){
 function keepLook(){
  try{
   noteSize==='small'?localStorage.removeItem('jocbo.noteSize'):localStorage.setItem('jocbo.noteSize',noteSize);
+  localStorage.setItem('jocbo.noteBreaks',noteBreaks?'1':'0');
   Object.keys(oldLooks).length?localStorage.setItem('jocbo.oldLooks',JSON.stringify(oldLooks)):localStorage.removeItem('jocbo.oldLooks');
  }catch{}
 }
@@ -2894,7 +2895,7 @@ document.querySelectorAll('[data-note-size]').forEach(button=>button.onclick=()=
 });
 $('#noteBreaks').onchange=event=>{
  noteBreaks=event.target.checked;
- try{localStorage.setItem('jocbo.noteBreaks',noteBreaks?'1':'0');}catch{}
+ bookKept=null;
  drawing(render);
 };
 function treeLegendHTML(){

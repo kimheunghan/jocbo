@@ -607,6 +607,11 @@ button.busy {
   cursor: default;
 }
 
+.book-edit.locked label,
+.book-edit.locked input {
+  cursor: default;
+}
+
 /* 잠긴 단추는 마우스를 올려도 색이 바뀌지 않습니다. */
 .book-edit button:disabled:not([aria-pressed="true"]):hover {
   background: #fff;
@@ -714,7 +719,8 @@ button.busy {
 
 /* [편집하기]를 누르기 전: 편집 단추는 흐리게 잠겨 있습니다. */
 .book-edit.locked .edit-step,
-.book-edit.locked .book-size {
+.book-edit.locked .book-size,
+.book-edit.locked label {
   opacity: 0.45;
 }
 
