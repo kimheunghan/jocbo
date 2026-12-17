@@ -2680,7 +2680,8 @@ function unsavedStyles(){
  if(!book||!styleDirty.size)return [];
  return book.persons.filter(p=>styleDirty.has(p.id)&&(p.book_style||'')!==(savedStyles.get(p.id)||'')).map(p=>[p.id,p.book_style||'']);
 }
-// [편집하기]를 눌러야 글자를 고칠 수 있고, 그때만 편집 단추가 나옵니다(2026-12-17 사장님: 실수를 막고 단추를 줄임).
+// [편집하기]를 눌러야 글자를 고칠 수 있고, 그때만 편집 단추가 켜집니다(2026-12-17 사장님: 실수를 막음).
+// 단추는 늘 제자리에 있고, [편집하기] 자리에 [저장] [취소]가 나옵니다.
 function setBookEditing(on){
  bookEditing=on;
  styleUndo=[];
@@ -2782,7 +2783,9 @@ function paintBookEdit(){
  bar.querySelector('[data-edit=bold]').setAttribute('aria-pressed',String(bold.size===1&&bold.has(1)));
  bar.querySelectorAll('[data-note-size]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.noteSize===noteSizeNow())));
  $('#noteBreaks').checked=noteBreaks;
- bar.querySelectorAll('.edit-part').forEach(part=>{part.hidden=(part.dataset.part==='edit')!==bookEditing;});
+ $('#styleEdit').hidden=bookEditing;bar.querySelector('.edit-save').hidden=!bookEditing;
+ bar.classList.toggle('locked',!bookEditing);
+ bar.querySelectorAll('[data-edit]').forEach(button=>{button.disabled=!bookEditing;});
  const undone=oldLook(),reset=$('#bookStyleReset');
  reset.textContent=undone?'지금 버전 글자형태로':'이전 버전 글자형태로';
  reset.title=undone?'지금 버전의 글자형태로 돌아갑니다. 편집한 글자는 그대로 있습니다':'책 전체를 이전 버전의 글자형태로 바꿉니다. 다시 누르면 돌아옵니다';

@@ -570,6 +570,10 @@ button.busy {
 .book-edit {
   display: flex;
   flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 6px;
   padding: 5px 8px;
   container-type: inline-size;
   border: 1px solid var(--line);
@@ -579,17 +583,8 @@ button.busy {
   white-space: nowrap;
 }
 
-.edit-part {
-  display: flex;
-  flex: 1;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px 6px;
-}
-
 .book-edit[hidden],
-.edit-part[hidden] {
+.book-edit [hidden] {
   display: none;
 }
 
@@ -693,16 +688,31 @@ button.busy {
   }
 }
 
-/* 편집할 때: 자주 누르는 단추는 왼쪽에 모으고 [저장] [취소]는 오른쪽 끝에 둡니다. */
-.edit-part[data-part="edit"] {
-  justify-content: flex-start;
-  gap: 5px 14px;
-}
-
+/* [편집하기]와 [저장] [취소]는 같은 자리, 같은 너비라 눌러도 다른 단추가 움직이지 않습니다. */
+.edit-slot,
 .edit-save {
   display: flex;
-  margin-left: auto;
   gap: 5px;
+}
+
+.edit-slot {
+  width: 106px;
+}
+
+.edit-save,
+.book-edit .edit-slot button {
+  flex: 1;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+/* [편집하기]를 누르기 전: 편집 단추는 흐리게 잠겨 있습니다. */
+.book-edit.locked .edit-step {
+  opacity: 0.45;
+}
+
+.book-edit.locked .edit-step button:disabled {
+  opacity: 1;
 }
 
 .book-edit #styleEdit,
@@ -713,14 +723,14 @@ button.busy {
 }
 
 /* 괄호 설명까지 한 줄에 들지 않으면 설명은 마우스를 올렸을 때 보입니다. */
-@container (max-width: 800px) {
+@container (max-width: 920px) {
   .edit-hint {
     display: none;
   }
 }
 
 /* 창이 좁거나 왼쪽 칸을 넓혀 두면 글자와 여백을 줄여 한 줄을 지킵니다. */
-@container (max-width: 850px) {
+@container (max-width: 1080px) {
   .book-edit button,
   .book-edit label,
   .edit-step,
@@ -744,6 +754,28 @@ button.busy {
   .book-size,
   .book-edit label {
     gap: 3px;
+  }
+}
+
+@container (max-width: 840px) {
+  .book-edit button,
+  .book-edit label,
+  .edit-step,
+  .book-size {
+    font-size: 11px;
+  }
+
+  .book-edit button {
+    padding: 4px 4px;
+  }
+
+  .book-edit .edit-step button {
+    min-width: 16px;
+    padding: 4px 1px;
+  }
+
+  .edit-slot {
+    width: 80px;
   }
 }
 
