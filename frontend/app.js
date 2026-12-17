@@ -404,7 +404,7 @@ let messageTimer;
 function message(text, type='success') {
  const el=$('#message');
  el.textContent=text;
- el.classList.toggle('error',type==='error');el.classList.remove('passing');
+ el.classList.toggle('error',type==='error');el.classList.remove('passing');el.style.left=el.style.top='';
  clearTimeout(messageTimer);
  if(text)messageTimer=setTimeout(()=>{el.textContent='';},type==='error'?14000:4500);
 }
@@ -412,7 +412,10 @@ $('#message').onclick=()=>message('');
 // 편집하는 동안의 안내: 누르지 않아도 곧 사라지고 화면을 막지 않아, 바로 이어서 편집할 수 있습니다(2026-12-17 사장님).
 function hint(text){
  message(text);
- $('#message').classList.add('passing');
+ const el=$('#message'),r=$('#view .zoom-scroll')?.getBoundingClientRect();
+ el.classList.add('passing');
+ // 편집하던 자리에서 바로 보이게, 화면에 보이는 족보책의 아래쪽 가운데에 놓습니다(2026-12-17 사장님).
+ if(r){el.style.left=(Math.max(0,r.left)+Math.min(innerWidth,r.right))/2+'px';el.style.top=Math.min(innerHeight,r.bottom)-24+'px';}
  clearTimeout(messageTimer);
  messageTimer=setTimeout(()=>message(''),2500);
 }
