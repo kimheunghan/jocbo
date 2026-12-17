@@ -572,6 +572,7 @@ button.busy {
   flex: 1 1 100%;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: space-between;
   gap: 5px 6px;
   padding: 5px 8px;
   container-type: inline-size;
@@ -665,6 +666,32 @@ button.busy {
   margin: 0;
   padding: 0;
   accent-color: var(--green);
+}
+
+/* 자리가 넉넉하면 단추와 글자를 키워 오른쪽까지 고르게 씁니다(2026-12-17 사장님: 오른쪽이 많이 빔). */
+@container (min-width: 1240px) {
+  .book-edit button,
+  .book-edit label,
+  .edit-step,
+  .book-size {
+    font-size: 14px;
+  }
+
+  .book-edit button {
+    padding: 6px 11px;
+  }
+
+  .book-edit .edit-step button {
+    min-width: 30px;
+    padding: 6px 8px;
+  }
+}
+
+/* 괄호 설명까지 한 줄에 들지 않으면 설명은 마우스를 올렸을 때 보입니다. */
+@container (max-width: 800px) {
+  .edit-hint {
+    display: none;
+  }
 }
 
 /* 창이 좁거나 왼쪽 칸을 넓혀 두면 글자와 여백을 줄여 한 줄을 지킵니다. */
@@ -2052,7 +2079,7 @@ body.view-full .zoom-bar .zoom-script {
   font-size: 12.5px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 800px) {
   .scan-layout {
     grid-template-columns: 1fr;
   }
@@ -2816,7 +2843,7 @@ button {
   }
 }
 
-@container content (max-width: 900px) {
+@container content (max-width: 800px) {
   .page-title h1 {
     font-size: 24px;
   }
