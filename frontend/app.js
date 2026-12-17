@@ -3221,7 +3221,14 @@ function paintBookEdit(){
 // 적고 Enter를 누르거나 다른 곳을 누르면 바뀝니다. Esc는 그만두기.
 // 커서만 놓고 적으면 커서가 든 칸(이름, 생년, 기록 …) 전체의 크기가 바뀌고, 바뀔 글자가 칠해집니다(2026-12-18 사장님:
 // 수동 입력인데 드래그하지 않으면 적지 못하게 막혀 있었음).
-let sizeTyped=false,sizeCaret=null;
+let sizeTyped=false,sizeCaret=null,sizeFixed=false;
+// 세대 표시(二十八世)나 족보 제목만 드래그했는지. 이름과 기록이 아니라 모양을 바꾸지 않는 글자입니다(2026-12-18 사장님:
+// 드래그했는데 드래그하라고 나왔음).
+const LABEL_FIXED='세대 표시와 족보 제목은 바꿀 수 없습니다. 이름이나 기록 글자를 드래그해 주세요.';
+function fixedPicked(){
+ const selection=getSelection();
+ return !!selection?.rangeCount&&!selection.isCollapsed&&!bookPicked().length&&!!$('#view .book-sheet')&&selection.getRangeAt(0).intersectsNode($('#view .zoom-body'));
+}
 function caretPiece(){
  if(!bookCaret)return [];
  const text=caretText(),{id,key}=bookCaret,nth=bookCaret.nth||0,section=bookSections(id)[nth];
@@ -3253,7 +3260,7 @@ function commitSize(){
  if(document.activeElement===box)box.blur();
  sizeCaret=null;
  const picked=bookPicked();
- if(typed&&size>0&&!picked.length&&bookEditing)hint('크기를 바꿀 글자를 먼저 눌러 주세요.');
+ if(typed&&size>0&&!picked.length&&bookEditing)hint(sizeFixed?LABEL_FIXED:'크기를 바꿀 글자를 먼저 눌러 주세요.');
  if(typed&&size>0&&picked.length&&bookEditing){
   const step=textStep(),ranges=picked.map(one=>sizeRange(one.key)),low=ptOf(Math.min(...ranges.map(one=>one[0]))+step),high=ptOf(Math.max(...ranges.map(one=>one[1]))+step);
   changeBookStyle(['sizeTo',size]);
@@ -3266,6 +3273,7 @@ function commitSize(){
  box.addEventListener('pointerdown',event=>{
   if(document.activeElement===box)return;
   const chosen=bookPicked(),picked=chosen.length?chosen:caretPiece();
+  sizeFixed=fixedPicked();
   event.preventDefault();
   sizeCaret=chosen.length?null:bookCaret;
   const held=picked.map(one=>({...one,nth:one.nth??Math.max(0,bookSections(one.id).indexOf(one.section))}));
@@ -3292,7 +3300,7 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
   const what=button.dataset.edit;
   if(what==='all'){changeTextStep(Number(button.dataset.step));return;}
   const chosen=bookPicked();
-  if(what&&!chosen.length){stop();hint('바꿀 글자를 먼저 드래그해 주세요.');return;}
+  if(what&&!chosen.length){stop();hint(fixedPicked()?LABEL_FIXED:'바꿀 글자를 먼저 드래그해 주세요.');return;}
   if(what)changeBookStyle([what,Number(button.dataset.step)*(what==='line'?5:1)]);
   paintBookEdit();
  };
