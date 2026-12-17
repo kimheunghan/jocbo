@@ -1381,6 +1381,13 @@ async function swapBook(anchor){
   const part=spot&&fresh.personPart.has(spot.id)?fresh.personPart.get(spot.id):Math.min(bookPart,Math.max(0,fresh.parts.size-1));
   const before=part===bookPart?old.parts.get(part)||[]:[],after=fresh.parts.get(part)||[],nodes=[...body.querySelectorAll('.book-group')];
   const made=html=>{const hold=document.createElement('template');hold.innerHTML=html;return hold.content.firstElementChild;};
+  // 장은 그대로 두고 안의 글만 바꿉니다: 장을 새것으로 바꾸면 한순간 어림 높이(968px)로 놓였다가 제 높이로 튀어,
+  // 한자↔한글을 거듭 누를 때 족보책이 흔들렸습니다(2026-12-17 사장님).
+  const refill=(sheet,next)=>{
+   for(const {name} of [...sheet.attributes])if(!next.hasAttribute(name))sheet.removeAttribute(name);
+   for(const {name,value} of next.attributes)if(sheet.getAttribute(name)!==value)sheet.setAttribute(name,value);
+   sheet.replaceChildren(...next.childNodes);
+  };
   after.forEach((group,g)=>{
    const node=nodes[g];
    if(!node||!before[g]){const one=made(group);node?node.replaceWith(one):body.append(one);return;}
@@ -1388,7 +1395,7 @@ async function swapBook(anchor){
    const was=bookSheetsOf(before[g]),now=bookSheetsOf(group),shown=[...node.children];
    now.forEach((sheet,s)=>{
     if(!shown[s])node.append(made(sheet));
-    else if(was[s]!==sheet||shown[s].dataset.touched)shown[s].replaceWith(made(sheet));
+    else if(was[s]!==sheet||shown[s].dataset.touched)refill(shown[s],made(sheet));
    });
    shown.slice(now.length).forEach(one=>one.remove());
   });
@@ -3030,20 +3037,33 @@ function relayoutLater(){
 // 쪽을 다시 나누되, 보던 사람이 화면의 같은 자리에 있게 합니다.
 function bookAnchor(picked){
  const frame=$('#view .zoom-scroll'),within=frame?.getBoundingClientRect();
- return (picked[0]&&bookSections(picked[0].id)[picked[0].nth])||(bookCaret&&bookSections(bookCaret.id)[caretRect()?.nth||0])||[...document.querySelectorAll('#view [data-book-person]')].find(one=>{const r=one.getBoundingClientRect();return within&&r.bottom>Math.max(0,within.top)&&r.right>within.left&&r.left<within.right;});
+ return (picked[0]&&bookSections(picked[0].id)[picked[0].nth])||(bookCaret&&bookSections(bookCaret.id)[caretRect()?.nth||0])||[...document.querySelectorAll('#view [data-book-person]')].find(one=>{const r=one.getBoundingClientRect();return within&&r.bottom>Math.max(0,within.top)&&r.top<Math.min(innerHeight,within.bottom)&&r.right>within.left&&r.left<within.right;});
 }
+// 단추를 거듭 눌러도 처음 보던 자리로 돌아오게, 기준으로 삼은 사람과 자리를 적어 둡니다. 전에는 누를 때마다 기준이
+// 바뀌어, 체크를 했다 풀었다 하면 화면이 엉뚱한 장으로 밀려났습니다(2026-12-17 사장님). 화면을 움직이면 새로 잡습니다.
+let viewSpot=null;
+const zoomNow=()=>document.querySelector('.zoom-level')?.textContent||'';
 async function relayoutBook(){
  const picked=bookPicked().map(one=>({...one,nth:one.nth??Math.max(0,bookSections(one.id).indexOf(one.section))}));
  if(bookCanSwap()){
   const presses=pointerPresses;
   if(picked.length)bookHeld=picked;
+  let used=null;
   const done=await swapBook(()=>{
+   const frame=$('#view .zoom-scroll'),box=frame.getBoundingClientRect(),kept=viewSpot;
+   if(!picked.length&&!bookCaret&&kept&&kept.book===book&&kept.zoom===zoomNow()&&kept.left===frame.scrollLeft&&kept.down===frame.scrollTop){
+    used=kept;
+    return kept.id?{id:kept.id,nth:kept.nth,right:box.left+kept.right,top:box.top+kept.top}:null;
+   }
    const one=bookAnchor(picked);
-   if(!one)return null;
-   const id=Number(one.dataset.bookPerson),r=one.getBoundingClientRect();
-   return {id,nth:bookSections(id).indexOf(one),right:r.right,top:r.top};
+   if(!one){used={id:0};return null;}
+   const id=Number(one.dataset.bookPerson),r=one.getBoundingClientRect(),nth=bookSections(id).indexOf(one);
+   used={id,nth,right:r.right-box.left,top:r.top-box.top};
+   return {id,nth,right:r.right,top:r.top};
   });
   if(!done)return;
+  const held=$('#view .zoom-scroll');
+  viewSpot=picked.length||bookCaret||!used||!held?null:{...used,book,zoom:zoomNow(),left:held.scrollLeft,down:held.scrollTop};
   if(picked.length&&presses===pointerPresses)bookHold(picked);
   paintCaret();
   return;
