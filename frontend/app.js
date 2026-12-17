@@ -2749,9 +2749,7 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
  const press=button=>{
   const what=button.dataset.edit,chosen=bookPicked();
   if(what&&!chosen.length){stop();message('바꿀 글자를 먼저 드래그해 주세요.');return;}
-  if(button.id==='bookText'&&!chosen.length&&!bookCaret){message('고칠 사람의 글을 먼저 눌러 주세요.');return;}
   if(what)changeBookStyle([what,Number(button.dataset.step)*(what==='line'?5:1)]);
-  else if(button.id==='bookText'){const id=chosen[0]?.id??bookCaret?.id;if(id!==undefined){caretMark.hidden=true;editPerson(id);}return;}
   paintBookEdit();
  };
  // 누르고 있으면 이어서 바뀝니다. 드래그한 글자가 풀리지 않게 누르는 동작은 글자 쪽에 넘기지 않습니다.
