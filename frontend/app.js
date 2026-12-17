@@ -2911,7 +2911,7 @@ function paintBookEdit(){
  bar.querySelectorAll('[data-edit],#noteBreaks,#bookStyleReset').forEach(button=>{button.disabled=!bookEditing;});
  const undone=oldLook(),reset=$('#bookStyleReset');
  reset.textContent=undone?'지금 버전 글자형태로':'이전 버전 글자형태로';
- reset.title=undone?'책 전체를 지금 버전의 글자형태(큰 기록 글자)로 바꿉니다. 다시 누르면 돌아옵니다':'책 전체를 이전 버전의 글자형태(작은 기록 글자)로 바꿉니다. 다시 누르면 돌아옵니다';
+ reset.title=undone?'기록 글자를 크게':'기록 글자를 작게';
  if(!people.has(bookCaret?.id))bookCaret=null;
  if(!bookCaret)caretMark.hidden=true;
 }
@@ -2983,13 +2983,22 @@ async function switchLook(){
  setOldLook(!oldLook());
  styleUndo=[];
  bookKept=null;
+ // 단추 이름은 책이 다시 나뉘기를 기다리지 않고 누르는 즉시 바꿉니다. 느린 PC에서는 눌리지 않은 것처럼 보여
+ // 한 번 더 누르고, 그러면 제자리로 돌아왔습니다(2026-12-17 사장님).
+ paintBookEdit();
  await drawing(redrawBook);
  paintBookEdit();
 }
 function bindNoteOptions(){
  paintBookEditSoon();
 }
-$('#bookStyleReset').onclick=run(switchLook);
+// 두 번 빠르게 누른 것(더블클릭)은 한 번으로 셉니다. 바뀌었다가 바로 돌아와 동작하지 않은 것처럼 보였습니다.
+let lookPressed=0;
+$('#bookStyleReset').onclick=event=>{
+ if(event.timeStamp-lookPressed<250)return;
+ lookPressed=event.timeStamp;
+ run(switchLook)(event);
+};
 $('#styleEdit').onclick=()=>setBookEditing(true);
 $('#styleSave').onclick=run(async()=>{if(hasEdits())await keepEdits();setBookEditing(false);});
 $('#styleCancel').onclick=run(async()=>{await cancelEdits();setBookEditing(false);});
