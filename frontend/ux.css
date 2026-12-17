@@ -663,10 +663,34 @@ button.busy {
   accent-color: var(--green);
 }
 
+/* 글자 크기를 숫자로 적는 칸. 높이는 옆 단추와 같습니다. */
+.edit-size {
+  display: flex;
+  gap: 4px;
+}
+
+.book-edit #styleSize {
+  align-self: stretch;
+  width: 50px;
+  min-height: 0;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
+.book-edit #styleSize:disabled {
+  opacity: 0.45;
+}
+
 /* 자리가 넉넉하면 단추와 글자를 키워 오른쪽까지 고르게 씁니다(2026-12-17 사장님: 오른쪽이 많이 빔). */
 @container (min-width: 1240px) {
   .book-edit button,
   .book-edit label,
+  .edit-size,
   .edit-step {
     font-size: 14px;
   }
@@ -727,8 +751,14 @@ button.busy {
 @container (max-width: 1080px) {
   .book-edit button,
   .book-edit label,
+  .edit-size,
   .edit-step {
     font-size: 12px;
+  }
+
+  .book-edit #styleSize {
+    width: 42px;
+    padding: 0 2px;
   }
 
   .book-edit button {
@@ -752,8 +782,18 @@ button.busy {
 @container (max-width: 810px) {
   .book-edit button,
   .book-edit label,
+  .edit-size,
   .edit-step {
     font-size: 11px;
+  }
+
+  .edit-size {
+    gap: 2px;
+  }
+
+  .book-edit #styleSize {
+    width: 36px;
+    padding: 0 1px;
   }
 
   .book-edit button {

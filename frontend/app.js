@@ -2720,11 +2720,15 @@ function bookHold(picked){
  if(from&&to)selection.setBaseAndExtent(...from,...to);
  if(!sameSpots(bookSelected(),held)){
   selection.removeAllRanges();
+  bookMark(held);
+ }
+}
+// 드래그한 글자를 선택이 아니라 칠로 잡아 둡니다(여러 곳으로 흩어진 때, 크기를 적는 칸에 커서가 가 있는 때).
+function bookMark(held){
   const ranges=held.map(one=>[bookSpot(one,one.from,false),bookSpot(one,one.to,true)]).filter(([a,b])=>a&&b)
    .map(([a,b])=>{const range=new Range();range.setStart(...a);range.setEnd(...b);return range;});
   if(window.CSS&&CSS.highlights)CSS.highlights.set('book-held',new Highlight(...ranges));
   bookHeld=held;
- }
 }
 function bookLetGo(){bookHeld=null;if(window.CSS&&CSS.highlights)CSS.highlights.delete('book-held');}
 // 이미 잡힌 글자 안에서 다시 드래그하면 브라우저는 글자 옮기기로 알아들어 새로 잡히지 않습니다. 누르는
@@ -2732,6 +2736,7 @@ function bookLetGo(){bookHeld=null;if(window.CSS&&CSS.highlights)CSS.highlights.
 let pointerPresses=0;
 addEventListener('pointerdown',event=>{
  if(!bookEditing||event.target.closest?.('#bookEdit'))return;
+ commitSize();
  pointerPresses++;
  bookLetGo();
  if(event.button===0&&!event.shiftKey&&event.target.closest?.('#view .genealogy-person'))getSelection()?.removeAllRanges();
@@ -3014,7 +3019,7 @@ function changeBookStyle([what,step]){
   if(what==='line'){line=keep((line||plain)+step,RUN_LINE);if(line===plain)line=0;}
   else for(const i of on){
    const look=chars[i];
-   if(what==='size'){const size=keep((look[0]||base)+step,sizeRange(key));look[0]=size===base?0:size;}
+   if(what==='size'||what==='sizeTo'){const size=keep(what==='sizeTo'?step-textStep():(look[0]||base)+step,sizeRange(key));look[0]=size===base?0:size;}
    else if(what==='gap')look[1]=keep(look[1]+step,RUN_GAP);
    else look[2]=bold;
   }
@@ -3197,16 +3202,71 @@ function paintBookEdit(){
   for(let i=one.from;i<one.to;i++)bold.add(chars?.[i]?.[2]||0);
  }
  bar.querySelector('[data-edit=bold]').setAttribute('aria-pressed',String(bold.size===1&&bold.has(1)));
+ paintSize();
  $('#noteBreaks').checked=noteBreaks;
  $('#styleEdit').hidden=bookEditing;bar.querySelector('.edit-save').hidden=!bookEditing;
  bar.classList.toggle('locked',!bookEditing);
- bar.querySelectorAll('[data-edit],#noteBreaks,#bookStyleReset').forEach(button=>{button.disabled=!bookEditing;});
+ bar.querySelectorAll('[data-edit],#styleSize,#noteBreaks,#bookStyleReset').forEach(button=>{button.disabled=!bookEditing;});
  const undone=oldLook(),reset=$('#bookStyleReset');
  reset.textContent=undone?'지금 버전 글자형태로':'이전 버전 글자형태로';
  reset.title=undone?'지금 버전(12.6)의 글자구조로 바꾸기':'이전 버전(12.5)의 글자구조로 되돌리기';
  if(!people.has(bookCaret?.id))bookCaret=null;
  if(!bookCaret)caretMark.hidden=true;
 }
+// 크기를 숫자로 적는 칸(2026-12-18 사장님: 아래한글처럼). 드래그한 글자의 크기가 보이고, 크기가 섞였으면 비어 있습니다.
+// 적고 Enter를 누르거나 다른 곳을 누르면 바뀝니다. Esc는 그만두기.
+let sizeTyped=false;
+function pickedSizes(){
+ const people=new Map(book.persons.map(p=>[p.id,p])),sizes=new Set();
+ for(const one of bookPicked()){
+  const person=people.get(one.id);
+  if(!person)continue;
+  const chars=runsOn(person,one.key,one.text);
+  for(let i=one.from;i<one.to;i++)sizes.add((chars?.[i]?.[0]||runBase(one.key))+textStep());
+ }
+ // 드래그하지 않고 누르기만 했으면 커서 다음 글자의 크기(칸 끝이면 마지막 글자).
+ if(!sizes.size&&bookCaret){
+  const {person,part}=caretPart(),text=bareText(part?.textContent);
+  if(person&&text)sizes.add((runsOn(person,bookCaret.key,text)?.[Math.min(bookCaret.at,text.length-1)]?.[0]||runBase(bookCaret.key))+textStep());
+ }
+ return sizes;
+}
+function paintSize(){
+ if(sizeTyped)return;
+ const sizes=bookEditing?pickedSizes():new Set();
+ $('#styleSize').value=sizes.size===1?String([...sizes][0]):'';
+}
+function commitSize(){
+ const box=$('#styleSize'),typed=sizeTyped,size=Math.round(parseFloat(box.value)*2)/2;
+ sizeTyped=false;
+ if(document.activeElement===box)box.blur();
+ const picked=bookPicked();
+ if(typed&&size>0&&picked.length&&bookEditing){
+  const step=textStep(),ranges=picked.map(one=>sizeRange(one.key)),low=Math.min(...ranges.map(one=>one[0]))+step,high=Math.max(...ranges.map(one=>one[1]))+step;
+  changeBookStyle(['sizeTo',size]);
+  if(size<low||size>high)hint(`이 글자의 크기는 ${low}부터 ${high}까지 바꿀 수 있습니다.`);
+ }
+ paintBookEdit();
+}
+(()=>{
+ const box=$('#styleSize');
+ box.addEventListener('pointerdown',event=>{
+  if(document.activeElement===box)return;
+  const picked=bookPicked();
+  event.preventDefault();
+  if(!picked.length){hint('바꿀 글자를 먼저 드래그해 주세요.');return;}
+  const held=picked.map(one=>({...one,nth:one.nth??Math.max(0,bookSections(one.id).indexOf(one.section))}));
+  bookLetGo();bookMark(held);
+  box.focus();box.select();
+ });
+ box.addEventListener('mousedown',event=>{if(document.activeElement!==box||event.detail<2&&box.selectionStart!==box.selectionEnd)event.preventDefault();});
+ box.addEventListener('input',()=>{sizeTyped=true;const clean=box.value.replace(/[^0-9.]/g,'');if(clean!==box.value)box.value=clean;});
+ box.addEventListener('keydown',event=>{
+  if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();event.stopPropagation();commitSize();}
+  else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();sizeTyped=false;box.blur();const held=bookHeld;if(held?.length)bookHold(held);paintBookEdit();}
+  else if(event.ctrlKey&&event.code==='KeyS')commitSize();
+ });
+})();
 let editPaintTimer=0;
 function paintBookEditSoon(){clearTimeout(editPaintTimer);editPaintTimer=setTimeout(paintBookEdit,60);}
 document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditSoon();});
@@ -3224,6 +3284,8 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
  };
  // 누르고 있으면 이어서 바뀝니다. 드래그한 글자가 풀리지 않게 누르는 동작은 글자 쪽에 넘기지 않습니다.
  bar.addEventListener('pointerdown',event=>{
+  if(event.target.id==='styleSize')return;
+  if(sizeTyped||document.activeElement?.id==='styleSize')commitSize();
   event.preventDefault();
   const button=event.target.closest('button');
   if(event.button!==0||!button||button.disabled)return;
@@ -3233,7 +3295,7 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
   const again=()=>{holding=setTimeout(again,whole?350:90);press(button);};
   holding=setTimeout(again,600);
  });
- bar.addEventListener('mousedown',event=>event.preventDefault());
+ bar.addEventListener('mousedown',event=>{if(event.target.id!=='styleSize')event.preventDefault();});
  ['pointerup','pointercancel','blur'].forEach(type=>addEventListener(type,stop));
  // 키보드로 누른 때(마우스는 위에서 이미 처리).
  bar.addEventListener('click',event=>{const button=event.target.closest('button');if(button&&event.detail===0)press(button);});
