@@ -1722,6 +1722,9 @@ const textStep=()=>Math.min(TEXT_STEP[1],Math.max(TEXT_STEP[0],Math.round(Number
 const NAME_BASE={p:12,m:18,w:9.5},NAME_SIZE=[7,30],isName=key=>key in NAME_BASE;
 // q 이름 밑의 쪽 번호: 크기·자간·굵게는 번호 전체에 한 번에 듭니다. 숫자는 프로그램이 세므로 고치거나 지우지 않습니다.
 const LINK_BASE=8,LINK_SIZE=[6,16];
+// 화면의 글자 크기(px)와 종이에 찍히는 포인트: 1px = 0.75pt. 크기 칸은 포인트를 소수점 첫째 자리까지 보이고,
+// [− 크기 +]는 1포인트씩 바꿉니다(2026-12-18 사장님).
+const PT_PX=4/3,pxRound=px=>Math.round(px*1e4)/1e4,ptOf=px=>Math.round(px/PT_PX*10+.005)/10;
 const sizeRange=key=>key==='q'?LINK_SIZE:isName(key)?NAME_SIZE:RUN_SIZE;
 const runBase=key=>key==='q'?LINK_BASE:NAME_BASE[key]||(key==='n'&&oldLook()?10:11);
 const runLine=key=>key==='n'&&oldLook()?135:128;
@@ -3019,7 +3022,8 @@ function changeBookStyle([what,step]){
   if(what==='line'){line=keep((line||plain)+step,RUN_LINE);if(line===plain)line=0;}
   else for(const i of on){
    const look=chars[i];
-   if(what==='size'||what==='sizeTo'){const size=keep(what==='sizeTo'?step-textStep():(look[0]||base)+step,sizeRange(key));look[0]=size===base?0:size;}
+   if(what==='size'||what==='sizeTo'){// 원래 크기와 같은 숫자를 적으면 원래 크기로(8.25가 8.3으로 보임).
+    const now=look[0]||base,size=what==='size'?now+step*PT_PX:ptOf(base+textStep())===step?base:step*PT_PX-textStep(),kept=pxRound(keep(size,sizeRange(key)));look[0]=kept===base?0:kept;}
    else if(what==='gap')look[1]=keep(look[1]+step,RUN_GAP);
    else look[2]=bold;
   }
@@ -3222,29 +3226,29 @@ function pickedSizes(){
   const person=people.get(one.id);
   if(!person)continue;
   const chars=runsOn(person,one.key,one.text);
-  for(let i=one.from;i<one.to;i++)sizes.add((chars?.[i]?.[0]||runBase(one.key))+textStep());
+  for(let i=one.from;i<one.to;i++)sizes.add(ptOf((chars?.[i]?.[0]||runBase(one.key))+textStep()));
  }
  // 드래그하지 않고 누르기만 했으면 커서 다음 글자의 크기(칸 끝이면 마지막 글자).
  if(!sizes.size&&bookCaret){
   const {person,part}=caretPart(),text=bareText(part?.textContent);
-  if(person&&text)sizes.add((runsOn(person,bookCaret.key,text)?.[Math.min(bookCaret.at,text.length-1)]?.[0]||runBase(bookCaret.key))+textStep());
+  if(person&&text)sizes.add(ptOf((runsOn(person,bookCaret.key,text)?.[Math.min(bookCaret.at,text.length-1)]?.[0]||runBase(bookCaret.key))+textStep()));
  }
  return sizes;
 }
 function paintSize(){
  if(sizeTyped)return;
  const sizes=bookEditing?pickedSizes():new Set();
- $('#styleSize').value=sizes.size===1?String([...sizes][0]):'';
+ $('#styleSize').value=sizes.size===1?[...sizes][0].toFixed(1):'';
 }
 function commitSize(){
- const box=$('#styleSize'),typed=sizeTyped,size=Math.round(parseFloat(box.value)*2)/2;
+ const box=$('#styleSize'),typed=sizeTyped,size=Math.round(parseFloat(box.value)*10)/10;
  sizeTyped=false;
  if(document.activeElement===box)box.blur();
  const picked=bookPicked();
  if(typed&&size>0&&picked.length&&bookEditing){
-  const step=textStep(),ranges=picked.map(one=>sizeRange(one.key)),low=Math.min(...ranges.map(one=>one[0]))+step,high=Math.max(...ranges.map(one=>one[1]))+step;
+  const step=textStep(),ranges=picked.map(one=>sizeRange(one.key)),low=ptOf(Math.min(...ranges.map(one=>one[0]))+step),high=ptOf(Math.max(...ranges.map(one=>one[1]))+step);
   changeBookStyle(['sizeTo',size]);
-  if(size<low||size>high)hint(`이 글자의 크기는 ${low}부터 ${high}까지 바꿀 수 있습니다.`);
+  if(size<low||size>high)hint(`이 글자의 크기는 ${low.toFixed(1)}포인트부터 ${high.toFixed(1)}포인트까지 바꿀 수 있습니다.`);
  }
  paintBookEdit();
 }
