@@ -607,6 +607,12 @@ button.busy {
   cursor: default;
 }
 
+/* 잠긴 단추는 마우스를 올려도 색이 바뀌지 않습니다. */
+.book-edit button:disabled:not([aria-pressed="true"]):hover {
+  background: #fff;
+  color: inherit;
+}
+
 .book-edit button[aria-pressed="true"] {
   border-color: var(--green);
   background: var(--green);
