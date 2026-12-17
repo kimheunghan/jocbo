@@ -2771,7 +2771,7 @@ async function resetBookStyle(){
  if(noteSize==='small'&&!count){message('이미 처음 모양입니다.');return;}
  if(!await ask(count
   ?`족보책 글자를 모두 처음 모양으로 되돌립니다.\n\n드래그해서 바꾼 글자 크기·자간·줄간격·굵게·줄바꿈(${count.toLocaleString('ko-KR')}명)도 모두 지워집니다. 기록 내용은 그대로입니다.`
-  :'족보책 전체 글자 크기를 [작게]로 되돌립니다. 기록 내용은 그대로입니다.','되돌리기'))return;
+  :'족보책 전체를 [작은 글자]로 되돌립니다. 기록 내용은 그대로입니다.','되돌리기'))return;
  clearTimeout(styleSaveTimer);clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
  await styleSaving?.catch(()=>{});
  styleDirty.clear();styleUndo=[];bookLetGo();dropCaret();
