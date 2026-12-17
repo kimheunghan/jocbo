@@ -3219,7 +3219,14 @@ function paintBookEdit(){
 }
 // 크기를 숫자로 적는 칸(2026-12-18 사장님: 아래한글처럼). 드래그한 글자의 크기가 보이고, 크기가 섞였으면 비어 있습니다.
 // 적고 Enter를 누르거나 다른 곳을 누르면 바뀝니다. Esc는 그만두기.
-let sizeTyped=false;
+// 커서만 놓고 적으면 커서가 든 칸(이름, 생년, 기록 …) 전체의 크기가 바뀌고, 바뀔 글자가 칠해집니다(2026-12-18 사장님:
+// 수동 입력인데 드래그하지 않으면 적지 못하게 막혀 있었음).
+let sizeTyped=false,sizeCaret=null;
+function caretPiece(){
+ if(!bookCaret)return [];
+ const text=caretText(),{id,key}=bookCaret,nth=bookCaret.nth||0,section=bookSections(id)[nth];
+ return text&&section?[{id,key,text,from:0,to:text.length,nth,section}]:[];
+}
 function pickedSizes(){
  const people=new Map(book.persons.map(p=>[p.id,p])),sizes=new Set();
  for(const one of bookPicked()){
@@ -3236,7 +3243,7 @@ function pickedSizes(){
  return sizes;
 }
 function paintSize(){
- if(sizeTyped)return;
+ if(sizeTyped||document.activeElement===$('#styleSize'))return;
  const sizes=bookEditing?pickedSizes():new Set();
  $('#styleSize').value=sizes.size===1?[...sizes][0].toFixed(1):'';
 }
@@ -3244,7 +3251,9 @@ function commitSize(){
  const box=$('#styleSize'),typed=sizeTyped,size=Math.round(parseFloat(box.value)*10)/10;
  sizeTyped=false;
  if(document.activeElement===box)box.blur();
+ sizeCaret=null;
  const picked=bookPicked();
+ if(typed&&size>0&&!picked.length&&bookEditing)hint('크기를 바꿀 글자를 먼저 눌러 주세요.');
  if(typed&&size>0&&picked.length&&bookEditing){
   const step=textStep(),ranges=picked.map(one=>sizeRange(one.key)),low=ptOf(Math.min(...ranges.map(one=>one[0]))+step),high=ptOf(Math.max(...ranges.map(one=>one[1]))+step);
   changeBookStyle(['sizeTo',size]);
@@ -3256,18 +3265,19 @@ function commitSize(){
  const box=$('#styleSize');
  box.addEventListener('pointerdown',event=>{
   if(document.activeElement===box)return;
-  const picked=bookPicked();
+  const chosen=bookPicked(),picked=chosen.length?chosen:caretPiece();
   event.preventDefault();
-  if(!picked.length){hint('바꿀 글자를 먼저 드래그해 주세요.');return;}
+  sizeCaret=chosen.length?null:bookCaret;
   const held=picked.map(one=>({...one,nth:one.nth??Math.max(0,bookSections(one.id).indexOf(one.section))}));
-  bookLetGo();bookMark(held);
+  bookLetGo();
+  if(held.length){dropCaret();bookMark(held);}
   box.focus();box.select();
  });
  box.addEventListener('mousedown',event=>{if(document.activeElement!==box||event.detail<2&&box.selectionStart!==box.selectionEnd)event.preventDefault();});
  box.addEventListener('input',()=>{sizeTyped=true;const clean=box.value.replace(/[^0-9.]/g,'');if(clean!==box.value)box.value=clean;});
  box.addEventListener('keydown',event=>{
   if(event.key==='Enter'||event.key==='Tab'){event.preventDefault();event.stopPropagation();commitSize();}
-  else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();sizeTyped=false;box.blur();const held=bookHeld;if(held?.length)bookHold(held);paintBookEdit();}
+  else if(event.key==='Escape'){event.preventDefault();event.stopPropagation();sizeTyped=false;box.blur();const held=bookHeld;if(sizeCaret){bookLetGo();bookCaret=sizeCaret;sizeCaret=null;paintCaret();}else if(held?.length)bookHold(held);paintBookEdit();}
   else if(event.ctrlKey&&event.code==='KeyS')commitSize();
  });
 })();
