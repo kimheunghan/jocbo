@@ -898,12 +898,12 @@ function repaintScript(){
  if(book){$('#bookTitle').textContent=scriptText(book.title);$('#shareBook').textContent=sideScriptText(book.title);paintBookFields();}
  paintReadings();paintBookFacts();
  // 족보책은 화면과 단추를 그대로 두고 장만 갈아 끼웁니다(2026-12-17 사장님: 한자↔한글을 누를 때마다 단추가 깜박임).
- // 찾은 사람을 표시하고 있거나 아주 큰 족보면 전처럼 새로 그립니다.
- if(bookCanSwap()&&!$('#search').value.trim()&&book.persons.length<=3000){
+ // 아주 큰 족보만 전처럼 새로 그립니다. 검색어가 있으면 갈아 끼운 뒤 찾은 사람을 다시 표시합니다.
+ if(bookCanSwap()&&book.persons.length<=3000){
   clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
   bookLetGo();getSelection()?.removeAllRanges();dropCaret();
   renderRelations();
-  return relayoutBook();
+  return relayoutBook().then(()=>{if(view==='book'&&$('#search').value.trim())findInDrawing();});
  }
  render();renderRelations();
 }
@@ -1684,7 +1684,7 @@ function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<
 // ── 족보책 글자 모양: 드래그한 구간만 글자 크기·자간·굵게 (2026-12-17 사장님: 아래한글 기능처럼) ──
 // 사람마다 book_style 칸에 JSON으로 둡니다: {"h:n":{"t":글,"r":[[시작,끝,크기,자간%,굵게],…],"l":줄간격%,"e":[엔터],"j":[붙인 줄],"s":[넣은 공백],"x":[지운 공백]}}.
 // 열쇠는 h(한자)·k(한글 보기) + 칸(b 생, d 졸, n 기록, s0… 배우자). 두 보기는 글과 글자 수가 서로 달라
-// 따로 둡니다. 자리는 빈칸과 줄바꿈을 뺀 글자 수로 세어 [기록 항목마다 줄바꿈]을 켜고 꺼도 그대로입니다.
+// 자리를 따로 적고, 편집할 때 scriptPairs로 짝을 찾아 서로 맞춥니다. 자리는 빈칸과 줄바꿈을 뺀 글자 수로 세어 [기록 항목마다 줄바꿈]을 켜고 꺼도 그대로입니다.
 // 크기 0은 원래 크기라는 뜻입니다.
 const RUN_SIZE=[7,20],RUN_GAP=[-50,50],RUN_LINE=[110,250],RUN_WHERE='[data-run]';
 const bareText=text=>String(text??'').replace(/\s+/g,'').replace(/︙/g,'…');
@@ -2607,7 +2607,101 @@ function paintBookStyle(people,held){
  bookKept=null;
  relayoutLater();
 }
+// 한자 보기와 한글 보기는 편집을 함께 가집니다(2026-12-17 사장님: 동기화). 한쪽에서 바꾼 것만 다른 쪽의 짝이 되는
+// 글자에 옮깁니다. 글이 서로 달라(志煥(지환) ↔ 지환, 十五日 ↔ 15일) 글자의 짝을 먼저 찾습니다.
 function putBookStyle(person,styles,key,text,runs,line,spots){
+ const look=()=>({chars:runsOn(person,key,text)||[],line:lineOn(person,key,text),spots:breaksOn(person,key,text)});
+ const was=look();
+ writeBookStyle(person,styles,key,text,runs,line,spots);
+ if(!hanjaReadings||!bookEntryOf)return;
+ const now=look(),mine=scriptMode;
+ scriptMode=mine==='hangul'?'hanja':'hangul';
+ try{
+  const hold=document.createElement('template');hold.innerHTML=bookEntryOf(person);
+  const other=bareText(hold.content.querySelector(`[data-run="${key}"]`)?.textContent);
+  if(!other)return;
+  const hanjaHere=mine!=='hangul',pair=scriptPairs(hanjaHere?text:other,hanjaHere?other:text);
+  const back=hanjaHere?pair.hanjaOf:pair.hangulOf,spotOf=hanjaHere?pair.hangulSpot:pair.hanjaSpot;
+  const kept=runsOn(person,key,other)||[],chars=Array.from({length:other.length},(_,i)=>{
+   const from=back[i];
+   return from>=0&&!sameLook(was.chars[from],now.chars[from])?now.chars[from]:kept[i];
+  });
+  const places=breaksOn(person,key,other);
+  for(const one of SPOTS)for(const at of new Set([...was.spots[one],...now.spots[one]])){
+   const to=spotOf[at],count=list=>list.filter(v=>v===at).length;
+   if(!(to>=0))continue;
+   for(let n=count(now.spots[one])-count(was.spots[one]);n;n+=n>0?-1:1){
+    if(n>0)places[one].push(to);
+    else if(places[one].includes(to))places[one].splice(places[one].indexOf(to),1);
+   }
+  }
+  writeBookStyle(person,bookStyleOf(person),key,other,runsFrom(chars),now.line===was.line?lineOn(person,key,other):now.line,places);
+ }finally{scriptMode=mine;}
+}
+// 글자마다의 모양을 [시작,끝,크기,자간,굵게] 구간으로 모읍니다.
+function runsFrom(chars){
+ const runs=[];
+ chars.forEach((look,i)=>{
+  if(sameLook(look,null))return;
+  const last=runs[runs.length-1];
+  if(last&&last[1]===i&&sameLook(last.slice(2),look))last[1]=i+1;else runs.push([i,i+1,...look]);
+ });
+ return runs;
+}
+// 한자 글과 한글 글의 글자 짝. ~Of는 글자의 모양을 어디서 가져올지(짝이 없으면 바로 앞 글자의 짝),
+// ~Spot은 엔터·공백을 어디로 옮길지(짝이 없으면 -1).
+const pairCache=new Map();
+function scriptPairs(hanja,hangul){
+ const name=hanja+'|'+hangul;
+ if(pairCache.has(name))return pairCache.get(name);
+ const n=hanja.length,m=hangul.length,sounds=new Map();
+ // 만 자 안팎의 글끼리는 기억 공간을 너무 많이 써 맞추지 않습니다.
+ if(n*m>4e7)return {hangulOf:[],hanjaOf:[],hangulSpot:[],hanjaSpot:[]};
+ const soundsOf=ch=>{
+  if(!sounds.has(ch)){
+   const all=new Set((hanjaReadings[ch]||'').split(/[,/\s]+/).filter(Boolean));
+   if(HANJA_SURNAME[ch])all.add(HANJA_SURNAME[ch]);
+   for(const one of [...all])if(INITIAL_SOUND[one])all.add(INITIAL_SOUND[one]);
+   const digit='〇一二三四五六七八九'.indexOf(ch==='○'?'〇':ch);
+   if(digit>=0)all.add(String(digit));
+   if(ch==='十'){all.add('1');all.add('0');}
+   if(ch==='卒')all.add('졸');
+   sounds.set(ch,all);
+  }
+  return sounds.get(ch);
+ };
+ const score=(a,b)=>a===b?(/[가-힣]/.test(a)?2:3):/[㐀-鿿〇○]/.test(a)&&soundsOf(a).has(b)?3:0;
+ // 가장 잘 맞는 짝(LCS). 아주 긴 글은 비슷한 자리 둘레에서만 찾습니다.
+ const wide=Math.max(300,Math.abs(n-m)+50),width=m+1,best=new Int32Array((n+1)*width);
+ for(let i=n-1;i>=0;i--){
+  const mid=n?Math.round(i*m/n):0,from=n*m>4e6?Math.max(0,mid-wide):0,to=n*m>4e6?Math.min(m-1,mid+wide):m-1;
+  for(let j=to;j>=from;j--){
+   const s=score(hanja[i],hangul[j]),down=best[(i+1)*width+j],right=best[i*width+j+1];
+   best[i*width+j]=Math.max(down,right,s?s+best[(i+1)*width+j+1]:0);
+  }
+ }
+ const hangulOf=Array(n).fill(-1),hanjaOf=Array(m).fill(-1),hangulSpot=Array(n).fill(-1),hanjaSpot=Array(m).fill(-1);
+ const match=(i,j)=>{hangulOf[i]=j;hanjaOf[j]=i;hangulSpot[i]=j;hanjaSpot[j]=i;};
+ let i=0,j=0,gi=0,gj=0;
+ const gap=()=>{
+  // 서로 짝이 없는 말끼리 마주 보면(繼配 ↔ 후처) 차례대로 나누어 잇습니다. 한쪽에만 있으면(괄호 속 음독) 앞 글자를 따릅니다.
+  const a=i-gi,b=j-gj;
+  for(let k=0;k<a;k++)hangulOf[gi+k]=b?gj+Math.min(b-1,Math.floor(k*b/a)):gj-1;
+  for(let k=0;k<b;k++)hanjaOf[gj+k]=a?gi+Math.min(a-1,Math.floor(k*a/b)):gi-1;
+  if(a&&b){hangulSpot[gi]=gj;hanjaSpot[gj]=gi;}
+ };
+ while(i<n&&j<m){
+  const s=score(hanja[i],hangul[j]);
+  if(s&&best[i*width+j]===s+best[(i+1)*width+j+1]){gap();match(i,j);i++;j++;gi=i;gj=j;}
+  else if(best[(i+1)*width+j]>=best[i*width+j+1])i++;else j++;
+ }
+ i=n;j=m;gap();
+ const pair={hangulOf,hanjaOf,hangulSpot,hanjaSpot};
+ if(pairCache.size>2000)pairCache.clear();
+ pairCache.set(name,pair);
+ return pair;
+}
+function writeBookStyle(person,styles,key,text,runs,line,spots){
  const put=SPOTS.filter(one=>spots[one].length);
  if(runs.length||line||put.length)styles[runKey(key)]={t:text,r:runs,...(line?{l:line}:{}),...Object.fromEntries(put.map(one=>[one,spots[one].sort((a,b)=>a-b)]))};
  else delete styles[runKey(key)];
@@ -2912,6 +3006,7 @@ document.addEventListener('keydown',event=>{
 // 글자 편집 줄: 족보책의 편집과 보기 설정을 한 줄에 모았습니다(2026-12-17 사장님: 아래한글처럼 간단하게).
 function paintBookEdit(){
  const bar=$('#bookEdit'),show=view==='book'&&!!book&&!printLayerKind;
+ if(show&&!hanjaReadings)loadHanjaDict().catch(()=>{});
  bar.hidden=!show;
  document.body.classList.toggle('book-editing',show);
  if(!show){caretMark.hidden=true;return;}
@@ -3036,7 +3131,7 @@ $('#bookStyleReset').onclick=event=>{
 // [편집하기]와 [저장] [취소]는 같은 자리라, 더블클릭하면 켜졌다가 바로 꺼졌습니다. 바뀐 바로 뒤에 누른 것은 세지 않습니다.
 let editTurned=0;
 const turnOnce=fn=>event=>{if(event.timeStamp-editTurned<350)return;editTurned=event.timeStamp;fn(event);};
-$('#styleEdit').onclick=turnOnce(()=>setBookEditing(true));
+$('#styleEdit').onclick=turnOnce(run(async()=>{await loadHanjaDict().catch(()=>{});setBookEditing(true);}));
 $('#styleSave').onclick=turnOnce(run(async()=>{if(hasEdits())await keepEdits();setBookEditing(false);}));
 $('#styleCancel').onclick=turnOnce(run(async()=>{await cancelEdits();setBookEditing(false);}));
 $('#noteBreaks').onchange=event=>{
