@@ -2499,7 +2499,6 @@ function undoBookStyle(){
 }
 // 글자는 누르는 즉시 바뀌고, 쪽 나누기는 손을 뗀 뒤 한 번만 다시 합니다.
 function paintBookStyle(people,held){
- if(readStyleBack())keepStyleBack(null);
  for(const person of people){
   styleDirty.add(person.id);
   const fresh=document.createElement('div');
@@ -2734,7 +2733,7 @@ function paintBookEdit(){
  $('#noteBreaks').checked=noteBreaks;
  const undone=plainBook()&&!!readStyleBack(),reset=$('#bookStyleReset');
  reset.textContent=undone?'되돌리기 취소':'모두 되돌리기';
- reset.title=undone?'되돌리기 전에 바꿔 둔 글자 모양을 다시 살립니다':'바꾼 글자 크기·자간·줄간격·굵게·줄바꿈을 모두 처음 모양으로 되돌립니다';
+ reset.title=undone?'되돌리기 전에 바꿔 둔 글자 모양을 다시 살립니다':'바꾼 글자 모양과 기록 항목마다 줄바꿈을 모두 처음 모양으로 되돌립니다';
  reset.setAttribute('aria-pressed',String(undone));
  if(!people.has(bookCaret?.id))bookCaret=null;
  if(!bookCaret)caretMark.hidden=true;
@@ -2768,7 +2767,8 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
  bar.addEventListener('click',event=>{const button=event.target.closest('button');if(button&&event.detail===0)press(button);});
 })();
 // [모두 되돌리기]를 누르면 단추가 [되돌리기 취소]로 바뀌고, 다시 누르면 바꿔 둔 모양이 살아납니다
-// (2026-12-17 사장님: 한 단추에서). 앱을 닫아도 남도록 이 PC에 적어 두고, 새로 글자를 고치면 지웁니다.
+// (2026-12-17 사장님: 한 단추에서). 앱을 닫아도 남도록 이 PC에 적어 두고, 새로 고친 것을 되돌리면 그것으로 바뀝니다.
+// 글자 모양, 책 전체 기록 글자, [기록 항목마다 줄바꿈]을 모두 되돌립니다(2026-12-17 사장님 창에서 줄바꿈이 빠져 있었음).
 // 인쇄에 함께 보내는 jocbo.* 설정에는 들지 않게 이름을 다르게 둡니다.
 let styleBack=null;
 const styleBackKey=()=>'jocboBack.'+book.id;
@@ -2785,7 +2785,7 @@ function keepStyleBack(kept){
  // 아주 큰 족보라 적어 둘 자리가 모자라면 앱을 닫을 때까지만 남습니다.
  try{localStorage.removeItem(styleBackKey());if(kept)localStorage.setItem(styleBackKey(),JSON.stringify(kept));}catch{}
 }
-const plainBook=()=>noteSize==='small'&&!book.persons.some(p=>p.book_style);
+const plainBook=()=>noteSize==='small'&&noteBreaks&&!book.persons.some(p=>p.book_style);
 async function resetBookStyle(){
  const plain=plainBook(),back=readStyleBack();
  if(plain&&!back){message('되돌릴 것이 없습니다. 이미 처음 모양입니다.');return;}
@@ -2795,20 +2795,20 @@ async function resetBookStyle(){
  if(plain){
   for(const person of book.persons)if(back.styles[person.id]){person.book_style=back.styles[person.id];styleDirty.add(person.id);}
   await saveBookStyles();
-  noteSize=back.size;
+  noteSize=back.size;noteBreaks=back.breaks??true;
   keepStyleBack(null);
  }else{
   const styles=Object.fromEntries(book.persons.filter(p=>p.book_style).map(p=>[p.id,p.book_style]));
-  // 되돌린 뒤 [크게]만 눌렀다가 다시 되돌리면, 앞서 되돌린 글자 모양도 그대로 들고 있습니다.
-  const kept={size:noteSize,styles:Object.keys(styles).length?styles:back?.styles||{}};
+  // 되돌린 뒤 [크게]나 줄바꿈 체크만 바꿨다가 다시 되돌리면, 앞서 되돌린 글자 모양도 그대로 들고 있습니다.
+  const kept={size:noteSize,breaks:noteBreaks,styles:Object.keys(styles).length?styles:back?.styles||{}};
   await api('/books/'+book.id+'/book-styles','DELETE');
   styleDirty.clear();
   for(const person of book.persons)person.book_style='';
-  noteSize='small';
+  noteSize='small';noteBreaks=true;
   keepStyleBack(kept);
  }
  styleUndo=[];
- try{noteSize==='small'?localStorage.removeItem('jocbo.noteSize'):localStorage.setItem('jocbo.noteSize',noteSize);}catch{}
+ try{noteSize==='small'?localStorage.removeItem('jocbo.noteSize'):localStorage.setItem('jocbo.noteSize',noteSize);localStorage.setItem('jocbo.noteBreaks',noteBreaks?'1':'0');}catch{}
  bookKept=null;
  await drawing(render);
  paintBookEdit();
