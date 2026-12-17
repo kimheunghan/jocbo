@@ -450,3 +450,34 @@ def test_a_spouse_takes_the_generation_of_the_one_married(client):
     assert client.post('/api/relations', json={'source_id': son, 'target_id': wife, 'kind': 'spouse'}).status_code == 201
     generations = {p['id']: p['generation'] for p in client.get(f'/api/books/{bid}').json()['persons']}
     assert (generations[son], generations[wife]) == (31, 31)
+
+
+def test_a_wife_known_by_surname_only_is_shown_with_ssi(client):
+    """안으로 적든 안씨로 적든 안씨로 보입니다. 저장된 기록과 이름까지 적은 부인, 딸, 남편은 그대로입니다."""
+    from backend import share
+    account(client)
+    bid = book(client)
+    def add(korean, hanja, gender, generation=30, **more):
+        return client.post(f'/api/books/{bid}/persons', json={
+            'korean_name': korean, 'hanja_name': hanja, 'gender': gender, 'generation': generation, **more}).json()['id']
+    def link(one, other, kind='spouse'):
+        assert client.post('/api/relations', json={'source_id': one, 'target_id': other, 'kind': kind}).status_code == 201
+    husband = add('김정환', '金正煥', '남')
+    wives = [add('안', '安', '여', bon_gwan='順興'), add('안씨', '安氏', '여'), add('안정숙', '安貞淑', '여'), add('안', '', '여')]
+    for wife in wives:
+        link(husband, wife)
+    daughter, son_in_law = add('김', '金', '여', 31), add('이', '李', '남', 31)
+    link(husband, daughter, 'parent')
+    link(daughter, son_in_law)
+    detail = client.get(f'/api/books/{bid}').json()
+    names = {p['id']: (p['korean_name'], p['hanja_name']) for p in detail['persons']}
+    assert [names[w] for w in wives] == [('안씨', '安氏'), ('안씨', '安氏'), ('안정숙', '安貞淑'), ('안씨', '')]
+    assert names[daughter] == ('김', '金') and names[son_in_law] == ('이', '李')
+    typed = {p['id']: (p['korean_typed'], p['hanja_typed']) for p in detail['persons'] if 'korean_typed' in p}
+    assert typed == {wives[0]: ('안', '安'), wives[3]: ('안', '')}
+    assert all('korean_typed' not in p for p in share.snapshot(detail)['persons'])
+    # 저장된 기록은 적은 그대로입니다.
+    assert client.get(f'/api/books/{bid}/export?format=ged').text.count('안씨') <= 2
+    from backend import main
+    with main.engine.connect() as c:
+        assert c.execute(main.select(main.persons.c.korean_name).where(main.persons.c.id == wives[0])).scalar() == '안'

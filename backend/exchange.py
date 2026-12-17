@@ -1832,6 +1832,60 @@ def gedcom_name(name):
     return (f'{given} /{surname}/'.strip(), given, surname) if surname else (name, '', '')
 
 
+SURNAMES_ONE = set('김이박최정강조윤장임한오서신권황안송류유전홍고문양손배백허남심노로하곽성차주우구민진지엄채원천방공현함변염여추도소석선설마길연위표명기반라나왕금옥육인맹제모탁국어은편용예경봉사부가복태목형계피두감음빈동온호범좌팽승간상시갈단견당화창량려림리')
+
+
+def wife_shown(korean, hanja, bon_gwan):
+    """성만 적은 부인의 이름을 씨까지 붙여: 안/安 → 안씨/安氏. 이름까지 적었으면 그대로 둡니다.
+
+    안, 안씨, 순흥안 가운데 무엇으로 적었든 같게 보이도록 합니다(2026-12-17 사장님). 한글명이 성뿐인 때에만
+    바꾸므로 김해숙(金海淑) 같은 이름에는 붙지 않습니다.
+    """
+    korean, hanja, bon = (korean or '').strip(), (hanja or '').strip(), (bon_gwan or '').strip()
+    if not korean or len(korean) > 8:
+        return korean, hanja
+
+    def bare(name, homes, surname):
+        for home in homes:
+            if home and name.startswith(home) and surname(name[len(home):].strip()):
+                return True
+        return surname(name)
+
+    def korean_surname(name):
+        return name in SURNAMES_ONE or (name in SURNAMES_TWO and name not in ('선우', '동방'))
+
+    homes = (bon, hangul_of(bon)) if bon else ()
+    root = korean[:-1].strip() if korean.endswith('씨') else korean
+    if not bare(root, homes, korean_surname):
+        return korean, hanja
+    if hanja and not hanja.endswith(('氏', '씨')) and bare(
+            hanja, homes, lambda name: HANJA.match(name or '') and (len(name) == 1 or name in SURNAMES_TWO)):
+        hanja += '氏'
+    elif hanja and not hanja.endswith(('氏', '씨')):
+        return korean, hanja  # 한자명에 이름까지 적혀 있습니다.
+    return root + '씨', hanja
+
+
+def show_wives(book):
+    """화면과 웹 공유에 보일 이름. 기록은 그대로이고, 적은 이름은 korean_typed·hanja_typed에 함께 보냅니다."""
+    people = {p['id']: p for p in book['persons']}
+    children = {r['target_id'] for r in book['relations'] if r['kind'] == 'parent'}
+    for relation in book['relations']:
+        if relation['kind'] != 'spouse':
+            continue
+        one, other = people.get(relation['source_id']), people.get(relation['target_id'])
+        for wife, husband in ((one, other), (other, one)):
+            if not wife or not husband or wife['id'] in children or 'korean_typed' in wife:
+                continue
+            if wife['gender'] != '여' and not (wife['gender'] == '미상' and husband['gender'] == '남'):
+                continue
+            korean, hanja = wife_shown(wife['korean_name'], wife['hanja_name'], wife['bon_gwan'])
+            if (korean, hanja) != ((wife['korean_name'] or '').strip(), (wife['hanja_name'] or '').strip()):
+                wife['korean_typed'], wife['hanja_typed'] = wife['korean_name'], wife['hanja_name'] or ''
+                wife['korean_name'], wife['hanja_name'] = korean, hanja
+    return book
+
+
 def name_parts(name):
     """김영조 → ('김', '영조'): a GEDCOM name has its surname between slashes."""
     name = name.strip()

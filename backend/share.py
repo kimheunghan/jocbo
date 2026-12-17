@@ -73,7 +73,7 @@ def snapshot(book):
     book['files'] = [dict(f) for f in book['files']]
     book['relations'] = [dict(r) for r in book['relations']]
     # 족보책에서 바꾼 글자 모양은 공유 화면이 쓰지 않으므로 보내지 않습니다.
-    book['persons'] = [{key: value for key, value in p.items() if key != 'book_style'} for p in book['persons']]
+    book['persons'] = [{key: value for key, value in p.items() if key not in ('book_style', 'korean_typed', 'hanja_typed')} for p in book['persons']]
     return book
 
 
@@ -149,7 +149,7 @@ def _sync_all():
                 row = moved(row)
             with main.engine.connect() as c:
                 owner = c.execute(main.select(main.books.c.user_id).where(main.books.c.id == row['book_id'])).scalar()
-                book = main.book_detail(c, row['book_id'], owner)
+                book = main.exchange.show_wives(main.book_detail(c, row['book_id'], owner))
             fingerprint = push(row, book)
             values = {'synced': fingerprint, 'error': '', 'synced_at': int(time.time())}
         except ShareError as error:

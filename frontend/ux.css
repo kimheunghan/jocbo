@@ -570,10 +570,6 @@ button.busy {
 .book-edit {
   display: flex;
   flex: 1 1 100%;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 5px 6px;
   padding: 5px 8px;
   container-type: inline-size;
   border: 1px solid var(--line);
@@ -583,7 +579,17 @@ button.busy {
   white-space: nowrap;
 }
 
-.book-edit[hidden] {
+.edit-part {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 6px;
+}
+
+.book-edit[hidden],
+.edit-part[hidden] {
   display: none;
 }
 
@@ -685,6 +691,25 @@ button.busy {
     min-width: 30px;
     padding: 6px 8px;
   }
+}
+
+/* 편집할 때: 자주 누르는 단추는 왼쪽에 모으고 [저장] [취소]는 오른쪽 끝에 둡니다. */
+.edit-part[data-part="edit"] {
+  justify-content: flex-start;
+  gap: 5px 14px;
+}
+
+.edit-save {
+  display: flex;
+  margin-left: auto;
+  gap: 5px;
+}
+
+.book-edit #styleEdit,
+.book-edit #styleSave {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
 }
 
 /* 괄호 설명까지 한 줄에 들지 않으면 설명은 마우스를 올렸을 때 보입니다. */

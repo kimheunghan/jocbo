@@ -372,7 +372,7 @@ def edit_book(bid: int, data: Book, uid=Depends(auth)):
 @app.get('/api/books/{bid}')
 def get_book(bid: int, uid=Depends(auth)):
     with engine.connect() as c:
-        book = book_detail(c, bid, uid)
+        book = exchange.show_wives(book_detail(c, bid, uid))
     # Written out directly: FastAPI's own encoder looks at every value first, which
     # for a book of 300,000 people took 21 of its 35 seconds. The values are plain
     # text and numbers already.
