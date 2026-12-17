@@ -5338,6 +5338,8 @@ function closePrintLayer(){
  treeSheetsWatch?.disconnect();treeSheetsWatch=null;treeSheetsHeld=null;
  // 미리보기 동안 숨은 채로 다시 그린 가계도는 크기를 0으로 재어, 닫은 뒤 카드 없이 세대 글자만
  // 보였습니다(2026-12-13). 닫을 때 크기를 다시 재고 보이는 곳의 카드를 넣습니다.
+ // 인쇄 창이 떠 있는 동안 숨긴 글자 편집 줄을 다시 보입니다(2026-12-18).
+ paintBookEdit();
  refitZoom();
  if(view==='tree')treeShown.paint?.(true);
 }
