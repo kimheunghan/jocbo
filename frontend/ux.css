@@ -734,7 +734,8 @@ button.busy {
 }
 
 .book-edit #styleEdit,
-.book-edit #styleSave {
+.book-edit #styleSave,
+.book-edit #bookStyleReset {
   border-color: var(--green);
   background: var(--green);
   color: #fff;
