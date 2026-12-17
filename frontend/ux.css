@@ -1471,8 +1471,33 @@ body.view-full .zoom-bar .zoom-script {
   letter-spacing: 0;
 }
 
+.genealogy-person strong u {
+  text-decoration: none;
+}
+
 .genealogy-person span {
   display: block;
+}
+
+/* 이어지는 쪽 번호: 이름 밑 빈자리에 가로로 작게. 칸의 폭과 장 나눔에는 들지 않습니다. */
+.genealogy-person .book-link {
+  position: absolute;
+  right: 4px;
+  bottom: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 24px;
+  writing-mode: horizontal-tb;
+  color: #39443d;
+  font-size: 8px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.genealogy-person .book-link b {
+  display: block;
+  font-weight: inherit;
 }
 
 /* A column set in its place under its parent: the row is the ground it stands
