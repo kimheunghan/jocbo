@@ -2516,7 +2516,7 @@ function putBookStyle(person,styles,key,text,runs,line,{e,j}){
  person.book_style=Object.keys(styles).length?JSON.stringify(styles):'';
 }
 // ── 커서: 글자 사이를 누르면 깜박이고, 엔터로 줄을 나누고 백스페이스로 붙입니다(2026-12-17 사장님: 편집이 되면
-// 다 되어야 함). 기록 글은 그대로 두고 족보책의 모양에만 적으므로 [취소]와 [처음 모양으로 되돌리기]로 돌아갑니다.
+// 다 되어야 함). 기록 글은 그대로 두고 족보책의 모양에만 적으므로 [취소]와 [모두 되돌리기]로 돌아갑니다.
 let bookCaret=null;
 const caretMark=document.createElement('div');
 caretMark.className='book-caret';caretMark.hidden=true;document.body.append(caretMark);
@@ -2771,7 +2771,7 @@ async function resetBookStyle(){
  if(noteSize==='small'&&!count){message('이미 처음 모양입니다.');return;}
  if(!await ask(count
   ?`족보책 글자를 모두 처음 모양으로 되돌립니다.\n\n드래그해서 바꾼 글자 크기·자간·줄간격·굵게·줄바꿈(${count.toLocaleString('ko-KR')}명)도 모두 지워집니다. 기록 내용은 그대로입니다.`
-  :'족보책 글자 크기를 [이전]으로 되돌립니다. 기록 내용은 그대로입니다.','되돌리기'))return;
+  :'족보책 전체 글자 크기를 [작게]로 되돌립니다. 기록 내용은 그대로입니다.','되돌리기'))return;
  clearTimeout(styleSaveTimer);clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
  await styleSaving?.catch(()=>{});
  styleDirty.clear();styleUndo=[];bookLetGo();dropCaret();
