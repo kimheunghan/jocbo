@@ -74,12 +74,15 @@ let scriptMode='hanja',sideScriptMode='hanja',dialogScriptMode='hanja',noteBreak
 // 족보책은 이전 버전(12.5) 글자형태로 열리고, [지금 버전 글자형태로](12.6의 큰 기록 글자)를 고른 족보만 여기 적습니다:
 // {족보 번호: 1}. 인쇄 창에도 jocbo.* 설정으로 함께 갑니다.
 let newLooks={};
+// [− 전체 글자 크기 +]: 책 전체 글자를 몇 px 키우거나 줄였는지 {"족보 번호:o(이전 버전)·n(지금 버전)": px}.
+let textSteps={};
 try{
  scriptMode=localStorage.getItem('jocbo.script')==='hangul'?'hangul':'hanja';
  sideScriptMode=localStorage.getItem('jocbo.sideScript')==='hangul'?'hangul':'hanja';
  dialogScriptMode=localStorage.getItem('jocbo.dialogScript')==='hangul'?'hangul':'hanja';
  noteBreaks=localStorage.getItem('jocbo.noteBreaks')!=='0';
  newLooks=JSON.parse(localStorage.getItem('jocbo.newLooks')||'{}')||{};
+ textSteps=JSON.parse(localStorage.getItem('jocbo.textSteps')||'{}')||{};
 }catch{}
 // 한글로 보기에서도 `원문:` 줄은 한자 그대로 둡니다(2026-12-04 고객 문의: 원문까지 음독으로 바뀌어
 // 바로 아래 `음독:` 줄과 같은 글이 두 번 나옴).
@@ -206,7 +209,7 @@ const SCRIPT_SWITCHES={
  dialog:{key:'jocbo.dialogScript',get:()=>dialogScriptMode,set:mode=>{dialogScriptMode=mode;}}
 };
 async function toggleScript(button){
- await busy(button,'불러오는 중…',loadHanjaDict).catch(err=>message(err.message,'error'));
+ if(!hanjaReadings)await busy(button,'불러오는 중…',loadHanjaDict).catch(err=>message(err.message,'error'));
  if(!hanjaReadings)return;
  const which=button.dataset.scriptToggle||'page',switcher=SCRIPT_SWITCHES[which];
  const mode=switcher.get()==='hangul'?'hanja':'hangul';
@@ -893,7 +896,16 @@ function refresh(text='족보를 다시 불러오는 중입니다.'){bookPickLab
 function repaintScript(){
  paintBookOptions();
  if(book){$('#bookTitle').textContent=scriptText(book.title);$('#shareBook').textContent=sideScriptText(book.title);paintBookFields();}
- paintReadings();paintBookFacts();render();renderRelations();
+ paintReadings();paintBookFacts();
+ // 족보책은 화면과 단추를 그대로 두고 장만 갈아 끼웁니다(2026-12-17 사장님: 한자↔한글을 누를 때마다 단추가 깜박임).
+ // 찾은 사람을 표시하고 있거나 아주 큰 족보면 전처럼 새로 그립니다.
+ if(bookCanSwap()&&!$('#search').value.trim()&&book.persons.length<=3000){
+  clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
+  bookLetGo();getSelection()?.removeAllRanges();dropCaret();
+  renderRelations();
+  return relayoutBook();
+ }
+ render();renderRelations();
 }
 async function fetchBook(){setBookInfoEditing(false);const bid=$('#bookSelect').value,same=!!book&&String(book.id)===bid;
  // 새 족보 만들기·불러오기로 다른 족보가 열릴 때. 같은 족보를 다시 읽을 때는 저장하지 않은 편집을 그대로 이어 갑니다.
@@ -1678,6 +1690,8 @@ const RUN_SIZE=[7,20],RUN_GAP=[-50,50],RUN_LINE=[110,250],RUN_WHERE='[data-run]'
 const bareText=text=>String(text??'').replace(/\s+/g,'').replace(/︙/g,'…');
 // 기록 글자: 이전 버전(12.5)은 10px, 지금 버전(12.6)은 11px.
 const oldLook=()=>!newLooks[book?.id];
+const TEXT_STEP=[-3,6],textStepKey=()=>book?.id+(oldLook()?':o':':n');
+const textStep=()=>Math.min(TEXT_STEP[1],Math.max(TEXT_STEP[0],Math.round(Number(textSteps[textStepKey()])*2)/2||0));
 const runBase=key=>key==='n'&&oldLook()?10:11;
 const runLine=key=>key==='n'&&oldLook()?135:128;
 const runKey=key=>(scriptMode==='hangul'?'k:':'h:')+key;
@@ -1733,7 +1747,7 @@ function runsOn(person,key,text){
 }
 const sameLook=(a,b)=>String(a||[0,0,0])===String(b||[0,0,0]);
 function lookCSS([size,gap,bold],line=0){
- return (size?`font-size:${size}px;${line?'':`line-height:${size<=10?1.35:1.28};`}`:'')+(gap?`letter-spacing:${gap/100}em;`:'')+(bold?'font-weight:700;color:#1f241f;':'');
+ return (size?`font-size:${size+textStep()}px;${line?'':`line-height:${size<=10?1.35:1.28};`}`:'')+(gap?`letter-spacing:${gap/100}em;`:'')+(bold?'font-weight:700;color:#1f241f;':'');
 }
 // 엔터로 나눈 자리(e, 같은 자리를 여러 번 치면 빈 줄)와 백스페이스로 붙인 자리(j), 스페이스로 넣은 공백(s, 여러 번
 // 치면 그만큼)과 백스페이스로 지운 원래 공백(x). 그 자리 앞의 글자 수로 셉니다.
@@ -1783,8 +1797,8 @@ function personEntry(person,spouses,surname,adopted=adoptedIds()){
  const lines=[['b',bookDate(person.birth_date,'生',person.birth_cal)],['d',bookDate(person.death_date,'卒',person.death_cal)]].filter(([,line])=>line);
  const note=noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
  // 기록 줄바꿈: each line of the note opens a column of its own.
- const broken=noteBreaks?' broken':'';
- return `<section class="genealogy-person" data-book-person="${person.id}"><strong><i>${prefix}</i>`
+ const broken=noteBreaks?' broken':'',step=textStep();
+ return `<section class="genealogy-person"${step?` data-step="${step}"`:''} data-book-person="${person.id}"><strong><i>${prefix}</i>`
   +`${esc(hangul?name.korean:name.hanja)}<em>${esc(hangul?name.hanja:name.korean)}</em></strong>`
   +lines.map(([key,line])=>bookPiece(person,key,line)).join('')
   +(note?bookPiece(person,'n',note,`genealogy-note${oldLook()?'':' large'}${broken}`):'')
@@ -2246,7 +2260,8 @@ async function makeBook(people,add,cancelled=()=>false){
  // (2026-12-13 사장님: 30만 명 족보책을 만드는 동안 가족 관계 칸에서 화면이 흔들리고 입력이 막힘).
  const pause=async()=>{
   await new Promise(done=>{const channel=new MessageChannel();channel.port1.onmessage=()=>done();channel.port2.postMessage(0);});
-  while(performance.now()-readerBusyAt<READER_REST)await new Promise(done=>setTimeout(done,READER_REST-(performance.now()-readerBusyAt)+10));
+  // 작은 족보는 0.1초면 다 만들므로 기다리지 않습니다: 단추를 누른 뒤 책이 늦게 바뀌었습니다(2026-12-17 사장님).
+  while(book?.persons.length>3000&&performance.now()-readerBusyAt<READER_REST)await new Promise(done=>setTimeout(done,READER_REST-(performance.now()-readerBusyAt)+10));
  };
  const {byId,surname,married,hostOf}=spouseHosts();
  bookHostOf=hostOf;
@@ -2572,6 +2587,7 @@ function undoBookStyle(){
  const last=styleUndo[styleUndo.length-1];
  if(!last||last.book!==book.id)return false;
  styleUndo.pop();
+ if('step' in last){setTextStep(last.step);drawing(redrawBook);return true;}
  const held=bookPicked().map(one=>({...one,nth:one.nth??Math.max(0,bookSections(one.id).indexOf(one.section))}));
  const people=book.persons.filter(p=>last.was.has(p.id));
  for(const person of people)person.book_style=last.was.get(person.id);
@@ -2768,11 +2784,11 @@ function unsavedStyles(){
 // [편집하기]를 눌러야 글자를 고칠 수 있고, 그때만 편집 단추가 켜집니다(2026-12-17 사장님: 실수를 막음).
 // 단추는 늘 제자리에 있고, [편집하기] 자리에 [저장] [취소]가 나옵니다.
 // [기록 항목마다 줄바꿈], [이전 버전 글자형태로]도 편집에 듭니다: 저장해야 남고, 취소하면 savedLook으로 돌아갑니다.
-function holdLook(){savedLook=book?{old:oldLook(),breaks:noteBreaks,back:readStyleBack()}:null;}
+function holdLook(){savedLook=book?{old:oldLook(),breaks:noteBreaks,steps:JSON.stringify(textSteps),back:readStyleBack()}:null;}
 function lookChanged(){
  if(!bookEditing||!savedLook)return false;
  const back=readStyleBack();
- return oldLook()!==savedLook.old||noteBreaks!==savedLook.breaks||(back!==savedLook.back&&JSON.stringify(back)!==JSON.stringify(savedLook.back));
+ return oldLook()!==savedLook.old||noteBreaks!==savedLook.breaks||JSON.stringify(textSteps)!==savedLook.steps||(back!==savedLook.back&&JSON.stringify(back)!==JSON.stringify(savedLook.back));
 }
 const hasEdits=()=>unsavedStyles().length>0||lookChanged();
 function setOldLook(old){if(old)delete newLooks[book.id];else newLooks[book.id]=1;bookKept=null;}
@@ -2790,13 +2806,15 @@ async function cancelEdits(){
  styleUndo=[];
  if(look){
   clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
-  noteBreaks=savedLook.breaks;
+  noteBreaks=savedLook.breaks;textSteps=JSON.parse(savedLook.steps);
   setOldLook(savedLook.old);
   styleBack={book:book.id,styles:savedLook.back};
   bookKept=null;
-  await drawing(redrawBook);
  }else paintBookStyle(people,[]);
- styleDirty.clear();paintBookEdit();
+ styleDirty.clear();
+ // 단추부터 [편집하기]로 돌려놓고 책을 다시 나눕니다.
+ setBookEditing(false);
+ if(look)await drawing(redrawBook);
 }
 async function keepEdits(){
  if(!hasEdits()){message('이미 저장되어 있습니다.');return;}
@@ -2923,7 +2941,9 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
  let holding=0;
  const stop=()=>{clearTimeout(holding);holding=0;};
  const press=button=>{
-  const what=button.dataset.edit,chosen=bookPicked();
+  const what=button.dataset.edit;
+  if(what==='all'){changeTextStep(Number(button.dataset.step));return;}
+  const chosen=bookPicked();
   if(what&&!chosen.length){stop();hint('바꿀 글자를 먼저 드래그해 주세요.');return;}
   if(what)changeBookStyle([what,Number(button.dataset.step)*(what==='line'?5:1)]);
   paintBookEdit();
@@ -2934,8 +2954,9 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
   const button=event.target.closest('button');
   if(event.button!==0||!button||button.disabled)return;
   stop();press(button);
-  if(!['size','gap','line'].includes(button.dataset.edit)||!bookPicked().length)return;
-  const again=()=>{holding=setTimeout(again,90);press(button);};
+  const whole=button.dataset.edit==='all';
+  if(!whole&&(!['size','gap','line'].includes(button.dataset.edit)||!bookPicked().length))return;
+  const again=()=>{holding=setTimeout(again,whole?350:90);press(button);};
   holding=setTimeout(again,600);
  });
  bar.addEventListener('mousedown',event=>event.preventDefault());
@@ -2966,8 +2987,21 @@ function keepStyleBack(styles){
 function keepLook(){
  try{
   localStorage.setItem('jocbo.noteBreaks',noteBreaks?'1':'0');
+  Object.keys(textSteps).length?localStorage.setItem('jocbo.textSteps',JSON.stringify(textSteps)):localStorage.removeItem('jocbo.textSteps');
   Object.keys(newLooks).length?localStorage.setItem('jocbo.newLooks',JSON.stringify(newLooks)):localStorage.removeItem('jocbo.newLooks');
  }catch{}
+}
+function setTextStep(step){if(step)textSteps[textStepKey()]=step;else delete textSteps[textStepKey()];bookKept=null;}
+// 책 전체의 이름·생졸·기록·배우자 글자를 한꺼번에 0.5px씩. 드래그해서 따로 바꾼 글자도 그만큼 함께 바뀝니다.
+function changeTextStep(by){
+ if(!bookEditing)return;
+ const was=textStep(),step=was+by/2;
+ if(step<TEXT_STEP[0]||step>TEXT_STEP[1]){hint(by<0?'더 작게 줄일 수 없습니다.':'더 크게 늘릴 수 없습니다.');return;}
+ styleUndo.push({book:book.id,step:was});
+ if(styleUndo.length>200)styleUndo.shift();
+ clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
+ setTextStep(step);
+ run(()=>drawing(redrawBook))();
 }
 const redrawBook=()=>bookCanSwap()?relayoutBook():render();
 async function switchLook(){
@@ -2999,9 +3033,12 @@ $('#bookStyleReset').onclick=event=>{
  lookPressed=event.timeStamp;
  run(switchLook)(event);
 };
-$('#styleEdit').onclick=()=>setBookEditing(true);
-$('#styleSave').onclick=run(async()=>{if(hasEdits())await keepEdits();setBookEditing(false);});
-$('#styleCancel').onclick=run(async()=>{await cancelEdits();setBookEditing(false);});
+// [편집하기]와 [저장] [취소]는 같은 자리라, 더블클릭하면 켜졌다가 바로 꺼졌습니다. 바뀐 바로 뒤에 누른 것은 세지 않습니다.
+let editTurned=0;
+const turnOnce=fn=>event=>{if(event.timeStamp-editTurned<350)return;editTurned=event.timeStamp;fn(event);};
+$('#styleEdit').onclick=turnOnce(()=>setBookEditing(true));
+$('#styleSave').onclick=turnOnce(run(async()=>{if(hasEdits())await keepEdits();setBookEditing(false);}));
+$('#styleCancel').onclick=turnOnce(run(async()=>{await cancelEdits();setBookEditing(false);}));
 $('#noteBreaks').onchange=event=>{
  noteBreaks=event.target.checked;
  bookKept=null;
