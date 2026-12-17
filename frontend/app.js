@@ -1602,7 +1602,7 @@ function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<
 // ── 족보책 글자 모양: 드래그한 구간만 글자 크기·자간·굵게 (2026-12-17 사장님: 아래한글 기능처럼) ──
 // 사람마다 book_style 칸에 JSON으로 둡니다: {"h:n":{"t":글,"r":[[시작,끝,크기,자간%,굵게],…],"l":줄간격%,"e":[엔터],"j":[붙인 줄]}}.
 // 열쇠는 h(한자)·k(한글 보기) + 칸(b 생, d 졸, n 기록, s0… 배우자). 두 보기는 글과 글자 수가 서로 달라
-// 따로 둡니다. 자리는 빈칸과 줄바꿈을 뺀 글자 수로 세어 [기록 항목마다 줄바꿈]을 켜고 꺼도 그대로입니다.
+// 따로 둡니다. 자리는 빈칸과 줄바꿈을 뺀 글자 수로 세어 [줄 나누기]와 [이어 쓰기]를 바꿔도 그대로입니다.
 // 크기 0은 원래 크기라는 뜻입니다.
 const RUN_SIZE=[7,20],RUN_GAP=[-50,50],RUN_LINE=[110,250],RUN_WHERE='[data-run]';
 const bareText=text=>String(text??'').replace(/\s+/g,'').replace(/︙/g,'…');
@@ -2499,6 +2499,7 @@ function undoBookStyle(){
 }
 // 글자는 누르는 즉시 바뀌고, 쪽 나누기는 손을 뗀 뒤 한 번만 다시 합니다.
 function paintBookStyle(people,held){
+ if(readStyleBack())keepStyleBack(null);
  for(const person of people){
   styleDirty.add(person.id);
   const fresh=document.createElement('div');
@@ -2612,7 +2613,7 @@ function breakLine(add){
  paintBookStyle([person],[]);
  paintCaret();paintBookEditSoon();
 }
-// 이 자리가 기록에 적힌 줄바꿈으로 나뉜 자리인지([기록 항목마다 줄바꿈]이 켜져 있을 때만 줄이 나뉩니다).
+// 이 자리가 기록에 적힌 줄바꿈으로 나뉜 자리인지([줄 나누기]일 때만 줄이 나뉩니다).
 function naturalBreak(part,at){
  if(!part.classList.contains('broken'))return false;
  let seen=0;
@@ -2730,7 +2731,11 @@ function paintBookEdit(){
  }
  bar.querySelector('[data-edit=bold]').setAttribute('aria-pressed',String(bold.size===1&&bold.has(1)));
  bar.querySelectorAll('[data-note-size]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.noteSize===noteSize)));
- $('#noteBreaks').checked=noteBreaks;
+ bar.querySelectorAll('[data-note-breaks]').forEach(button=>button.setAttribute('aria-pressed',String((button.dataset.noteBreaks==='1')===noteBreaks)));
+ const undone=plainBook()&&!!readStyleBack(),reset=$('#bookStyleReset');
+ reset.textContent=undone?'되돌리기 취소':'모두 되돌리기';
+ reset.title=undone?'되돌리기 전에 바꿔 둔 글자 모양을 다시 살립니다':'바꾼 글자 크기·자간·줄간격·굵게·줄바꿈을 모두 처음 모양으로 되돌립니다';
+ reset.setAttribute('aria-pressed',String(undone));
  if(!people.has(bookCaret?.id))bookCaret=null;
  if(!bookCaret)caretMark.hidden=true;
 }
@@ -2764,21 +2769,51 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
  // 키보드로 누른 때(마우스는 위에서 이미 처리).
  bar.addEventListener('click',event=>{const button=event.target.closest('button');if(button&&event.detail===0)press(button);});
 })();
+// [모두 되돌리기]를 누르면 단추가 [되돌리기 취소]로 바뀌고, 다시 누르면 바꿔 둔 모양이 살아납니다
+// (2026-12-17 사장님: 한 단추에서). 앱을 닫아도 남도록 이 PC에 적어 두고, 새로 글자를 고치면 지웁니다.
+// 인쇄에 함께 보내는 jocbo.* 설정에는 들지 않게 이름을 다르게 둡니다.
+let styleBack=null;
+const styleBackKey=()=>'jocboBack.'+book.id;
+function readStyleBack(){
+ if(styleBack?.book!==book.id){
+  let kept=null;
+  try{kept=JSON.parse(localStorage.getItem(styleBackKey())||'null');}catch{}
+  styleBack={book:book.id,kept};
+ }
+ return styleBack.kept;
+}
+function keepStyleBack(kept){
+ styleBack={book:book.id,kept};
+ // 아주 큰 족보라 적어 둘 자리가 모자라면 앱을 닫을 때까지만 남습니다.
+ try{localStorage.removeItem(styleBackKey());if(kept)localStorage.setItem(styleBackKey(),JSON.stringify(kept));}catch{}
+}
+const plainBook=()=>noteSize==='small'&&!book.persons.some(p=>p.book_style);
 async function resetBookStyle(){
- const count=book.persons.filter(p=>p.book_style).length;
- if(noteSize==='small'&&!count){message('이미 처음 모양입니다.');return;}
- if(!await ask(count
-  ?`족보책 글자를 모두 처음 모양으로 되돌립니다.\n\n드래그해서 바꾼 글자 크기·자간·줄간격·굵게·줄바꿈(${count.toLocaleString('ko-KR')}명)도 모두 지워집니다. 기록 내용은 그대로입니다.`
-  :'책 전체 기록 글자를 [작게]로 되돌립니다. 기록 내용은 그대로입니다.','되돌리기'))return;
+ const plain=plainBook(),back=readStyleBack();
+ if(plain&&!back){message('되돌릴 것이 없습니다. 이미 처음 모양입니다.');return;}
  clearTimeout(styleSaveTimer);clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
  await styleSaving?.catch(()=>{});
- styleDirty.clear();styleUndo=[];bookLetGo();dropCaret();
- await api('/books/'+book.id+'/book-styles','DELETE');
- for(const person of book.persons)person.book_style='';
- noteSize='small';
- try{localStorage.removeItem('jocbo.noteSize');}catch{}
+ bookLetGo();dropCaret();
+ if(plain){
+  for(const person of book.persons)if(back.styles[person.id]){person.book_style=back.styles[person.id];styleDirty.add(person.id);}
+  await saveBookStyles();
+  noteSize=back.size;
+  keepStyleBack(null);
+ }else{
+  const styles=Object.fromEntries(book.persons.filter(p=>p.book_style).map(p=>[p.id,p.book_style]));
+  // 되돌린 뒤 [크게]만 눌렀다가 다시 되돌리면, 앞서 되돌린 글자 모양도 그대로 들고 있습니다.
+  const kept={size:noteSize,styles:Object.keys(styles).length?styles:back?.styles||{}};
+  await api('/books/'+book.id+'/book-styles','DELETE');
+  styleDirty.clear();
+  for(const person of book.persons)person.book_style='';
+  noteSize='small';
+  keepStyleBack(kept);
+ }
+ styleUndo=[];
+ try{noteSize==='small'?localStorage.removeItem('jocbo.noteSize'):localStorage.setItem('jocbo.noteSize',noteSize);}catch{}
  bookKept=null;
  await drawing(render);
+ paintBookEdit();
 }
 function bindNoteOptions(){
  paintBookEditSoon();
@@ -2790,11 +2825,13 @@ document.querySelectorAll('[data-note-size]').forEach(button=>button.onclick=()=
  try{localStorage.setItem('jocbo.noteSize',noteSize);}catch{}
  drawing(render);
 });
-$('#noteBreaks').onchange=event=>{
- noteBreaks=event.target.checked;
+document.querySelectorAll('[data-note-breaks]').forEach(button=>button.onclick=()=>{
+ const on=button.dataset.noteBreaks==='1';
+ if(noteBreaks===on)return;
+ noteBreaks=on;
  try{localStorage.setItem('jocbo.noteBreaks',noteBreaks?'1':'0');}catch{}
  drawing(render);
-};
+});
 function treeLegendHTML(){
  const clan=book?[book.bon_gwan,book.clan_name].filter(Boolean).map(scriptText).join(' '):'';
  return `<p class="tree-legend"><span><i class="line-solid"></i>${esc(clan||'이 족보')} 계대</span>`
