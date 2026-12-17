@@ -48,7 +48,7 @@ curl -sI https://jocbo.pages.dev/download/store-v<버전>/jocbo-setup.exe | find
 - `share/`에서 빌드하고 배포합니다.
   ```
   node build.mjs
-  npx wrangler pages deploy dist --project-name jocbo
+  npx wrangler pages deploy dist --project-name jocbo --branch main
   ```
 - 사이트맵(`share/web/sitemap.xml`)을 고쳤다면 Netlify 사이트맵 사본도 올립니다(구글은 이쪽에서 사이트맵을 가져갑니다).
   ```
