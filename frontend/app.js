@@ -2516,7 +2516,7 @@ function putBookStyle(person,styles,key,text,runs,line,{e,j}){
  person.book_style=Object.keys(styles).length?JSON.stringify(styles):'';
 }
 // ── 커서: 글자 사이를 누르면 깜박이고, 엔터로 줄을 나누고 백스페이스로 붙입니다(2026-12-17 사장님: 편집이 되면
-// 다 되어야 함). 기록 글은 그대로 두고 족보책의 모양에만 적으므로 [취소]와 [모두 되돌리기]로 돌아갑니다.
+// 다 되어야 함). 기록 글은 그대로 두고 족보책의 모양에만 적으므로 Ctrl+Z와 [모두 되돌리기]로 돌아갑니다.
 let bookCaret=null;
 const caretMark=document.createElement('div');
 caretMark.className='book-caret';caretMark.hidden=true;document.body.append(caretMark);
@@ -2729,7 +2729,6 @@ function paintBookEdit(){
   for(let i=one.from;i<one.to;i++)bold.add(chars?.[i]?.[2]||0);
  }
  bar.querySelector('[data-edit=bold]').setAttribute('aria-pressed',String(bold.size===1&&bold.has(1)));
- $('#bookUndo').disabled=styleUndo[styleUndo.length-1]?.book!==book.id;
  bar.querySelectorAll('[data-note-size]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.noteSize===noteSize)));
  $('#noteBreaks').checked=noteBreaks;
  if(!people.has(bookCaret?.id))bookCaret=null;
@@ -2747,7 +2746,6 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
   if(what&&!chosen.length){stop();message('바꿀 글자를 먼저 드래그해 주세요.');return;}
   if(button.id==='bookText'&&!chosen.length&&!bookCaret){message('고칠 사람의 글을 먼저 눌러 주세요.');return;}
   if(what)changeBookStyle([what,Number(button.dataset.step)*(what==='line'?5:1)]);
-  else if(button.id==='bookUndo')undoBookStyle();
   else if(button.id==='bookText'){const id=chosen[0]?.id??bookCaret?.id;if(id!==undefined){caretMark.hidden=true;editPerson(id);}return;}
   paintBookEdit();
  };
@@ -2771,7 +2769,7 @@ async function resetBookStyle(){
  if(noteSize==='small'&&!count){message('이미 처음 모양입니다.');return;}
  if(!await ask(count
   ?`족보책 글자를 모두 처음 모양으로 되돌립니다.\n\n드래그해서 바꾼 글자 크기·자간·줄간격·굵게·줄바꿈(${count.toLocaleString('ko-KR')}명)도 모두 지워집니다. 기록 내용은 그대로입니다.`
-  :'족보책 전체를 [작은 글자]로 되돌립니다. 기록 내용은 그대로입니다.','되돌리기'))return;
+  :'책 전체 기록 글자를 [작게]로 되돌립니다. 기록 내용은 그대로입니다.','되돌리기'))return;
  clearTimeout(styleSaveTimer);clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
  await styleSaving?.catch(()=>{});
  styleDirty.clear();styleUndo=[];bookLetGo();dropCaret();

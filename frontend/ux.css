@@ -677,7 +677,7 @@ button.busy {
   }
 
   .book-edit button {
-    padding: 4px 6px;
+    padding: 4px 5px;
   }
 
   .book-edit .edit-step button {
@@ -686,7 +686,7 @@ button.busy {
   }
 
   .book-edit .edit-bar {
-    margin: 2px 0;
+    margin: 2px -2px;
   }
 
   .book-size,
