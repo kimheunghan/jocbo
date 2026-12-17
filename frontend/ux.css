@@ -2079,7 +2079,7 @@ body.view-full .zoom-bar .zoom-script {
   font-size: 12.5px;
 }
 
-@media (max-width: 800px) {
+@media (max-width: 900px) {
   .scan-layout {
     grid-template-columns: 1fr;
   }
@@ -2843,7 +2843,7 @@ button {
   }
 }
 
-@container content (max-width: 800px) {
+@container content (max-width: 900px) {
   .page-title h1 {
     font-size: 24px;
   }
