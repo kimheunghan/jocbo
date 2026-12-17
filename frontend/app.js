@@ -417,7 +417,7 @@ function hint(text){
  // 편집하던 자리에서 바로 보이게, 화면에 보이는 족보책의 아래쪽 가운데에 놓습니다(2026-12-17 사장님).
  if(r){el.style.left=(Math.max(0,r.left)+Math.min(innerWidth,r.right))/2+'px';el.style.top=Math.min(innerHeight,r.bottom)-24+'px';}
  clearTimeout(messageTimer);
- messageTimer=setTimeout(()=>message(''),2500);
+ messageTimer=setTimeout(()=>message(''),3500);
 }
 function errorText(detail) {
   if (typeof detail === 'string') return detail;
