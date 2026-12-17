@@ -2425,7 +2425,7 @@ function treeOptionsHTML(){
 }
 // 드래그한 구간의 글자 모양 바꾸기. 족보책 위 글자 편집 줄의 단추로 바꿉니다. 아래한글과 같은
 // 단축키도 되지만 화면에는 적지 않습니다(2026-12-17 사장님: 단축키는 외워서 쓰는 것, 편집 기능이 있어야 함).
-let bookEntryOf=null,styleDirty=new Set(),styleSaving=null,savedStyles=new Map(),bookEditing=false,styleLayoutTimer=0,bookPointerDown=false;
+let bookEntryOf=null,styleDirty=new Set(),styleSaving=null,savedStyles=new Map(),bookEditing=false,savedLook=null,styleLayoutTimer=0,bookPointerDown=false;
 addEventListener('pointerdown',()=>{bookPointerDown=true;},true);
 ['pointerup','pointercancel'].forEach(type=>addEventListener(type,()=>{bookPointerDown=false;},true));
 function bookStyleKey(event){
@@ -2682,35 +2682,52 @@ function unsavedStyles(){
 }
 // [편집하기]를 눌러야 글자를 고칠 수 있고, 그때만 편집 단추가 켜집니다(2026-12-17 사장님: 실수를 막음).
 // 단추는 늘 제자리에 있고, [편집하기] 자리에 [저장] [취소]가 나옵니다.
+// 책 전체 [작게][크게]와 [이전 버전 글자형태로]도 편집에 듭니다: 저장해야 남고, 취소하면 savedLook으로 돌아갑니다.
+function holdLook(){savedLook=book?{old:oldLooks[book.id],size:noteSize,back:readStyleBack()}:null;}
+function lookChanged(){
+ if(!bookEditing||!savedLook)return false;
+ const back=readStyleBack();
+ return oldLooks[book.id]!==savedLook.old||noteSize!==savedLook.size||(back!==savedLook.back&&JSON.stringify(back)!==JSON.stringify(savedLook.back));
+}
+const hasEdits=()=>unsavedStyles().length>0||lookChanged();
+function setNoteSize(size){if(oldLook())oldLooks[book.id]=size;else noteSize=size;bookKept=null;}
+async function saveEdits(){await saveBookStyles();keepStyleBack(readStyleBack());keepLook();holdLook();}
 function setBookEditing(on){
- bookEditing=on;
+ bookEditing=on;holdLook();
  styleUndo=[];
  dropCaret();bookLetGo();getSelection()?.removeAllRanges();
  paintBookEdit();
 }
 async function cancelEdits(){
- const ids=new Set(unsavedStyles().map(([id])=>id)),people=book.persons.filter(p=>ids.has(p.id));
- if(!people.length)return;
+ const ids=new Set(unsavedStyles().map(([id])=>id)),people=book.persons.filter(p=>ids.has(p.id)),look=lookChanged();
+ if(!people.length&&!look)return;
  people.forEach(p=>{p.book_style=savedStyles.get(p.id)||'';});
  styleUndo=[];
- paintBookStyle(people,[]);
+ if(look){
+  clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
+  noteSize=savedLook.size;
+  if(savedLook.old)oldLooks[book.id]=savedLook.old;else delete oldLooks[book.id];
+  styleBack={book:book.id,styles:savedLook.back};
+  bookKept=null;
+  await drawing(render);
+ }else paintBookStyle(people,[]);
  styleDirty.clear();paintBookEdit();
 }
 async function keepEdits(){
- if(!unsavedStyles().length){message('이미 저장되어 있습니다.');return;}
- await saveBookStyles();
+ if(!hasEdits()){message('이미 저장되어 있습니다.');return;}
+ await saveEdits();
  paintBookEdit();
  message('편집한 글자를 저장했습니다.');
 }
 // 족보책을 떠나기 전에 묻습니다. [취소]면 떠나지 않고 이어서 편집합니다(must: 이미 다른 족보로 넘어가는 중이면 저장).
 async function leaveEdits(must=false){
- if(!unsavedStyles().length){if(bookEditing)setBookEditing(false);return true;}
+ if(!hasEdits()){if(bookEditing)setBookEditing(false);return true;}
  if(!must&&!await ask('족보책에 저장하지 않은 편집이 있습니다. 저장하고 이동할까요?','저장'))return false;
- await saveBookStyles();
+ await saveEdits();
  setBookEditing(false);
  return true;
 }
-addEventListener('beforeunload',event=>{if(unsavedStyles().length)event.preventDefault();});
+addEventListener('beforeunload',event=>{if(hasEdits())event.preventDefault();});
 async function saveBookStyles(){
  await styleSaving?.catch(()=>{});
  if(!book||!styleDirty.size)return;
@@ -2785,7 +2802,7 @@ function paintBookEdit(){
  $('#noteBreaks').checked=noteBreaks;
  $('#styleEdit').hidden=bookEditing;bar.querySelector('.edit-save').hidden=!bookEditing;
  bar.classList.toggle('locked',!bookEditing);
- bar.querySelectorAll('[data-edit]').forEach(button=>{button.disabled=!bookEditing;});
+ bar.querySelectorAll('[data-edit],[data-note-size],#bookStyleReset').forEach(button=>{button.disabled=!bookEditing;});
  const undone=oldLook(),reset=$('#bookStyleReset');
  reset.textContent=undone?'지금 버전 글자형태로':'이전 버전 글자형태로';
  reset.title=undone?'지금 버전의 글자형태로 돌아갑니다. 편집한 글자는 그대로 있습니다':'책 전체를 이전 버전의 글자형태로 바꿉니다. 다시 누르면 돌아옵니다';
@@ -2823,7 +2840,7 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
 })();
 // [이전 버전 글자형태로]: 12.5의 족보책 모양(작은 기록 글자, 편집하지 않은 글자)으로 바꾸고
 // 단추는 [지금 버전 글자형태로]가 됩니다(2026-12-17 사장님: 12.6으로 올린 손님의 책 모양이 다 바뀜). 두 모양은 저마다
-// 편집한 글자를 따로 가지며, 누를 때마다 서로 바뀌어 잃는 것이 없습니다. 보이지 않는 쪽의 편집은 이 PC에 적어 둡니다.
+// 편집한 글자를 따로 가지며, 누를 때마다 서로 바뀌어 잃는 것이 없습니다. 보이지 않는 쪽의 편집은 저장할 때 이 PC에 적어 둡니다.
 // 부인 이름은 두 모양 모두 안씨·安氏로 한 번만 나옵니다(2026-12-17 사장님).
 // [기록 항목마다 줄바꿈]은 이전 버전에도 있던 손님의 설정이라 건드리지 않습니다.
 let styleBack=null;
@@ -2848,17 +2865,16 @@ function keepLook(){
  }catch{}
 }
 async function switchLook(){
- if(!await leaveEdits())return;
+ if(!bookEditing)return;
  clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
- await saveBookStyles();
  bookLetGo();dropCaret();
  const coming=readStyleBack(),going=Object.fromEntries(book.persons.filter(p=>p.book_style).map(p=>[p.id,p.book_style]));
- const put=styles=>book.persons.forEach(person=>{if((person.book_style||'')!==(styles[person.id]||'')){person.book_style=styles[person.id]||'';styleDirty.add(person.id);}});
- put(coming);
- try{await saveBookStyles();}catch(err){put(going);styleDirty.clear();throw err;}
- keepStyleBack(going);
+ for(const person of book.persons){
+  const style=coming[person.id]||'';
+  if((person.book_style||'')!==style){person.book_style=style;styleDirty.add(person.id);}
+ }
+ styleBack={book:book.id,styles:going};
  if(oldLook())delete oldLooks[book.id];else oldLooks[book.id]='small';
- keepLook();
  styleUndo=[];
  bookKept=null;
  await drawing(render);
@@ -2869,12 +2885,11 @@ function bindNoteOptions(){
 }
 $('#bookStyleReset').onclick=run(switchLook);
 $('#styleEdit').onclick=()=>setBookEditing(true);
-$('#styleSave').onclick=run(async()=>{if(unsavedStyles().length)await keepEdits();setBookEditing(false);});
+$('#styleSave').onclick=run(async()=>{if(hasEdits())await keepEdits();setBookEditing(false);});
 $('#styleCancel').onclick=run(async()=>{await cancelEdits();setBookEditing(false);});
 document.querySelectorAll('[data-note-size]').forEach(button=>button.onclick=()=>{
  if(noteSizeNow()===button.dataset.noteSize)return;
- if(oldLook())oldLooks[book.id]=button.dataset.noteSize;else noteSize=button.dataset.noteSize;
- keepLook();
+ setNoteSize(button.dataset.noteSize);
  drawing(render);
 });
 $('#noteBreaks').onchange=event=>{

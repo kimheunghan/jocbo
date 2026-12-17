@@ -707,11 +707,13 @@ button.busy {
 }
 
 /* [편집하기]를 누르기 전: 편집 단추는 흐리게 잠겨 있습니다. */
-.book-edit.locked .edit-step {
+.book-edit.locked .edit-step,
+.book-edit.locked .book-size {
   opacity: 0.45;
 }
 
-.book-edit.locked .edit-step button:disabled {
+.book-edit.locked .edit-step button:disabled,
+.book-edit.locked .book-size button:disabled {
   opacity: 1;
 }
 
