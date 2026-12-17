@@ -2353,11 +2353,16 @@ async function makeBook(people,add,cancelled=()=>false){
  // 한글 보기는 한자 보기와 같은 장에 같은 사람을 싣습니다(2026-12-17 사장님: 한글로 바꾸면 지숙·상석이 다음 장으로
  // 밀려 구조가 어긋남). 그래서 한자로 적은 칸도 만들어 그 폭으로 장을 나눕니다. 아주 큰 족보는 시간이 두 배로
  // 들어 한글 폭만으로 나눕니다.
- const guideHTML=scriptMode==='hangul'&&book.persons.length<=30000?new Map():null;
- if(guideHTML){
-  scriptMode='hanja';
-  try{for(const p of columns)guideHTML.set(p.id,bookEntryOf(p));}finally{scriptMode='hangul';}
- }
+ const written=(script,breaks)=>{
+  const was=[scriptMode,noteBreaks],made=new Map();
+  scriptMode=script;noteBreaks=breaks;
+  try{for(const p of columns)made.set(p.id,bookEntryOf(p));}finally{[scriptMode,noteBreaks]=was;}
+  return made;
+ };
+ const guideHTML=scriptMode==='hangul'&&book.persons.length<=30000?written('hanja',noteBreaks):null;
+ // 기록 항목마다 줄바꿈을 켜도 끈 때와 같은 장에 같은 사람을 싣습니다(2026-12-17 사장님: 체크하면 자리가 남는데도
+ // 지숙 집안이 다음 장으로 넘어감). 큰 족보는 여는 시간이 늘어 전처럼 나눕니다.
+ const plainHTML=noteBreaks&&book.persons.length<=3000?written('hanja',false):null;
  // Whose column each one hangs under: the father, or else the parent on record
  // — through the one they married where that parent married into the line.
  const inBook=new Set(columns.map(p=>p.id)),parentOf=new Map();
@@ -2428,15 +2433,15 @@ async function makeBook(people,add,cancelled=()=>false){
    await pause();if(cancelled())return null;
   }
   await measureBookCuts(htmls,room);
-  if(guideHTML){
-   const guides=group.map(p=>guideHTML.get(p.id));
+  for(const htmlOf of [guideHTML,plainHTML])if(htmlOf){
+   const guides=group.map(p=>htmlOf.get(p.id));
    for(let at=0;at<guides.length;at+=BATCH){
     await measureBookEntries(guides.slice(at,at+BATCH));
     await pause();if(cancelled())return null;
    }
    await measureBookCuts(guides,room);
+   if(cancelled())return null;
   }
-  if(cancelled())return null;
   // Each person's column stands where the book would set it: the first child
   // begins under the parent and brothers and sisters follow to the left, each
   // with all of their line below them. The next brother starts only past the
@@ -2476,13 +2481,17 @@ async function makeBook(people,add,cancelled=()=>false){
    return at;
   };
   const everyone=new Set(group.map(p=>p.id));
-  let at=layOut(widthOf,everyone);
-  if(guideHTML){
-   // 기록이 장마다 꽉 차 한자와 맞추면 장이 늘어나는 묶음은 한글 폭대로 나눈 것을 그대로 씁니다.
-   const sheetsIn=spots=>{let most=0;for(const [id,r] of spots)most=Math.max(most,r+widthOf(id));return Math.ceil(most/room);};
-   const same=followSheets(group,layOut(widthIn(guideHTML),everyone),widthIn(guideHTML),widthOf,room,parentOf,members=>layOut(widthOf,members));
-   if(sheetsIn(same)<=sheetsIn(at))at=same;
-  }
+  // 본보기 장 구성(guide)을 따르되, 기록이 꽉 차 그러면 장이 늘어나는 묶음은 제 폭대로 나눈 것을 그대로 씁니다.
+  const sheetsIn=(spots,width)=>{let most=0;for(const [id,r] of spots)most=Math.max(most,r+width(id));return Math.ceil(most/room);};
+  const following=(guide,guideWidth,width)=>{
+   const own=layOut(width,everyone);
+   if(!guide)return own;
+   const same=followSheets(group,guide,guideWidth,width,room,parentOf,members=>layOut(width,members));
+   return sheetsIn(same,width)<=sheetsIn(own,width)?same:own;
+  };
+  const plainWidth=plainHTML&&widthIn(plainHTML),plain=plainHTML?layOut(plainWidth,everyone):null;
+  const guideWidth=guideHTML&&widthIn(guideHTML);
+  const at=guideHTML?following(following(plain,plainWidth,guideWidth),guideWidth,widthOf):following(plain,plainWidth,widthOf);
   let reach=0;
   for(const [id,r] of at)reach=Math.max(reach,r+widthOf(id));
   // Who stands on which sheet and in which row, sorted out in one pass.
