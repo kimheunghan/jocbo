@@ -645,25 +645,6 @@ button.busy {
   background: var(--line);
 }
 
-.book-size {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.book-size > span {
-  display: flex;
-}
-
-.book-size button:first-child {
-  border-radius: 5px 0 0 5px;
-}
-
-.book-size button:last-child {
-  margin-left: -1px;
-  border-radius: 0 5px 5px 0;
-}
-
 .book-edit label {
   display: flex;
   align-items: center;
@@ -684,8 +665,7 @@ button.busy {
 @container (min-width: 1240px) {
   .book-edit button,
   .book-edit label,
-  .edit-step,
-  .book-size {
+  .edit-step {
     font-size: 14px;
   }
 
@@ -719,13 +699,11 @@ button.busy {
 
 /* [편집하기]를 누르기 전: 편집 단추는 흐리게 잠겨 있습니다. */
 .book-edit.locked .edit-step,
-.book-edit.locked .book-size,
 .book-edit.locked label {
   opacity: 0.45;
 }
 
-.book-edit.locked .edit-step button:disabled,
-.book-edit.locked .book-size button:disabled {
+.book-edit.locked .edit-step button:disabled {
   opacity: 1;
 }
 
@@ -737,7 +715,7 @@ button.busy {
 }
 
 /* 괄호 설명까지 한 줄에 들지 않으면 설명은 마우스를 올렸을 때 보입니다. */
-@container (max-width: 920px) {
+@container (max-width: 700px) {
   .edit-hint {
     display: none;
   }
@@ -747,8 +725,7 @@ button.busy {
 @container (max-width: 1080px) {
   .book-edit button,
   .book-edit label,
-  .edit-step,
-  .book-size {
+  .edit-step {
     font-size: 12px;
   }
 
@@ -765,17 +742,15 @@ button.busy {
     margin: 2px -2px;
   }
 
-  .book-size,
   .book-edit label {
     gap: 3px;
   }
 }
 
-@container (max-width: 840px) {
+@container (max-width: 700px) {
   .book-edit button,
   .book-edit label,
-  .edit-step,
-  .book-size {
+  .edit-step {
     font-size: 11px;
   }
 
@@ -4089,4 +4064,16 @@ body.print-preview .book-making-bar {
   .book-making-bar {
     display: none !important;
   }
+}
+
+/* 편집하는 동안의 안내는 잠깐 보였다가 사라지고, 글자를 누르는 것을 막지 않습니다. */
+#message.passing {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 12px 20px;
+  pointer-events: none;
+}
+
+#message.passing::after {
+  content: none;
 }
