@@ -70,7 +70,9 @@ let hanjaReadings=null;
 // of them in hangul should not turn the others over with it.
 // The 기록 follow the page's switch. noteBreaks (on unless turned off) starts
 // each line of a note (one GEDCOM NOTE each) on a column of its own on the sheet.
-let scriptMode='hanja',sideScriptMode='hanja',dialogScriptMode='hanja',noteBreaks=true;
+// headScriptMode: 제목 줄 [한글|漢字]. 화면 전체를 바꾸며 제목·성씨·가족 관계가 이것을 따릅니다. scriptMode는 족보 보기만
+// 바꿉니다(2026-12-17 사장님: 아래 [한자로 보기]를 눌러도 위 단추와 제목까지 바뀌던 것을 분리).
+let headScriptMode='hanja',scriptMode='hanja',sideScriptMode='hanja',dialogScriptMode='hanja',noteBreaks=true;
 // 족보책은 이전 버전(12.5) 글자형태로 열리고, [지금 버전 글자형태로](12.6의 큰 기록 글자)를 고른 족보만 여기 적습니다:
 // {족보 번호: 1}. 인쇄 창에도 jocbo.* 설정으로 함께 갑니다.
 let newLooks={};
@@ -78,6 +80,7 @@ let newLooks={};
 let textSteps={};
 try{
  scriptMode=localStorage.getItem('jocbo.script')==='hangul'?'hangul':'hanja';
+ headScriptMode=(localStorage.getItem('jocbo.headScript')||scriptMode)==='hangul'?'hangul':'hanja';
  sideScriptMode=localStorage.getItem('jocbo.sideScript')==='hangul'?'hangul':'hanja';
  dialogScriptMode=localStorage.getItem('jocbo.dialogScript')==='hangul'?'hangul':'hanja';
  noteBreaks=localStorage.getItem('jocbo.noteBreaks')!=='0';
@@ -136,6 +139,9 @@ function collapseEcho(text){
 // What a label should say in the chosen script; falls back to the record itself.
 function scriptText(text){
  return scriptMode==='hangul'?(readingOf(text)||text):text;
+}
+function headScriptText(text){
+ return headScriptMode==='hangul'?(readingOf(text)||text):text;
 }
 function sideScriptText(text){
  return sideScriptMode==='hangul'?(readingOf(text)||text):text;
@@ -204,6 +210,7 @@ function paintReadings(){
  for(const name of BOOK_SCRIPT_FIELDS)paintReadingFor($('#bookInfoForm').elements[name]);
 }
 const SCRIPT_SWITCHES={
+ head:{key:'jocbo.headScript',get:()=>headScriptMode,set:mode=>{headScriptMode=mode;}},
  page:{key:'jocbo.script',get:()=>scriptMode,set:mode=>{scriptMode=mode;}},
  side:{key:'jocbo.sideScript',get:()=>sideScriptMode,set:mode=>{sideScriptMode=mode;}},
  dialog:{key:'jocbo.dialogScript',get:()=>dialogScriptMode,set:mode=>{dialogScriptMode=mode;}}
@@ -215,7 +222,7 @@ async function toggleScript(button){
  const mode=switcher.get()==='hangul'?'hanja':'hangul';
  // The 한글/漢字 switch under the title turns everything over at once — the
  // sidebar and the windows too; the smaller switches still turn their own part.
- const turned=button.classList.contains('title-script')?Object.values(SCRIPT_SWITCHES):[switcher];
+ const turned=which==='head'?Object.values(SCRIPT_SWITCHES):[switcher];
  for(const one of turned){one.set(mode);try{localStorage.setItem(one.key,mode);}catch{}}
  paintScriptToggle();
  if(turned.length>1){paintPersonScript();paintRelativeBanner();paintNewBookFields();paintScanScript();}
@@ -237,7 +244,7 @@ function paintBookFacts(){
   .filter(([,value])=>value);
  box.hidden=!items.length;
  box.innerHTML=items.map(([label,value])=>{
-  const primary=scriptText(value),other=primary===value?readingOf(value):value;
+  const primary=headScriptText(value),other=primary===value?readingOf(value):value;
   return `<div><dt>${esc(label)}</dt><dd>${esc(primary)}${other?`<span>${esc(other)}</span>`:''}</dd></div>`;
  }).join('');
 }
@@ -895,7 +902,7 @@ function refresh(text='족보를 다시 불러오는 중입니다.'){bookPickLab
 // again, not fetched again — fetching 23,519 people anew took seconds of its own.
 function repaintScript(){
  paintBookOptions();
- if(book){$('#bookTitle').textContent=scriptText(book.title);$('#shareBook').textContent=sideScriptText(book.title);paintBookFields();}
+ if(book){$('#bookTitle').textContent=headScriptText(book.title);$('#shareBook').textContent=sideScriptText(book.title);paintBookFields();}
  paintReadings();paintBookFacts();
  // 족보책은 화면과 단추를 그대로 두고 장만 갈아 끼웁니다(2026-12-17 사장님: 한자↔한글을 누를 때마다 단추가 깜박임).
  // 아주 큰 족보만 전처럼 새로 그립니다. 검색어가 있으면 갈아 끼운 뒤 찾은 사람을 다시 표시합니다.
@@ -913,7 +920,7 @@ async function fetchBook(){setBookInfoEditing(false);const bid=$('#bookSelect').
  const kept=same?unsavedStyles():[];
  book=bid?await api('/books/'+bid):null;keepSavedStyles();
  for(const person of book?.persons||[]){const one=kept.find(([id])=>id===person.id);if(one){person.book_style=one[1];styleDirty.add(person.id);}}
- if(book){normalizeBookGenerations();warmSearch();}$('#bookTitle').textContent=book?scriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
+ if(book){normalizeBookGenerations();warmSearch();}$('#bookTitle').textContent=book?headScriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
 $('#authForm').onsubmit=run(async e=>{e.preventDefault();await api('/login','POST',formData(e.target));await enter();});
 $('#register').onclick=run(async()=>{if(!$('#authForm').reportValidity())return;const r=await api('/register','POST',formData($('#authForm')));message(r.message);});
 $('#logout').onclick=run(async()=>{if(!await leaveEdits())return;await api('/logout','POST');location.reload();});
@@ -1025,7 +1032,7 @@ function personById(id){
  if(personIndex.persons!==book.persons)personIndex={persons:book.persons,byId:new Map(book.persons.map(p=>[p.id,p]))};
  return personIndex.byId.get(id);
 }
-function relationName(id){const p=personById(id);return p?bothNames(p):'';}
+function relationName(id){const p=personById(id);return p?bothNames(p,headScriptMode):'';}
 function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||n>99)return String(value||'');const digits='零一二三四五六七八九';if(n<10)return digits[n];if(n===10)return '十';const tens=n>19?digits[Math.floor(n/10)]+'十':'十';return tens+(n%10?digits[n%10]:'');}
 // A child stands a generation below its parent, and husband and wife in one:
 // someone who married in, entered at 1, takes the generation of the one married.
@@ -1244,7 +1251,7 @@ function bindBookParts(frame){
 // 족보를 다시 불러왔거나(고침·다른 족보) 장 모양에 드는 설정(한글/漢字, 기록 줄바꿈 등)이 바뀌면 새로 만듭니다.
 let bookKept=null;
 function bookKeptKey(){
- const skip=/^jocbo\.(zoom\.|sideWidth|view$|treePrintScale|bookWidths|dialogScript|sideScript)/;
+ const skip=/^jocbo\.(zoom\.|sideWidth|view$|treePrintScale|bookWidths|dialogScript|sideScript|headScript)/;
  const all=[];
  for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith('jocbo.')&&!skip.test(key))all.push(key+'='+localStorage.getItem(key));}
  return all.sort().join('|');
@@ -2252,6 +2259,56 @@ async function measureBookCuts(htmls,room){
 let readerBusyAt=-Infinity;
 const READER_REST=300;
 ['wheel','keydown','pointerdown','input','touchmove'].forEach(type=>addEventListener(type,()=>{readerBusyAt=performance.now();},{capture:true,passive:true}));
+// 한자 보기에서 정한 장(guide)과 자리를 따라 한글 칸을 놓습니다. 한글이 더 길면 같은 장 안에서 왼쪽으로만 밀고,
+// 그 장의 한 줄에 도저히 다 들어가지 않을 때만 그 장의 사람들을 따로 나누어 장을 늘립니다.
+function followSheets(group,guide,guideWidth,widthOf,room,parentOf,layOut){
+ const spans=new Map(),joined=new Set();
+ let last=0;
+ for(const p of group){
+  if(!guide.has(p.id))continue;
+  const from=Math.floor(guide.get(p.id)/room),to=Math.floor((guide.get(p.id)+guideWidth(p.id)-1)/room);
+  if(!spans.has(from))spans.set(from,[]);
+  spans.get(from).push(p);
+  // 여러 장에 걸친 긴 기록이 있으면 그 장들은 한 덩어리로 다룹니다.
+  for(let n=from;n<to;n++)joined.add(n);
+  last=Math.max(last,to);
+ }
+ const at=new Map();
+ let out=0;
+ for(let sheet=0;sheet<=last;sheet++){
+  const people=[...(spans.get(sheet)||[])],start=sheet;
+  while(joined.has(sheet))people.push(...(spans.get(++sheet)||[]));
+  if(!people.length)continue;
+  const rows=new Map();
+  for(const p of people){if(!rows.has(p.generation))rows.set(p.generation,[]);rows.get(p.generation).push(p);}
+  const fits=start===sheet&&[...rows.values()].every(row=>row.reduce((sum,p)=>sum+widthOf(p.id),0)<=room);
+  if(!fits){
+   const own=layOut(new Set(people.map(p=>p.id)));
+   let reach=0;
+   for(const [id,r] of own){at.set(id,out*room+r);reach=Math.max(reach,r+widthOf(id));}
+   out+=Math.max(1,Math.ceil(reach/room));
+   continue;
+  }
+  const spot=new Map();
+  for(const generation of [...rows.keys()].sort((a,b)=>a-b)){
+   const row=rows.get(generation).sort((a,b)=>guide.get(a.id)-guide.get(b.id));
+   let end=0;
+   for(const p of row){
+    // 부모가 밀리면 그 아래 자녀도 부모 자리부터 섭니다.
+    const parent=parentOf.get(p.id),under=spot.has(parent)&&guide.get(p.id)>=guide.get(parent)?spot.get(parent):0;
+    const r=Math.max(end,under,guide.get(p.id)-start*room);
+    spot.set(p.id,r);end=r+widthOf(p.id);
+   }
+   for(let n=row.length-1,edge=room;n>=0;n--){
+    const r=Math.min(spot.get(row[n].id),edge-widthOf(row[n].id));
+    spot.set(row[n].id,r);edge=r;
+   }
+  }
+  for(const [id,r] of spot)at.set(id,out*room+r);
+  out++;
+ }
+ return at;
+}
 async function makeBook(people,add,cancelled=()=>false){
  // A pause that lets the page answer the reader, by a message to itself rather
  // than a timer: the browser slows a covered window's timers to one a minute,
@@ -2281,10 +2338,19 @@ async function makeBook(people,add,cancelled=()=>false){
  const entryHTML=new Map(columns.map(p=>[p.id,bookEntryOf(p)]));
  const room=bookRoom();
  // 이어 싣는 기록은 앞 장들을 통째로 차지하고, 마지막 장에서는 남은 줄 폭만큼 차지합니다.
- const widthOf=id=>{
-  const html=entryHTML.get(id),width=knownWidth(html)||40,cuts=entryCuts.get(html);
+ const widthIn=htmlOf=>id=>{
+  const html=htmlOf.get(id),width=knownWidth(html)||40,cuts=entryCuts.get(html);
   return cuts&&cuts.length>1?(cuts.length-1)*room+width-cuts[cuts.length-1]+BOOK_RUN_PAD:width;
  };
+ const widthOf=widthIn(entryHTML);
+ // 한글 보기는 한자 보기와 같은 장에 같은 사람을 싣습니다(2026-12-17 사장님: 한글로 바꾸면 지숙·상석이 다음 장으로
+ // 밀려 구조가 어긋남). 그래서 한자로 적은 칸도 만들어 그 폭으로 장을 나눕니다. 아주 큰 족보는 시간이 두 배로
+ // 들어 한글 폭만으로 나눕니다.
+ const guideHTML=scriptMode==='hangul'&&book.persons.length<=30000?new Map():null;
+ if(guideHTML){
+  scriptMode='hanja';
+  try{for(const p of columns)guideHTML.set(p.id,bookEntryOf(p));}finally{scriptMode='hangul';}
+ }
  // Whose column each one hangs under: the father, or else the parent on record
  // — through the one they married where that parent married into the line.
  const inBook=new Set(columns.map(p=>p.id)),parentOf=new Map();
@@ -2355,42 +2421,61 @@ async function makeBook(people,add,cancelled=()=>false){
    await pause();if(cancelled())return null;
   }
   await measureBookCuts(htmls,room);
+  if(guideHTML){
+   const guides=group.map(p=>guideHTML.get(p.id));
+   for(let at=0;at<guides.length;at+=BATCH){
+    await measureBookEntries(guides.slice(at,at+BATCH));
+    await pause();if(cancelled())return null;
+   }
+   await measureBookCuts(guides,room);
+  }
   if(cancelled())return null;
   // Each person's column stands where the book would set it: the first child
   // begins under the parent and brothers and sisters follow to the left, each
   // with all of their line below them. The next brother starts only past the
   // whole of the one before, so every column sits under its own parent and no
   // cousin wanders in under an uncle.
-  const at=new Map(),blocks=new Map();
-  const kidsOf=person=>(childrenOf.get(person.id)||[]).filter(inGroup).sort(bySiblings);
-  const block=person=>{
-   if(!blocks.has(person.id)){
-    blocks.set(person.id,widthOf(person.id));
-    blocks.set(person.id,Math.max(widthOf(person.id),kidsOf(person).reduce((sum,kid)=>sum+block(kid),0)));
-   }
-   return blocks.get(person.id);
-  };
-  // A column is never cut between two sheets: one that would cross the edge of
-  // a sheet starts on the next, and so does a whole family that would fit on one.
-  // 한 장보다 긴 기록은 장의 첫머리에서 시작해 다음 장으로 이어집니다.
-  const fits=(r,w)=>w>room?r%room===0:Math.floor(r/room)===Math.floor((r+w-1)/room);
-  const next=r=>Math.ceil(r/room)*room;
-  const place=(person,r)=>{
-   const w=widthOf(person.id),whole=block(person);
-   if(whole<=room?!fits(r,whole):!fits(r,w))r=next(r);
-   at.set(person.id,r);
-   const kids=kidsOf(person);
-   let end=r;
-   kids.forEach(kid=>{end=place(kid,end);});
-   // Children that had to start on the next sheet take their parent with them.
-   const under=kids.length?at.get(kids[0].id):r;
-   if(under>r&&fits(under,w))at.set(person.id,under);
-   return Math.max(at.get(person.id)+w,end);
-  };
-  let end=0;
   group.sort((a,b)=>compareKeys(keys.get(a.id),keys.get(b.id)));
-  group.filter(p=>!(parentOf.has(p.id)&&inGroup(byId.get(parentOf.get(p.id)))))
-   .forEach(root=>{end=place(root,end);});
+  const layOut=(widthOf,members)=>{
+   const at=new Map(),blocks=new Map();
+   const kidsOf=person=>(childrenOf.get(person.id)||[]).filter(kid=>members.has(kid.id)).sort(bySiblings);
+   const block=person=>{
+    if(!blocks.has(person.id)){
+     blocks.set(person.id,widthOf(person.id));
+     blocks.set(person.id,Math.max(widthOf(person.id),kidsOf(person).reduce((sum,kid)=>sum+block(kid),0)));
+    }
+    return blocks.get(person.id);
+   };
+   // A column is never cut between two sheets: one that would cross the edge of
+   // a sheet starts on the next, and so does a whole family that would fit on one.
+   // 한 장보다 긴 기록은 장의 첫머리에서 시작해 다음 장으로 이어집니다.
+   const fits=(r,w)=>w>room?r%room===0:Math.floor(r/room)===Math.floor((r+w-1)/room);
+   const next=r=>Math.ceil(r/room)*room;
+   const place=(person,r)=>{
+    const w=widthOf(person.id),whole=block(person);
+    if(whole<=room?!fits(r,whole):!fits(r,w))r=next(r);
+    at.set(person.id,r);
+    const kids=kidsOf(person);
+    let end=r;
+    kids.forEach(kid=>{end=place(kid,end);});
+    // Children that had to start on the next sheet take their parent with them.
+    const under=kids.length?at.get(kids[0].id):r;
+    if(under>r&&fits(under,w))at.set(person.id,under);
+    return Math.max(at.get(person.id)+w,end);
+   };
+   let end=0;
+   group.filter(p=>members.has(p.id)&&!members.has(parentOf.get(p.id)))
+    .forEach(root=>{end=place(root,end);});
+   return at;
+  };
+  const everyone=new Set(group.map(p=>p.id));
+  let at=layOut(widthOf,everyone);
+  if(guideHTML){
+   // 기록이 장마다 꽉 차 한자와 맞추면 장이 늘어나는 묶음은 한글 폭대로 나눈 것을 그대로 씁니다.
+   const sheetsIn=spots=>{let most=0;for(const [id,r] of spots)most=Math.max(most,r+widthOf(id));return Math.ceil(most/room);};
+   const same=followSheets(group,layOut(widthIn(guideHTML),everyone),widthIn(guideHTML),widthOf,room,parentOf,members=>layOut(widthOf,members));
+   if(sheetsIn(same)<=sheetsIn(at))at=same;
+  }
   let reach=0;
   for(const [id,r] of at)reach=Math.max(reach,r+widthOf(id));
   // Who stands on which sheet and in which row, sorted out in one pass.
@@ -4687,7 +4772,7 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
   if(!kin)relationsKept={relations:book.relations,persons:book.persons,list:shown.slice()};
  }
  $('#relationScope').hidden=!chosen;
- if(chosen)$('#relationScope').textContent=`${bothNames(chosen)} 직계 · 관계 ${shown.length}건 (전체 ${book.relations.length}건)`;
+ if(chosen)$('#relationScope').textContent=`${bothNames(chosen,headScriptMode)} 직계 · 관계 ${shown.length}건 (전체 ${book.relations.length}건)`;
  // 배우자 관계에는 혼인 순서(본처·후처)를, 부모-자녀 관계에는 입양 여부를 정하는 칸을 둡니다.
  // 본처·후처는 양자처럼 체크 하나로 정합니다. 체크하지 않으면 본처, 체크하면 후처이고,
  // 후처가 여럿이면 등록한 순서대로 섭니다. 예전에 둘째·셋째로 정한 기록은 후처로 읽힙니다.
@@ -4804,7 +4889,7 @@ function renderLoose(){
  box.innerHTML=`<div class="loose-head"><strong>${items.length?`⚠ 이어지지 않은 사람 ${items.length}명`:'이어지지 않은 사람 없음'}</strong>`
   +`<button type="button" class="secondary" data-loose-toggle>${closed?'펼치기':'접기'}</button></div>`
   +(closed?'':`<p class="muted">부모나 배우자와 이어지지 않아 가계도에서 따로 떨어진 사람입니다. 족보 원본과 맞춰 이어 주십시오.</p>`
-  +items.map((item,i)=>`<div class="loose-row"><span><b>${esc(bothNames(item.person))}</b> · ${item.person.generation}세대 · ${esc(item.why)}</span>`
+  +items.map((item,i)=>`<div class="loose-row"><span><b>${esc(bothNames(item.person,headScriptMode))}</b> · ${item.person.generation}세대 · ${esc(item.why)}</span>`
    +`<span class="loose-actions"><button type="button" data-loose-link="${i}">${WORD[item.kind]}</button>`
    +(item.line?`<button type="button" class="secondary" data-loose-done="${i}" title="기록 칸에서 이 표시를 지웁니다">고쳤음</button>`
      :`<button type="button" class="secondary" data-loose-hide="${i}" title="일부러 따로 둔 사람이면 이 PC의 목록에서 숨깁니다">목록에서 숨기기</button>`)
@@ -4865,7 +4950,7 @@ function directLine(id){
 // that was picked — so a new person can be entered or an existing one chosen.
 // Choosing someone in the box narrows the list to them at once.
 const sourcePicker=makePersonPicker($('#relationForm .person-picker'),{
- pool:()=>book?inBookOrder(book.persons):[],mode:()=>scriptMode,onPick:()=>renderRelations(),
+ pool:()=>book?inBookOrder(book.persons):[],mode:()=>headScriptMode,onPick:()=>renderRelations(),
  hint:()=>$('#search').value});
 $('#relationForm').onsubmit=e=>{
  e.preventDefault();
@@ -5757,7 +5842,7 @@ function download(path){const a=document.createElement('a');a.href='/api'+path;a
 $('#exportOpen').onclick=run(async()=>{
  const all=await api('/books');
  if(!all.length){message('내보낼 족보가 없습니다. 먼저 족보를 만들어 주십시오.','error');return;}
- $('#exportBook').innerHTML=all.map(b=>`<option value="${b.id}">${esc(scriptText(b.title))} · ${b.people}명</option>`).join('');
+ $('#exportBook').innerHTML=all.map(b=>`<option value="${b.id}">${esc(headScriptText(b.title))} · ${b.people}명</option>`).join('');
  if(book)$('#exportBook').value=String(book.id);
  $('#exportDialog').showModal();
 });
@@ -5829,7 +5914,7 @@ $('#importBackups').ontoggle=async()=>{
  list.innerHTML='<p class="muted">읽는 중…</p>';
  let backups=[];
  try{backups=await api('/backups');}catch(err){list.innerHTML=`<p class="form-error">${esc(err.message)}</p>`;return;}
- list.innerHTML=backups.length?backups.map(b=>`<button type="button" class="link-button" data-backup="${esc(b.name)}">${esc(scriptText(b.title))} · ${esc(b.time)}</button>`).join('')
+ list.innerHTML=backups.length?backups.map(b=>`<button type="button" class="link-button" data-backup="${esc(b.name)}">${esc(headScriptText(b.title))} · ${esc(b.time)}</button>`).join('')
   :'<p class="muted">백업이 없습니다. 기존 족보에 반영하거나 족보를 지우면, 그 직전의 족보가 저절로 저장되어 여기에 나옵니다.</p>';
  list.querySelectorAll('[data-backup]').forEach(button=>button.onclick=async()=>{
   $('#importFile').value='';importError('');
@@ -5895,7 +5980,7 @@ async function paintImport(f){
  let all=[];
  try{all=await api('/books');}catch{}
  $('#importTarget').innerHTML='<option value="">반영할 족보를 고르십시오</option>'
-  +all.map(b=>`<option value="${b.id}">${esc(scriptText(b.title))} · ${b.people}명</option>`).join('');
+  +all.map(b=>`<option value="${b.id}">${esc(headScriptText(b.title))} · ${b.people}명</option>`).join('');
  $('#importTarget').value=importPlan?String(importPlan.id):'';
  $('#importPreview').hidden=false;
  paintImportMode();
@@ -5950,8 +6035,8 @@ function importPlanHTML(plan,title){
  if(plan.erased.length)sentences.push(`지워지는 내용은 ${plan.erased.length}건입니다.`);
  if(plan.same)sentences.push(`나머지 ${plan.same}명은 그대로입니다.`);
  const nothing=!plan.added.length&&!plan.changed.length&&!plan.erased.length&&!plan.links_added&&!plan.links_removed;
- html+=`<p class="import-summary">이 파일을 「${esc(scriptText(title))}」에 반영하면 다음과 같이 바뀝니다. ${sentences.join(' ')}</p>`;
- if(nothing)html='<p class="import-summary">이 파일과 「'+esc(scriptText(title))+'」의 내용이 같아서, 반영해도 바뀌는 내용이 없습니다.</p>';
+ html+=`<p class="import-summary">이 파일을 「${esc(headScriptText(title))}」에 반영하면 다음과 같이 바뀝니다. ${sentences.join(' ')}</p>`;
+ if(nothing)html='<p class="import-summary">이 파일과 「'+esc(headScriptText(title))+'」의 내용이 같아서, 반영해도 바뀌는 내용이 없습니다.</p>';
  const lines=[];
  if(plan.added.length)lines.push(`새로 추가되는 사람: ${plan.added.slice(0,limit).map(esc).join(', ')}${plan.added.length>limit?` 외 ${plan.added.length-limit}명`:''}`);
  for(const c of plan.changed.slice(0,limit)){
@@ -5987,7 +6072,7 @@ $('#importSave').onclick=run(async()=>{
   $('#importDialog').close();
   await loadBooks(target.id);
   const done=[r.added?`${r.added}명을 추가했고`:'',r.changed?`${r.changed}명의 기록을 고쳤고`:'',r.erased?`${r.erased}건을 지웠고`:''].filter(Boolean);
-  message(`「${scriptText(target.title)}」에 반영했습니다. ${done.length?done.join(' ').replace(/고$/,'습니다.'):'바뀐 내용은 없습니다.'} 반영 전의 족보는 백업(${r.backup})에 있습니다.`);
+  message(`「${headScriptText(target.title)}」에 반영했습니다. ${done.length?done.join(' ').replace(/고$/,'습니다.'):'바뀐 내용은 없습니다.'} 반영 전의 족보는 백업(${r.backup})에 있습니다.`);
   return;
  }
  const title=$('#importTitle').value.trim();
@@ -6808,8 +6893,8 @@ $('#marriageMove').onclick=async()=>{
  const picked=[...document.querySelectorAll('#marriageChildren input:checked')].map(box=>Number(box.value));
  if(!picked.length){message('옮길 자녀 선택 필요','error');return;}
  const {anchorId,spouseId,mates}=marriageState;
- const names=picked.map(id=>displayName(book.persons.find(p=>p.id===id)).primary).join(', ');
- const spouse=displayName(book.persons.find(p=>p.id===spouseId)).primary;
+ const names=picked.map(id=>displayName(book.persons.find(p=>p.id===id),dialogScriptMode).primary).join(', ');
+ const spouse=displayName(book.persons.find(p=>p.id===spouseId),dialogScriptMode).primary;
  if(!await ask(`${names} — ${spouse}과(와)의 혼인 소생으로 옮김\n\n다른 배우자와의 부모 연결은 끊김 · 기준 인물은 그대로 부모`,'옮기기'))return;
  try{
   await busy($('#marriageMove'),'옮기는 중…',async()=>{
