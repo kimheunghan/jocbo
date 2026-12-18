@@ -1708,7 +1708,7 @@ function lineName(person,surname){
 function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<b class="thin-one">一</b>')
  .replace(/&#\d+;|\d+/g,m=>m[0]==='&'?m:`<b class="${m.length<=2?'num-across':'num-upright'}">${m}</b>`);}
 // ── 족보책 글자 모양: 드래그한 구간만 글자 크기·자간·굵게 (2026-12-17 사장님: 아래한글 기능처럼) ──
-// 사람마다 book_style 칸에 JSON으로 둡니다: {"h:n":{"t":글,"r":[[시작,끝,크기,자간%,굵게],…],"l":줄간격%,"e":[엔터],"j":[붙인 줄],"s":[넣은 공백],"x":[지운 공백]}}.
+// 사람마다 book_style 칸에 JSON으로 둡니다: {"h:n":{"t":글,"r":[[시작,끝,크기,자간%,굵게,줄간격%],…],"l":칸 전체의 줄간격%,"e":[엔터],"j":[붙인 줄],"s":[넣은 공백],"x":[지운 공백]}}.
 // 열쇠는 h(한자)·k(한글 보기) + 칸(b 생, d 졸, n 기록, s0… 배우자). 두 보기는 글과 글자 수가 서로 달라
 // 자리를 따로 적고, 편집할 때 scriptPairs로 짝을 찾아 서로 맞춥니다. 자리는 빈칸과 줄바꿈을 뺀 글자 수로 세어 [기록 항목마다 줄바꿈]을 켜고 꺼도 그대로입니다.
 // 크기 0은 원래 크기라는 뜻입니다.
@@ -1742,24 +1742,23 @@ function styleKept(person,key,bare){
  if(key[0]==='s'&&kept?.t!==bare)kept=Object.entries(all).find(([name,one])=>name.startsWith(runKey('s'))&&one?.t===bare)?.[1]||kept;
  return kept||null;
 }
-// 줄간격은 아래한글처럼 문단(한 칸) 전체의 것입니다. 0은 원래 줄간격.
-function lineOn(person,key,text){
- const line=Number(styleKept(person,key,bareText(text))?.l)||0;
- return line?Math.min(RUN_LINE[1],Math.max(RUN_LINE[0],line)):0;
-}
+// 줄간격은 드래그한 줄에만 듭니다(2026-12-18 사장님: 몇 줄만 드래그했는데 기록 전체가 넓어짐). 칸의 모든 글자가 같은
+// 줄간격이면 l 하나로 적습니다: 12.7에서 저장한 모양도 이것이라 그대로 나옵니다. 0은 원래 줄간격.
+const lineKept=value=>{const line=Number(value)||0;return line?Math.min(RUN_LINE[1],Math.max(RUN_LINE[0],line)):0;};
 function runsOn(person,key,text){
  const bare=bareText(text),kept=styleKept(person,key,bare);
- if(!kept||!Array.isArray(kept.r)||!bare)return null;
+ const line=lineKept(kept?.l);
+ if(!kept||!Array.isArray(kept.r)&&!line||!bare)return null;
  const old=String(kept.t||''),chars=Array.from({length:bare.length},()=>null);
  let pre=0,post=0;
  const short=Math.min(old.length,bare.length);
  while(pre<short&&old[pre]===bare[pre])pre++;
  while(post<short-pre&&old[old.length-1-post]===bare[bare.length-1-post])post++;
  const shift=bare.length-old.length,tail=old.length-post,alike=pre+post>=old.length*0.3;
- if(key[0]==='s'&&!alike)return null;
- for(const run of kept.r){
+ if(key[0]==='s'&&!alike)return line?chars.fill([0,0,0,line]):null;
+ for(const run of kept.r||[]){
   if(!Array.isArray(run))continue;
-  const [s,e,size,gap,bold]=run.map(v=>Number(v)||0);
+  const [s,e,size,gap,bold,own]=run.map(v=>Number(v)||0);
   let from=s,to=e;
   if(old!==bare){
    if(s<=0&&e>=old.length){from=0;to=bare.length;}
@@ -1774,12 +1773,15 @@ function runsOn(person,key,text){
     else{from=s<=pre?s:pre;to=e>=tail?e+shift:bare.length-post;}
    }
   }
-  const look=[size?Math.min(sizeRange(key)[1],Math.max(sizeRange(key)[0],size)):0,Math.min(RUN_GAP[1],Math.max(RUN_GAP[0],gap)),bold?1:0];
+  const look=[size?Math.min(sizeRange(key)[1],Math.max(sizeRange(key)[0],size)):0,Math.min(RUN_GAP[1],Math.max(RUN_GAP[0],gap)),bold?1:0,lineKept(own)];
   for(let i=Math.max(0,from);i<Math.min(bare.length,to);i++)chars[i]=look;
  }
+ if(line)chars.forEach((look,i)=>{if(!look?.[3])chars[i]=[look?.[0]||0,look?.[1]||0,look?.[2]||0,line];});
  return chars.some(Boolean)?chars:null;
 }
-const sameLook=(a,b)=>String(a||[0,0,0])===String(b||[0,0,0]);
+// 글자 모양은 [크기,자간,굵게,줄간격]. sameFont는 줄간격을 빼고 견줍니다.
+const fullLook=look=>[0,1,2,3].map(i=>look?.[i]||0);
+const sameLook=(a,b)=>String(fullLook(a))===String(fullLook(b)),sameFont=(a,b)=>String(fullLook(a).slice(0,3))===String(fullLook(b).slice(0,3));
 function lookCSS([size,gap,bold],line=0){
  return (size?`font-size:${size+textStep()}px;${line?'':`line-height:${size<=10?1.35:1.28};`}`:'')+(gap?`letter-spacing:${gap/100}em;`:'')+(bold?'font-weight:700;color:#1f241f;':'');
 }
@@ -1817,26 +1819,37 @@ function namePiece(person,key,tag,text){
 }
 // 족보책의 한 칸(생·졸·기록·배우자). 칸 전체가 같은 모양이면 칸 자체에, 아니면 구간마다 입힙니다.
 function bookPiece(person,key,text,cls=''){
- const chars=runsOn(person,key,text),line=lineOn(person,key,text),spots=breaksOn(person,key,text),{e,j,s,x}=spots,spread=line?`line-height:${line/100};`:'',open=style=>`<span data-run="${key}"${cls?` class="${cls}"`:''}${style?` style="${style}"`:''}>`;
- const same=!chars||chars.every(look=>sameLook(look,chars[0])),whole=same&&chars?lookCSS(chars[0],line):'';
- if(same&&!SPOTS.some(one=>spots[one].length))return open(whole+spread)+evenText(text)+'</span>';
+ const chars=runsOn(person,key,text),lines=new Set(chars?.map(look=>look?.[3]||0)),mixed=lines.size>1,line=mixed?0:[...lines][0]||0,spots=breaksOn(person,key,text),{e,j,s,x}=spots,spread=line?`line-height:${line/100};`:'',open=style=>`<span data-run="${key}"${cls?` class="${cls}"`:''}${style?` style="${style}"`:''}>`;
+ const same=!chars||chars.every(look=>sameFont(look,chars[0])),whole=same&&chars?lookCSS(fullLook(chars[0]),line):'';
+ if(same&&!mixed&&!SPOTS.some(one=>spots[one].length))return open(whole+spread)+evenText(text)+'</span>';
  let out='',piece='',look=null,at=0;
- const put=()=>{if(piece)out+=look&&!sameLook(look,null)?`<b class="look" style="${look[2]?'':'font-weight:inherit;'}${lookCSS(look,line)}">${evenText(piece)}</b>`:evenText(piece);piece='';};
+ // 줄간격이 줄마다 다른 칸: 바탕 줄간격(low)은 가장 좁은 것으로 두고, 그보다 넓은 글자에 제 줄간격을 입힙니다. 바탕이
+ // 넓으면 그보다 좁힌 줄이 좁아지지 않습니다. 드래그하지 않은 줄은 전과 같은 폭입니다.
+ const oneFont=mixed&&chars.every(one=>sameFont(one,chars[0])),base=runBase(key),px=one=>(one?.[0]||base)+textStep(),own=one=>one?.[0]?one[0]<=10?1.35:1.28:runLine(key)/100;
+ const ground=oneFont?px(chars[0]):base+textStep(),plain=oneFont?own(chars[0]):runLine(key)/100,low=mixed?Math.min(plain,...[...lines].filter(Boolean).map(one=>one/100)):0;
+ const tall=one=>pxRound((one?.[3]?one[3]/100*Math.max(px(one),ground):Math.max(own(one)*px(one),plain*ground))/px(one));
+ const wrap=(one,html)=>{
+  const font=oneFont?'':lookCSS(fullLook(one),1);
+  return one?.[3]||low<plain||font?`<b class="look" style="${one?.[2]&&!oneFont?'':'font-weight:inherit;'}${font}line-height:${tall(one)};">${html}</b>`:html;
+ };
+ const put=()=>{if(piece&&mixed)out+=wrap(look,evenText(piece));else if(piece)out+=look&&!sameFont(look,null)?`<b class="look" style="${look[2]?'':'font-weight:inherit;'}${lookCSS(look,line)}">${evenText(piece)}</b>`:evenText(piece);piece='';};
  for(const unit of String(text).split('')){
   if(/\s/.test(unit)){
    const row=unit==='\n'&&!j.includes(at);
+   // 줄바꿈을 글자와 함께 싸면 다음 줄까지 넓어집니다.
+   if(mixed&&row){if(!x.includes(at)||cls.includes('broken')){put();out+=unit;}continue;}
    if(!x.includes(at)||row&&cls.includes('broken'))piece+=unit==='\n'&&!row?' ':unit;
    continue;
   }
   const rows=e.filter(one=>one===at).length;
-  if(rows){put();out+='<br>'.repeat(rows);}
+  if(rows){put();const empty='<br>'.repeat(rows);out+=mixed&&rows>1&&low<plain?wrap(null,empty):empty;}
   const rooms=s.filter(one=>one===at).length;
   if(rooms){put();out+=ROOM.repeat(rooms);}
-  if(!same&&!sameLook(chars[at],look)){put();look=chars[at];}
+  if(mixed?!sameLook(chars[at],look):!same&&!sameFont(chars[at],look)){put();look=chars[at];}
   piece+=unit;at++;
  }
  put();
- return open(whole+spread)+out+'</span>';
+ return open(mixed?(oneFont?lookCSS(fullLook(chars[0]),1):'')+(low<plain||oneFont&&chars[0]?.[0]?`line-height:${low};`:''):whole+spread)+out+'</span>';
 }
 function personEntry(person,spouses,surname,adopted=adoptedIds()){
  const hangul=scriptMode==='hangul';
@@ -2248,6 +2261,45 @@ async function measureBookEntries(htmls){
 const entryCuts=new Map();
 // 이어진 장의 첫 줄도 보통 기록처럼 장 오른쪽 선에서 띄웁니다(2026-12-13 사장님: 선에 붙어 보임).
 const BOOK_RUN_PAD=4;
+// 한 기록에서 줄마다의 자리(기록 오른쪽 끝에서 떨어진 거리). scale은 화면 배율입니다.
+function entryRows(one,scale=1){
+ const box=one.getBoundingClientRect();
+ const lines=[];
+ const walk=document.createTreeWalker(one,NodeFilter.SHOW_TEXT);
+ for(let node;(node=walk.nextNode());){
+  const range=document.createRange();range.selectNodeContents(node);
+  // 한 칸에 가로로 넣은 숫자(23)는 상자가 좁고 줄 가운데에서 비켜 있어 줄 자리를 셀 때 뺍니다.
+  if(node.parentElement.classList.contains('num-across'))continue;
+  for(const r of range.getClientRects())if(r.width)lines.push((box.right-(r.left+r.right)/2)/scale);
+ }
+ // 줄은 가운데 자리로 가립니다. 글자 상자(15px)가 줄 간격(13.5px)보다 넓어 이웃 줄 상자가
+ // 겹치므로, 상자 끝으로 줄 사이를 찾으면 줄 한가운데를 자름(2026-12-13 사장님 창).
+ // 한 줄 안에서도 한자·한글·숫자 조각의 가운데가 3~5px씩 달라, 줄 간격(13.5px 이상)의 절반보다
+ // 가까운 조각은 한 줄로 묶습니다.
+ lines.sort((a,b)=>a-b);
+ const rows=[];
+ for(const c of lines){const last=rows[rows.length-1];if(last&&c-last.lo<=7)last.hi=c;else rows.push({lo:c,hi:c});}
+ return rows;
+}
+function cutsFrom(rows,width,room){
+ // 장마다 들어갈 만큼 줄을 채우고, 두 줄 사이의 한가운데에서 끊어 다음 줄부터 다음 장에 싣습니다.
+ // 이어진 장은 오른쪽 여백(BOOK_RUN_PAD)만큼 덜 싣습니다.
+ const cuts=[0];
+ while(width-cuts[cuts.length-1]+(cuts.length>1?BOOK_RUN_PAD:0)>room){
+  const from=cuts[cuts.length-1],fits=from?room-BOOK_RUN_PAD:room;
+  let cut=0;
+  for(let j=0;j+1<rows.length;j++){
+   const mid=Math.floor((rows[j].hi+rows[j+1].lo)/2);
+   if(mid-from>fits)break;
+   if(rows[j].lo>from)cut=mid;
+  }
+  cuts.push(cut>from+room/4?cut:from+fits);
+ }
+ return cuts;
+}
+// 이어 싣는 기록은 이 장에 들 줄만 보이게, 앞뒤 장에 실린 줄은 가립니다.
+const pieceRight=(cuts,piece)=>(piece?BOOK_RUN_PAD:0)-cuts[piece];
+const pieceClip=(cuts,piece)=>`inset(0 ${cuts[piece]}px 0 ${piece+1<cuts.length?`calc(100% - ${cuts[piece+1]}px)`:'0px'})`;
 async function measureBookCuts(htmls,room){
  const unknown=[...new Set(htmls)].filter(html=>!entryCuts.has(html)&&(knownWidth(html)||0)>room);
  if(!unknown.length)return;
@@ -2259,36 +2311,7 @@ async function measureBookCuts(htmls,room){
  await document.fonts.ready;
  document.body.append(probe);
  probe.querySelectorAll('[data-book-person]').forEach((one,index)=>{
-  const box=one.getBoundingClientRect(),width=Math.ceil(box.width);
-  const lines=[];
-  const walk=document.createTreeWalker(one,NodeFilter.SHOW_TEXT);
-  for(let node;(node=walk.nextNode());){
-   const range=document.createRange();range.selectNodeContents(node);
-   // 한 칸에 가로로 넣은 숫자(23)는 상자가 좁고 줄 가운데에서 비켜 있어 줄 자리를 셀 때 뺍니다.
-   if(node.parentElement.classList.contains('num-across'))continue;
-   for(const r of range.getClientRects())if(r.width)lines.push(box.right-(r.left+r.right)/2);
-  }
-  // 줄은 가운데 자리로 가립니다. 글자 상자(15px)가 줄 간격(13.5px)보다 넓어 이웃 줄 상자가
-  // 겹치므로, 상자 끝으로 줄 사이를 찾으면 줄 한가운데를 자름(2026-12-13 사장님 창).
-  // 한 줄 안에서도 한자·한글·숫자 조각의 가운데가 3~5px씩 달라, 줄 간격(13.5px 이상)의 절반보다
-  // 가까운 조각은 한 줄로 묶습니다.
-  lines.sort((a,b)=>a-b);
-  const rows=[];
-  for(const c of lines){const last=rows[rows.length-1];if(last&&c-last.lo<=7)last.hi=c;else rows.push({lo:c,hi:c});}
-  // 장마다 들어갈 만큼 줄을 채우고, 두 줄 사이의 한가운데에서 끊어 다음 줄부터 다음 장에 싣습니다.
-  // 이어진 장은 오른쪽 여백(BOOK_RUN_PAD)만큼 덜 싣습니다.
-  const cuts=[0];
-  while(width-cuts[cuts.length-1]+(cuts.length>1?BOOK_RUN_PAD:0)>room){
-   const from=cuts[cuts.length-1],fits=from?room-BOOK_RUN_PAD:room;
-   let cut=0;
-   for(let j=0;j+1<rows.length;j++){
-    const mid=Math.floor((rows[j].hi+rows[j+1].lo)/2);
-    if(mid-from>fits)break;
-    if(rows[j].lo>from)cut=mid;
-   }
-   cuts.push(cut>from+room/4?cut:from+fits);
-  }
-  entryCuts.set(unknown[index],cuts);
+  entryCuts.set(unknown[index],cutsFrom(entryRows(one),Math.ceil(one.getBoundingClientRect().width),room));
  });
  probe.remove();
 }
@@ -2579,12 +2602,11 @@ async function makeBook(people,add,cancelled=()=>false){
      .map(({p,piece})=>{
       any=true;
       const html=entryHTML.get(p.id),cuts=entryCuts.get(html);
-      // 이어 싣는 기록은 이 장에 들 줄만 보이게, 앞뒤 장에 실린 줄은 가립니다.
       const style=cuts&&cuts.length>1
-       ?`right:${(piece?BOOK_RUN_PAD:0)-cuts[piece]}px;clip-path:inset(0 ${cuts[piece]}px 0 ${piece+1<cuts.length?`calc(100% - ${cuts[piece+1]}px)`:'0px'})`
+       ?`right:${pieceRight(cuts,piece)}px;clip-path:${pieceClip(cuts,piece)}`
        :`right:${at.get(p.id)-sheet*room}px`;
       if(linked&&!piece)here.push([linked,p.id]);
-      const placed=html.replace('<section class="genealogy-person"',`<section class="genealogy-person placed" style="${style}"`);
+      const placed=html.replace('<section class="genealogy-person"',`<section class="genealogy-person placed"${cuts&&cuts.length>1?` data-piece="${piece}"`:''} style="${style}"`);
       return linked&&!piece&&roomForLink(p,surname,adopted)?placed.replace(/<\/section>$/,`<small class="book-link" data-run="q" data-link="${linked}" style="${linkCSS(p)}"></small></section>`):placed;
      }).join('');
     rows.push(`<section class="genealogy-generation"><h3>${scriptMode==='hangul'?evenText(generation+'세'):hanjaNumber(generation)+'世'}</h3><div class="genealogy-entries">${entries}</div></section>`);
@@ -2769,16 +2791,52 @@ function paintBookStyle(people,held){
   fresh.innerHTML=bookEntryOf(person);
   bookSections(person.id).forEach(section=>{const link=section.querySelector('.book-link');section.innerHTML=fresh.firstElementChild.innerHTML;if(link){link.style.cssText=linkCSS(person);section.append(link);}const sheet=section.closest('.book-sheet');if(sheet)sheet.dataset.touched='1';});
  }
+ fitNow(people);
  if(held.length)bookHold(held);
  bookKept=null;
  relayoutLater();
 }
+// 쪽을 다시 나누기 전까지(큰 족보는 몇 초) 보이는 모습: 폭이 달라진 기록의 자르는 자리를 다시 맞추고 왼쪽 기록을
+// 밀어냅니다. 전에는 그동안 장 끝의 줄이 반쪽만 보이고 옆 기록과 글자가 겹쳤습니다(2026-12-18 사장님).
+// 보이는 장과 그 앞뒤 장만 맞춥니다. 나머지는 쪽을 다시 나눌 때 제자리에 놓입니다.
+function fitNow(people){
+ const seen=one=>{const r=one?.getBoundingClientRect();return !!r&&r.bottom>-1500&&r.top<innerHeight+1500;};
+ const rows=new Set(people.flatMap(person=>bookSections(person.id)).filter(one=>seen(one.closest('.book-group'))&&seen(one.closest('.book-sheet'))).map(one=>one.closest('.genealogy-entries')));
+ for(const row of rows){
+  if(!row)continue;
+  const scale=row.getBoundingClientRect().width/row.offsetWidth||1,room=Math.floor(row.clientWidth);
+  const all=[...row.querySelectorAll('.genealogy-person.placed')].map(one=>{
+   one.dataset.right??=parseFloat(one.style.right)||0;
+   return {one,piece:one.dataset.piece,right:Number(one.dataset.right),width:Math.ceil(one.getBoundingClientRect().width/scale-.01)};
+  }).map(it=>{
+   if(it.piece===undefined)return it;
+   const piece=Number(it.piece),cuts=cutsFrom(entryRows(it.one,scale),it.width,room),gone=piece>=cuts.length;
+   return {...it,cuts,gone,order:0,right:gone?0:pieceRight(cuts,piece),end:gone?0:(piece?BOOK_RUN_PAD:0)-cuts[piece]+(cuts[piece+1]??it.width)};
+  }).sort((a,b)=>(a.order??a.right)-(b.order??b.right));
+  let reach=0;
+  for(const it of all){
+   let clip='';
+   if(it.cuts){clip=it.gone?'inset(0 0 0 100%)':it.cuts.length>1?pieceClip(it.cuts,Number(it.piece)):'';reach=Math.max(reach,it.end);}
+   else{
+    it.right=Math.max(it.right,reach);reach=it.right+it.width;
+    if(reach>room){
+     // 이 장에 다 들지 않으면 온전한 줄까지만 보입니다.
+     const at=entryRows(it.one,scale);
+     let keep=0;
+     for(let i=0;i+1<at.length;i++){const mid=Math.floor((at[i].hi+at[i+1].lo)/2);if(it.right+mid<=room)keep=mid;}
+     clip=`inset(0 0 0 calc(100% - ${keep}px))`;
+    }
+   }
+   it.one.style.right=it.right+'px';it.one.style.clipPath=clip;
+  }
+ }
+}
 // 한자 보기와 한글 보기는 편집을 함께 가집니다(2026-12-17 사장님: 동기화). 한쪽에서 바꾼 것만 다른 쪽의 짝이 되는
 // 글자에 옮깁니다. 글이 서로 달라(志煥(지환) ↔ 지환, 十五日 ↔ 15일) 글자의 짝을 먼저 찾습니다.
-function putBookStyle(person,styles,key,text,runs,line,spots){
- const look=()=>({chars:runsOn(person,key,text)||[],line:lineOn(person,key,text),spots:breaksOn(person,key,text)});
+function putBookStyle(person,styles,key,text,runs,spots){
+ const look=()=>({chars:runsOn(person,key,text)||[],spots:breaksOn(person,key,text)});
  const was=look();
- writeBookStyle(person,styles,key,text,runs,line,spots);
+ writeBookStyle(person,styles,key,text,runs,spots);
  if(key==='q')return;
  if(!hanjaReadings||!bookEntryOf)return;
  const now=look(),mine=scriptMode;
@@ -2791,8 +2849,13 @@ function putBookStyle(person,styles,key,text,runs,line,spots){
   const back=hanjaHere?pair.hanjaOf:pair.hangulOf,spotOf=hanjaHere?pair.hangulSpot:pair.hanjaSpot;
   const kept=runsOn(person,key,other)||[],chars=Array.from({length:other.length},(_,i)=>{
    const from=back[i];
-   return from>=0&&!sameLook(was.chars[from],now.chars[from])?now.chars[from]:kept[i];
+   if(!(from>=0)||sameLook(was.chars[from],now.chars[from]))return kept[i];
+   const before=fullLook(was.chars[from]),after=fullLook(now.chars[from]),mineKept=fullLook(kept[i]);
+   return after.map((value,n)=>value===before[n]?mineKept[n]:value);
   });
+  // 칸 전체의 줄간격을 바꿨으면 짝이 없는 글자도 함께 바꿉니다.
+  const lineOf=chars=>{const all=new Set(Array.from({length:text.length},(_,i)=>chars[i]?.[3]||0));return all.size===1?[...all][0]:-1;},line=lineOf(now.chars);
+  if(line>=0&&line!==lineOf(was.chars))chars.forEach((one,i)=>{chars[i]=[...fullLook(one).slice(0,3),line];});
   const places=breaksOn(person,key,other);
   for(const one of SPOTS)for(const at of new Set([...was.spots[one],...now.spots[one]])){
    const to=spotOf[at],count=list=>list.filter(v=>v===at).length;
@@ -2802,16 +2865,16 @@ function putBookStyle(person,styles,key,text,runs,line,spots){
     else if(places[one].includes(to))places[one].splice(places[one].indexOf(to),1);
    }
   }
-  writeBookStyle(person,bookStyleOf(person),key,other,runsFrom(chars),now.line===was.line?lineOn(person,key,other):now.line,places);
+  writeBookStyle(person,bookStyleOf(person),key,other,runsFrom(chars),places);
  }finally{scriptMode=mine;}
 }
-// 글자마다의 모양을 [시작,끝,크기,자간,굵게] 구간으로 모읍니다.
+// 글자마다의 모양을 [시작,끝,크기,자간,굵게,줄간격] 구간으로 모읍니다. 줄간격이 원래대로면 적지 않습니다.
 function runsFrom(chars){
  const runs=[];
  chars.forEach((look,i)=>{
   if(sameLook(look,null))return;
-  const last=runs[runs.length-1];
-  if(last&&last[1]===i&&sameLook(last.slice(2),look))last[1]=i+1;else runs.push([i,i+1,...look]);
+  const last=runs[runs.length-1],[size,gap,bold,line]=fullLook(look);
+  if(last&&last[1]===i&&sameLook(last.slice(2),look))last[1]=i+1;else runs.push([i,i+1,size,gap,bold,...(line?[line]:[])]);
  });
  return runs;
 }
@@ -2868,7 +2931,12 @@ function scriptPairs(hanja,hangul){
  pairCache.set(name,pair);
  return pair;
 }
-function writeBookStyle(person,styles,key,text,runs,line,spots){
+function writeBookStyle(person,styles,key,text,runs,spots){
+ // 칸의 모든 글자가 같은 줄간격이면 l 하나로 적습니다.
+ const chars=Array(text.length).fill(null);
+ for(const [from,to,...look] of runs)chars.fill(look,from,to);
+ const same=chars[0]?.[3]||0,line=same&&chars.every(look=>look?.[3]===same)?same:0;
+ if(line)runs=runsFrom(chars.map(look=>look.slice(0,3)));
  const put=SPOTS.filter(one=>spots[one].length);
  if(runs.length||line||put.length)styles[runKey(key)]={t:text,r:runs,...(line?{l:line}:{}),...Object.fromEntries(put.map(one=>[one,spots[one].sort((a,b)=>a-b)]))};
  else delete styles[runKey(key)];
@@ -2972,13 +3040,7 @@ function typeAtCaret(what){
  else if(at>0&&!x.includes(at)&&naturalSpace(part,at))x.push(at);
  else{hint(EDIT_ELSEWHERE);return;}
  $('#message.passing')&&message('');
- const runs=[];
- (chars||[]).forEach((look,i)=>{
-  if(sameLook(look,null))return;
-  const last=runs[runs.length-1];
-  if(last&&last[1]===i&&sameLook(last.slice(2),look))last[1]=i+1;else runs.push([i,i+1,...look]);
- });
- putBookStyle(person,bookStyleOf(person),key,text,runs,lineOn(person,key,text),spots);
+ putBookStyle(person,bookStyleOf(person),key,text,runsFrom(chars||[]),spots);
  if((person.book_style||'')===was)return;
  styleUndo.push({book:book.id,was:new Map([[person.id,was]])});
  if(styleUndo.length>200)styleUndo.shift();
@@ -2998,6 +3060,24 @@ function naturalSpace(part,at){
  for(const unit of part.textContent)if(/\s/.test(unit)){if(seen===at&&unit!==ROOM)return true;}else if(++seen>at)return false;
  return false;
 }
+// 줄간격은 줄의 것이라, 한 줄에서 몇 글자만 드래그했어도 그 줄 전체에 듭니다. 드래그한 자리가 든 줄의 처음과 끝.
+function wholeRows({id,key,nth,section,from,to}){
+ const part=(section?.isConnected?section:bookSections(id)[nth||0])?.querySelector(`[data-run="${key}"]`);
+ if(!part)return [from,to];
+ const spots=[],walk=document.createTreeWalker(part,NodeFilter.SHOW_TEXT);
+ for(let node;(node=walk.nextNode());)for(let i=0;i<node.data.length;i++)if(!/\s/.test(node.data[i]))spots.push([node,i]);
+ const sheet=part.closest('.genealogy-entries'),scale=sheet?sheet.getBoundingClientRect().width/sheet.offsetWidth||1:1,range=document.createRange();
+ const box=([node,i])=>{range.setStart(node,i);range.setEnd(node,i+1);const r=range.getBoundingClientRect();return {x:(r.left+r.right)/2,y:(r.top+r.bottom)/2};};
+ // 바로 다음 글자가 아래에 있고 옆으로 벗어나지 않으면 같은 줄입니다. 한 칸에 가로로 쓴 숫자(23)도 같은 줄입니다.
+ const together=i=>{
+  if(spots[i][0]===spots[i+1][0]&&spots[i][0].parentElement.classList.contains('num-across'))return true;
+  const a=box(spots[i]),b=box(spots[i+1]);
+  return b.y>a.y&&Math.abs(b.x-a.x)<=7*scale;
+ };
+ while(from>0&&from<spots.length&&together(from-1))from--;
+ while(to>0&&to<spots.length&&together(to-1))to++;
+ return [from,to];
+}
 function changeBookStyle([what,step]){
  if(!bookEditing)return false;
  const chosen=bookPicked();
@@ -3009,32 +3089,25 @@ function changeBookStyle([what,step]){
  for(const one of picked){
   const person=people.get(one.id),name=one.id+'|'+one.key;
   if(!person)continue;
-  const chars=jobs.get(name)?.chars||Array.from(runsOn(person,one.key,one.text)||Array(one.text.length).fill(null),look=>look?[...look]:[0,0,0]);
+  const chars=jobs.get(name)?.chars||Array.from(runsOn(person,one.key,one.text)||Array(one.text.length).fill(null),look=>fullLook(look));
   if(!jobs.has(name))jobs.set(name,{person,key:one.key,text:one.text,chars,on:new Set()});
-  for(let i=one.from;i<one.to;i++)jobs.get(name).on.add(i);
+  const [from,to]=what==='line'?wholeRows(one):[one.from,one.to];
+  for(let i=from;i<to;i++)jobs.get(name).on.add(i);
  }
  const all=[...jobs.values()],bold=all.every(job=>[...job.on].every(i=>job.chars[i][2]))?0:1;
  const keep=(value,[low,high])=>Math.min(high,Math.max(low,value));
  const was=new Map(all.map(job=>[job.person.id,job.person.book_style||'']));
  for(const {person,key,text,chars,on} of all){
   const base=runBase(key),plain=runLine(key);
-  let line=lineOn(person,key,text);
-  if(what==='line'){line=keep((line||plain)+step,RUN_LINE);if(line===plain)line=0;}
-  else for(const i of on){
+  for(const i of on){
    const look=chars[i];
    if(what==='size'||what==='sizeTo'){// 원래 크기와 같은 숫자를 적으면 원래 크기로(8.25가 8.3으로 보임).
     const now=look[0]||base,size=what==='size'?now+step*PT_PX:ptOf(base+textStep())===step?base:step*PT_PX-textStep(),kept=pxRound(keep(size,sizeRange(key)));look[0]=kept===base?0:kept;}
    else if(what==='gap')look[1]=keep(look[1]+step,RUN_GAP);
+   else if(what==='line'){const line=keep((look[3]||plain)+step,RUN_LINE);look[3]=line===plain?0:line;}
    else look[2]=bold;
   }
-  const runs=[];
-  chars.forEach((look,i)=>{
-   if(sameLook(look,null))return;
-   const last=runs[runs.length-1];
-   if(last&&last[1]===i&&sameLook(last.slice(2),look))last[1]=i+1;else runs.push([i,i+1,...look]);
-  });
-  const styles=bookStyleOf(person);
-  putBookStyle(person,styles,key,text,runs,line,breaksOn(person,key,text));
+  putBookStyle(person,bookStyleOf(person),key,text,runsFrom(chars),breaksOn(person,key,text));
  }
  const changed=[...new Set(all.map(job=>job.person))];
  // 더 바뀌지 않았으면(크기 한계 등) 취소할 것으로 세지 않습니다.
@@ -3122,6 +3195,14 @@ function bookAnchor(picked){
  const frame=$('#view .zoom-scroll'),within=frame?.getBoundingClientRect();
  return (picked[0]&&bookSections(picked[0].id)[picked[0].nth])||(bookCaret&&bookSections(bookCaret.id)[caretRect()?.nth||0])||[...document.querySelectorAll('#view [data-book-person]')].find(one=>{const r=one.getBoundingClientRect();return within&&r.bottom>Math.max(0,within.top)&&r.top<Math.min(innerHeight,within.bottom)&&r.right>within.left&&r.left<within.right;});
 }
+// 쪽을 나누는 사이 다른 글자를 잡았거나 화면을 옮겼으면, 앞서 고친 사람이 아니라 지금 보는 자리를 지킵니다. 전에는 큰
+// 족보에서 멈칫하는 동안 다른 사람을 드래그하면 화면이 몇 장 위나 아래로 밀렸습니다(2026-12-18 사장님, 손님 메일).
+function bookAnchorNow(picked){
+ const within=$('#view .zoom-scroll')?.getBoundingClientRect();
+ const seen=one=>{if(!one||!within)return false;const r=one.getBoundingClientRect();return r.bottom>Math.max(0,within.top)&&r.top<Math.min(innerHeight,within.bottom)&&r.right>within.left&&r.left<within.right;};
+ const now=bookPicked()[0],live=now?.section||(now&&bookSections(now.id)[now.nth]);
+ return [live,picked[0]&&bookSections(picked[0].id)[picked[0].nth],bookCaret&&bookSections(bookCaret.id)[caretRect()?.nth||0]].find(seen)||bookAnchor([]);
+}
 // 단추를 거듭 눌러도 처음 보던 자리로 돌아오게, 기준으로 삼은 사람과 자리를 적어 둡니다. 전에는 누를 때마다 기준이
 // 바뀌어, 체크를 했다 풀었다 하면 화면이 엉뚱한 장으로 밀려났습니다(2026-12-17 사장님). 화면을 움직이면 새로 잡습니다.
 let viewSpot=null;
@@ -3131,14 +3212,16 @@ async function relayoutBook(){
  if(bookCanSwap()){
   const presses=pointerPresses;
   if(picked.length)bookHeld=picked;
-  let used=null;
+  // later: 나누는 사이 새로 드래그한 글자. 장을 갈아 끼우면 풀리므로 다시 잡습니다.
+  let used=null,later=null;
   const done=await swapBook(()=>{
    const frame=$('#view .zoom-scroll'),box=frame.getBoundingClientRect(),kept=viewSpot;
    if(!picked.length&&!bookCaret&&kept&&kept.book===book&&kept.zoom===zoomNow()&&kept.left===frame.scrollLeft&&kept.down===frame.scrollTop){
     used=kept;
     return kept.id?{id:kept.id,nth:kept.nth,right:box.left+kept.right,top:box.top+kept.top}:null;
    }
-   const one=bookAnchor(picked);
+   if(presses!==pointerPresses)later=bookPicked().map(it=>({...it,nth:it.nth??Math.max(0,bookSections(it.id).indexOf(it.section))}));
+   const one=bookAnchorNow(picked);
    if(!one){used={id:0};return null;}
    const id=Number(one.dataset.bookPerson),r=one.getBoundingClientRect(),nth=bookSections(id).indexOf(one);
    used={id,nth,right:r.right-box.left,top:r.top-box.top};
@@ -3148,6 +3231,7 @@ async function relayoutBook(){
   const held=$('#view .zoom-scroll');
   viewSpot=picked.length||bookCaret||!used||!held?null:{...used,book,zoom:zoomNow(),left:held.scrollLeft,down:held.scrollTop};
   if(picked.length&&presses===pointerPresses)bookHold(picked);
+  else if(later?.length)bookHold(later);
   paintCaret();
   return;
  }
