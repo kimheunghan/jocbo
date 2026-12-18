@@ -1,1 +1,1 @@
-{"version":"2026.12.7","url":"https://jocbo.pages.dev/download/store-v2026.12.7/jocbo-setup.exe","sha256":"ea4d82e92870571504740516ff3372badbf7123d8c955fb530f620a51752237c","notes":"족보책에서 글자 크기·자간·줄간격·굵게를 바꾸는 편집 기능과, 이름 밑의 이어지는 쪽 번호를 넣었습니다."}
+{"version":"2026.12.8","url":"https://jocbo.pages.dev/download/store-v2026.12.8/jocbo-setup.exe","sha256":"1652836e1e211d88a1fd6f7ada6972742748187b8cb90591bb0d5ab3a7ca01a6","notes":"족보책 편집에서 줄간격이 드래그한 줄에만 들고, 글자를 고친 뒤 화면이 다른 장으로 이동하거나 글자가 겹쳐 보이던 것을 고쳤습니다."}
