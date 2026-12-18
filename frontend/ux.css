@@ -937,10 +937,10 @@ body.view-full.book-editing .zoom-scroll {
   -webkit-user-drag: none;
 }
 
+/* 끄는 동안은 포인터를 이 틀이 잡고 있어 글자 위에서도 이 커서가 보입니다. 커서나 user-select를 책의 글자마다 바꾸면
+   큰 족보에서 끌 때마다 멈칫합니다(2026-12-18 사장님). 글자 선택은 app.js가 막습니다. */
 .zoom-scroll.panning {
   cursor: grabbing;
-  /* Only while a drag is actually under way. */
-  user-select: none;
 }
 
 /* The hairline under the view; the grab area is wider than what is drawn, as
@@ -2883,10 +2883,6 @@ body.view-full .zoom-bar .zoom-script {
 
 .zoom-scroll .traditional-book .genealogy-margin {
   cursor: grab;
-}
-
-.zoom-scroll.panning .traditional-book * {
-  cursor: grabbing;
 }
 
 /* A window's title, with its 한글/한자 switch just after it, stays in view

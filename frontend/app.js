@@ -3181,13 +3181,16 @@ async function saveBookStyles(){
  styleSaving=api('/books/'+book.id+'/book-styles','PUT',{styles});
  try{await styleSaving;for(const id in styles)styles[id]?savedStyles.set(Number(id),styles[id]):savedStyles.delete(Number(id));}catch(err){ids.forEach(id=>styleDirty.add(id));throw err;}finally{styleSaving=null;}
 }
+// 쪽을 다시 나누기 전에 기다리는 시간. 단추를 이어 누르는 동안은 기다립니다. 다시 나누는 일은 5천 명에 0.4초, 2만 3천 명에
+// 1초라, 3천 명이 넘으면 무조건 4초를 기다리던 것을 줄였습니다(2026-12-18 사장님: 멈칫함).
+const relayoutRest=()=>{const many=book.persons.length;return many>50000?4000:many>10000?2000:many>3000?1000:300;};
 function relayoutLater(){
  clearTimeout(styleLayoutTimer);
  styleLayoutTimer=setTimeout(()=>{
   if(bookPointerDown){relayoutLater();return;}
   styleLayoutTimer=0;
   if(view==='book'&&!printLayerKind)relayoutBook();
- },book.persons.length>3000?4000:300);
+ },relayoutRest());
 }
 // 같은 분이 여러 장에 실릴 때(다음 묶음의 첫 줄에 되풀이, 긴 기록은 다음 장에 이어짐) 어느 자리인지. 전에는 몇 번째로
 // 나오는지(nth)로만 찾아, 줄간격을 넓혀 실리는 장 수가 달라지면 270쪽에서 69쪽으로 화면이 올라갔습니다(2026-12-18
@@ -3776,7 +3779,7 @@ function bindZoom(key){
    scroll.classList.add('panning');
    // A selection may have begun before this became a drag; drop it.
    const selection=window.getSelection();
-   if(selection)selection.removeAllRanges();
+   if(selection?.rangeCount)selection.removeAllRanges();
    try{scroll.setPointerCapture(event.pointerId);}catch{}
   }
   event.preventDefault();
@@ -3788,6 +3791,8 @@ function bindZoom(key){
   // page itself was scrolled past them.
   if(!document.body.classList.contains('view-full'))window.scrollTo(window.scrollX,pan.page+want-scroll.scrollTop);
  });
+ // 끄는 동안 글자가 선택되지 않게 합니다.
+ scroll.addEventListener('selectstart',event=>{if(pan&&dragged)event.preventDefault();});
  const endPan=()=>{pan=null;scroll.classList.remove('panning');};
  scroll.addEventListener('pointerup',endPan);
  scroll.addEventListener('pointercancel',endPan);
@@ -3806,7 +3811,7 @@ function bindZoom(key){
  const spread=touches=>Math.hypot(touches[0].clientX-touches[1].clientX,touches[0].clientY-touches[1].clientY);
  scroll.addEventListener('touchstart',event=>{
   if(event.touches.length!==2)return;
-  pan=null;scroll.classList.remove('panning');
+  endPan();
   pinch={distance:spread(event.touches)||1,zoom};
  },{passive:true});
  scroll.addEventListener('touchmove',event=>{
