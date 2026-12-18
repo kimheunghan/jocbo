@@ -13,10 +13,10 @@ database_id = "4cbe9445-3460-4762-b73c-4b062fec0add"
 
 # 라이선스 서버(lib/license.js) 설정. 비밀값(PADDLE_API_KEY, PADDLE_WEBHOOK_SECRET,
 # MAIL_URL, MAIL_SECRET)은 여기 두지 않고 `npx wrangler pages secret put 이름 --project-name jocbo` 로 넣습니다.
-# 실제 사이트: Paddle Live 심사가 끝나기 전까지 PADDLE_PRICES 를 비워 두어 Paddle 키는 만들지 않습니다.
+# 실제 사이트: Paddle Live 가격 ID(2026-12-19부터). 우리의 족보 32,000원, FindInside 29,000원.
 [vars]
 PADDLE_ENV = "live"
-PADDLE_PRICES = "{}"
+PADDLE_PRICES = '{"pri_01ma4wqvzw73scgzx9zd4z3qkd":"jocbo","pri_01ma4wvwgbfz8j58kk4ygcrmbe":"findinside"}'
 LS_PRODUCTS = '{"1420186":"jocbo","1420193":"findinside"}'
 SITE_URL = "https://jocbo.pages.dev"
 
