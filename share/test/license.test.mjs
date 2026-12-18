@@ -269,6 +269,7 @@ test('FindInside 결제: 가격 ID로 알아보고 FIND 키를 FindInside 이름
   assert.ok(text.includes('키를 잃어버리셨다면: https://findinside.netlify.app/license?test=1'));
   assert.ok(text.includes('사용 안내: https://findinside.netlify.app/#howto'));
   assert.ok(text.includes('hung6789@naver.com'));
+  assert.ok(!text.includes('2026.11.10'));
   assert.ok(text.trim().endsWith('흥한소프트(K Software) · FindInside · https://findinside.netlify.app'));
   assert.ok(!text.includes('jocbo'));
 });
@@ -282,6 +283,8 @@ test('족보 메일은 그대로 jocbo 주소, 실제 결제면 FindInside 주�
   assert.ok(text.includes('키를 잃어버리셨다면: https://jocbo.pages.dev/license'));
   assert.ok(text.includes('키를 잃어버리셨다면: https://findinside.netlify.app/license\n'));
   assert.ok(text.includes('사용 안내: https://jocbo.pages.dev/guide/'));
+  // 옛 판(2026.11.9 이하)은 새 키를 알아보지 못하므로, 우리의 족보 키에만 업데이트 안내를 한 번 적습니다.
+  assert.equal(text.split('2026.11.10 이상').length, 2);
 });
 
 test('FindInside 사이트의 키 다시 받기: 미리 묻기(OPTIONS) 허용, FindInside 키만 보냄', async () => {

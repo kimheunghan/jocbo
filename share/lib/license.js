@@ -28,7 +28,8 @@
 
 export const PRODUCTS = {
   jocbo: { name: '우리의 족보 정식판', brand: '우리의 족보', prefix: 'JOCBO', pcs: 2,
-           how: '우리의 족보 프로그램에 로그인한 뒤 오른쪽 위 [정식판]을 누르고, 위 키를 붙여 넣은 뒤 [등록]을 누르십시오.' },
+           how: '우리의 족보 프로그램에 로그인한 뒤 오른쪽 위 [정식판으로 전환]을 누르고, 위 키를 붙여 넣은 뒤 [키 등록]을 누르십시오.',
+           note: '키가 등록되지 않으면 프로그램을 최신 판으로 업데이트한 뒤 다시 등록해 주십시오. 새 키는 2026.11.10 이상에서 등록됩니다.' },
   findinside: { name: 'FindInside 라이선스', brand: 'FindInside', prefix: 'FIND', pcs: 2,
                 how: 'FindInside 프로그램의 라이선스 입력 칸에 위 키를 붙여 넣고 등록하십시오.',
                 // 메일 속 링크는 FindInside 사이트로 (jocbo 상품은 SITE_URL 을 씁니다).
@@ -114,6 +115,8 @@ function keyMail(env, rows, again = false) {
   const lines = rows.map(r => `${PRODUCTS[r.product]?.name || r.product}: ${r.key}`
     + (orders.length > 1 && TXN.test(r.txn || '') ? ` (주문 번호 ${r.txn})` : ''));
   const hows = [...new Set(rows.map(r => PRODUCTS[r.product]?.how).filter(Boolean))];
+  // Paddle 로 산 키(JOCBO-…)는 옛 판이 알아보지 못합니다(2026.11.9 이하는 Lemon Squeezy 에 직접 물음).
+  const notes = [...new Set(rows.filter(r => !LS_KEY.test(r.key)).map(r => PRODUCTS[r.product]?.note).filter(Boolean))];
   const brand = PRODUCTS[rows[0].product]?.brand || '우리의 족보';
   const paddle = orders.length > 0;
   // 상품마다 자기 사이트의 주소를 적습니다. 두 상품을 함께 샀으면 두 곳을 모두 적습니다.
@@ -123,7 +126,7 @@ function keyMail(env, rows, again = false) {
   const text = [
     again ? `${who}요청하신 라이선스 키를 다시 보내 드립니다.` : `${who}구매해 주셔서 감사합니다.`, '',
     '■ 라이선스 키', ...lines, '',
-    '■ 등록 방법', ...hows, '등록할 때는 인터넷 연결이 필요합니다.', '',
+    '■ 등록 방법', ...hows, '등록할 때는 인터넷 연결이 필요합니다.', ...notes, '',
     '■ 이용 안내',
     '・키 하나로 PC 2대까지 사용할 수 있습니다. PC를 옮길 때는 쓰지 않을 PC에서 등록을 해제한 뒤 새 PC에 키를 입력하십시오.',
     '・구매 후 14일 안에 이 메일에 회신하시면 환불해 드립니다.',
