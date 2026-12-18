@@ -311,9 +311,12 @@ test('FindInside 사이트의 키 다시 받기: 미리 묻기(OPTIONS) 허용, 
 test('구매 완료 화면 주소는 FindInside 결제 사이트에만 열림', async () => {
   await hook({ event_type: 'transaction.completed', data: { id: TXN } });
   const ask = origin => licenseApi(new Request(`https://x/api/license/order?txn=${TXN}`, { headers: { origin } }), env, ['license', 'order']);
-  const from = await ask('https://findinside.netlify.app');
-  assert.equal(from.headers.get('access-control-allow-origin'), 'https://findinside.netlify.app');
-  assert.equal((await from.json()).keys.length, 1);
+  for (const origin of ['https://findinside.netlify.app', 'https://findinside.pages.dev']) {
+    const from = await ask(origin);
+    assert.equal(from.headers.get('access-control-allow-origin'), origin);
+    assert.equal((await from.json()).keys.length, 1);
+  }
+  assert.equal((await ask('https://x.findinside.pages.dev')).headers.get('access-control-allow-origin'), null);
   assert.equal((await ask('https://evil.example')).headers.get('access-control-allow-origin'), null);
 });
 

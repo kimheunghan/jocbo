@@ -14,7 +14,7 @@
 //     POST /api/license/activate        {key, name, product} → {activated, instance, product}
 //     POST /api/license/deactivate      {key, instance}
 //     POST /api/license/validate        {key, instance, product} → {valid, product?, detail?}
-//   FindInside 결제 페이지(findinside.netlify.app)도 GET /api/license/order 를 부를 수 있습니다.
+//   FindInside 결제 페이지(findinside.netlify.app, findinside.pages.dev)도 GET /api/license/order 를 부를 수 있습니다.
 //   상품은 결제의 가격 ID(PADDLE_PRICES)로 알아봅니다. customData 는 보지 않습니다.
 //
 // 환경 값 (wrangler.toml [vars] 또는 비밀값):
@@ -403,7 +403,7 @@ async function validate(env, body) {
 // FindInside 사이트가 구매 완료 화면에서 키를 묻고(order), 키 다시 받기(resend)를 부를 수
 // 있게 엽니다. order 는 결제마다 무작위인 거래 번호를, resend 는 산 메일 주소로만 보내므로
 // 다른 사람의 키가 드러나지 않습니다. 등록·해제·확인은 PC 프로그램이 부르므로 열지 않습니다.
-export const CHECKOUT_ORIGINS = ['https://findinside.netlify.app'];
+export const CHECKOUT_ORIGINS = ['https://findinside.netlify.app', 'https://findinside.pages.dev'];
 
 function opened(request, response) {
   const origin = request.headers.get('origin');
