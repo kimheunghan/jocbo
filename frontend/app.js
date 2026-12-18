@@ -1417,8 +1417,7 @@ async function swapBook(anchor){
   bookKept={book,store:bookStore,key:bookKeptKey()};
   bookFillFeet();
   refitZoom();
-  const all=spot?bookSections(spot.id):[],node=all[Math.min(spot?.nth||0,all.length-1)];
-  if(node&&frame){const r=node.getBoundingClientRect();frame.scrollLeft+=r.right-spot.right;frame.scrollTop+=r.top-spot.top;}
+  if(spot&&frame)keepSpot(frame,spot);
   swapped=true;
  }).catch(err=>message(err.message,'error'));
  await bookReady;
@@ -3190,6 +3189,35 @@ function relayoutLater(){
   if(view==='book'&&!printLayerKind)relayoutBook();
  },book.persons.length>3000?4000:300);
 }
+// 같은 분이 여러 장에 실릴 때(다음 묶음의 첫 줄에 되풀이, 긴 기록은 다음 장에 이어짐) 어느 자리인지. 전에는 몇 번째로
+// 나오는지(nth)로만 찾아, 줄간격을 넓혀 실리는 장 수가 달라지면 270쪽에서 69쪽으로 화면이 올라갔습니다(2026-12-18
+// 사장님, 손님 메일). 장에서 몇째 줄(세대)인지와 이어진 조각으로 찾습니다.
+function bookPlace(section){
+ const row=section?.closest('.genealogy-generation'),edge=section?.closest('.genealogy-entries')?.getBoundingClientRect().right;
+ return {row:row?[...row.parentElement.children].filter(one=>one.classList.contains('genealogy-generation')).indexOf(row):-1,piece:Number(section?.dataset.piece||0),cut:section?.dataset.piece!==undefined,edge};
+}
+// char({key,at})를 주면 그 글자가 보이는 조각을 고릅니다.
+function bookPlaceNth(id,nth,place,char){
+ const all=bookSections(id);
+ if(!all.length)return 0;
+ const same=place?[...all.keys()].filter(i=>bookPlace(all[i]).row===place.row):[];
+ if(!same.length)return Math.min(nth||0,all.length-1);
+ const shown=char&&same.find(i=>{
+  const at=bookSpot({id,key:char.key,nth:i},char.at,false),box=all[i].closest('.genealogy-entries')?.getBoundingClientRect();
+  if(!at||!box)return false;
+  const range=document.createRange();range.setStart(...at);range.setEnd(at[0],at[1]+1);
+  const r=range.getBoundingClientRect(),x=(r.left+r.right)/2;
+  return x>box.left&&x<box.right;
+ });
+ return shown??same[Math.min(place.piece,same.length-1)];
+}
+// 보던 자리(spot)를 화면의 같은 높이에 둡니다. 여러 장에 이어진 기록은 조각마다 오른쪽 끝이 달라 장의 오른쪽 끝을 맞춥니다.
+function keepSpot(frame,spot){
+ const node=bookSections(spot.id)[bookPlaceNth(spot.id,spot.nth,spot.place,spot.char)];
+ if(!node)return;
+ const r=node.getBoundingClientRect(),now=bookPlace(node),sheet=spot.place?.edge!==undefined&&(now.cut||spot.place.cut);
+ frame.scrollLeft+=sheet?now.edge-spot.place.edge:r.right-spot.right;frame.scrollTop+=r.top-spot.top;
+}
 // 쪽을 다시 나누되, 보던 사람이 화면의 같은 자리에 있게 합니다.
 function bookAnchor(picked){
  const frame=$('#view .zoom-scroll'),within=frame?.getBoundingClientRect();
@@ -3218,17 +3246,21 @@ async function relayoutBook(){
    const frame=$('#view .zoom-scroll'),box=frame.getBoundingClientRect(),kept=viewSpot;
    if(!picked.length&&!bookCaret&&kept&&kept.book===book&&kept.zoom===zoomNow()&&kept.left===frame.scrollLeft&&kept.down===frame.scrollTop){
     used=kept;
-    return kept.id?{id:kept.id,nth:kept.nth,right:box.left+kept.right,top:box.top+kept.top}:null;
+    return kept.id?{id:kept.id,nth:kept.nth,place:{...kept.place,edge:box.left+kept.edge},right:box.left+kept.right,top:box.top+kept.top}:null;
    }
    if(presses!==pointerPresses)later=bookPicked().map(it=>({...it,nth:it.nth??Math.max(0,bookSections(it.id).indexOf(it.section))}));
+   for(const it of [...picked,...later||[],...bookCaret?[bookCaret]:[]])it.place=bookPlace(bookSections(it.id)[it.nth||0]);
    const one=bookAnchorNow(picked);
    if(!one){used={id:0};return null;}
    const id=Number(one.dataset.bookPerson),r=one.getBoundingClientRect(),nth=bookSections(id).indexOf(one);
-   used={id,nth,right:r.right-box.left,top:r.top-box.top};
-   return {id,nth,right:r.right,top:r.top};
+   const place=bookPlace(one),mine=(later||picked).find(it=>it.id===id)||(bookCaret?.id===id?{key:bookCaret.key,from:bookCaret.at}:null);
+   used={id,nth,place,edge:place.edge-box.left,right:r.right-box.left,top:r.top-box.top};
+   return {id,nth,place,char:mine&&{key:mine.key,at:mine.from},right:r.right,top:r.top};
   });
   if(!done)return;
   const held=$('#view .zoom-scroll');
+  for(const it of [...picked,...later||[]])it.nth=bookPlaceNth(it.id,it.nth,it.place,{key:it.key,at:it.from});
+  if(bookCaret?.place)bookCaret.nth=bookPlaceNth(bookCaret.id,bookCaret.nth,bookCaret.place,{key:bookCaret.key,at:bookCaret.at});
   viewSpot=picked.length||bookCaret||!used||!held?null:{...used,book,zoom:zoomNow(),left:held.scrollLeft,down:held.scrollTop};
   if(picked.length&&presses===pointerPresses)bookHold(picked);
   else if(later?.length)bookHold(later);
@@ -3237,7 +3269,7 @@ async function relayoutBook(){
  }
  const section=bookAnchor(picked);
  const id=section?Number(section.dataset.bookPerson):0,nth=section?bookSections(id).indexOf(section):0;
- const was=section?.getBoundingClientRect(),page=scrollY;
+ const was=section?.getBoundingClientRect(),place=section&&bookPlace(section),page=scrollY;
  const presses=pointerPresses;
  // 다시 나누는 동안 누른 단추도 드래그한 글자에 그대로 듭니다.
  if(picked.length)bookHeld=picked;
@@ -3248,11 +3280,10 @@ async function relayoutBook(){
  if(book.persons.length<=3000)await bookDone();
  if(run!==bookRun||view!=='book')return;
  showBookPart(bookStore.personPart.get(id));
- const all=bookSections(id),node=all[Math.min(nth,all.length-1)],now=$('#view .zoom-scroll');
- if(!node||!now)return;
+ const now=$('#view .zoom-scroll');
+ if(!bookSections(id).length||!now)return;
  scrollTo(scrollX,page);
- const spot=node.getBoundingClientRect();
- now.scrollLeft+=spot.right-was.right;now.scrollTop+=spot.top-was.top;
+ keepSpot(now,{id,nth,place,right:was.right,top:was.top});
  // 다시 나누는 사이에 새로 드래그했으면 그것을 둡니다.
  if(picked.length&&presses===pointerPresses)bookHold(picked);
  paintCaret();
