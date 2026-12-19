@@ -65,17 +65,31 @@
     error.innerHTML = '결제 화면을 불러오지 못했습니다. 인터넷 연결을 확인한 뒤 이 화면을 새로 고쳐 주십시오. 계속되면 <a href="mailto:hung67890@gmail.com">hung67890@gmail.com</a>으로 알려 주십시오.';
   } else {
     if (mode === 'sandbox') Paddle.Environment.set('sandbox');
+    // 결제창이 뜨기까지 몇 초 걸리므로 그동안 여는 중임을 알립니다. 뜨지 않으면 다시 누를 수 있게 되돌립니다.
+    let waiting = 0;
+    const ready = () => { clearTimeout(waiting); pay.disabled = false; pay.textContent = '결제하기'; };
+    const openCheckout = () => {
+      pay.disabled = true;
+      pay.textContent = '결제창 여는 중…';
+      waiting = setTimeout(ready, 12000);
+      Paddle.Checkout.open({ items: [{ priceId: price, quantity: 1 }] });
+    };
     Paddle.Initialize({
       token,
       checkout: { settings: { displayMode: 'overlay', locale: 'ko', theme: 'light', allowLogout: false } },
       eventCallback(event) {
+        if (event.name === 'checkout.loaded' || event.name === 'checkout.closed') ready();
         if (event.name === 'checkout.completed' && event.data && event.data.transaction_id) {
           location.href = '/thanks?txn=' + encodeURIComponent(event.data.transaction_id);
         }
       },
     });
     pay.disabled = false;
-    pay.onclick = () => Paddle.Checkout.open({ items: [{ priceId: price, quantity: 1 }] });
+    pay.onclick = openCheckout;
+    // 구매 단추로 들어오면 결제창을 바로 띄웁니다(2026-12-19 사장님). 뒤로 가기나 새로 고침으로 돌아왔을 때는
+    // 이미 결제한 분이 헷갈리지 않게 띄우지 않습니다. 결제 링크(_ptxn)는 Paddle 이 스스로 엽니다.
+    const came = performance.getEntriesByType('navigation')[0];
+    if ((!came || came.type === 'navigate') && !new URLSearchParams(location.search).has('_ptxn')) openCheckout();
     if (mode === 'sandbox') document.getElementById('lead').insertAdjacentHTML('afterend',
       '<p class="warn">시험 결제 화면입니다(Paddle Sandbox). 실제로 돈이 나가지 않습니다.</p>');
   }
