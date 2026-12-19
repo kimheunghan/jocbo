@@ -2325,6 +2325,21 @@ async function measureBookCuts(htmls,room){
 let readerBusyAt=-Infinity;
 const READER_REST=300;
 ['wheel','keydown','pointerdown','input','touchmove'].forEach(type=>addEventListener(type,()=>{readerBusyAt=performance.now();},{capture:true,passive:true}));
+// 한 장에서 자녀마다 바로 위(오른쪽부터 가장 가까운 칸)가 제 부모이고, 첫 자녀가 부모와 나란히 시작하는지.
+function underParents(rows,spot,parentOf){
+ for(const [generation,row] of rows){
+  const above=(rows.get(generation-1)||[]).map(p=>[spot.get(p.id),p.id]).sort((a,b)=>a[0]-b[0]),begun=new Set();
+  for(const [r,id] of row.map(p=>[spot.get(p.id),p.id]).sort((a,b)=>a[0]-b[0])){
+   const parent=parentOf.get(id);
+   if(!spot.has(parent))continue;
+   let over;
+   for(const [from,who] of above){if(from>r+0.5)break;over=who;}
+   if(over!==parent||!begun.has(parent)&&Math.abs(spot.get(parent)-r)>0.5)return false;
+   begun.add(parent);
+  }
+ }
+ return true;
+}
 // 한자 보기에서 정한 장(guide)과 자리를 따라 한글 칸을 놓습니다. 한글이 더 길면 같은 장 안에서 왼쪽으로만 밀고,
 // 그 장의 한 줄에 도저히 다 들어가지 않을 때만 그 장의 사람들을 따로 나누어 장을 늘립니다.
 function followSheets(group,guide,guideWidth,widthOf,room,parentOf,layOut){
@@ -2369,6 +2384,15 @@ function followSheets(group,guide,guideWidth,widthOf,room,parentOf,layOut){
     const r=Math.min(spot.get(row[n].id),edge-widthOf(row[n].id));
     spot.set(row[n].id,r);edge=r;
    }
+  }
+  // 자녀의 칸이 길어져 왼쪽으로 밀리면 아버지가 첫 자녀 위에 서지 못합니다(2026-12-19 손님 메일).
+  // 그런 장만 제 폭대로 다시 세우고, 한 장에 다 들어가지 않으면 장을 나눕니다. 맞는 장은 그대로 둡니다.
+  if(!underParents(rows,spot,parentOf)){
+   const own=layOut(new Set(people.map(p=>p.id)));
+   let reach=0;
+   for(const [id,r] of own){at.set(id,out*room+r);reach=Math.max(reach,r+widthOf(id));}
+   out+=Math.max(1,Math.ceil(reach/room));
+   continue;
   }
   for(const [id,r] of spot)at.set(id,out*room+r);
   out++;
@@ -3182,15 +3206,16 @@ async function saveBookStyles(){
  try{await styleSaving;for(const id in styles)styles[id]?savedStyles.set(Number(id),styles[id]):savedStyles.delete(Number(id));}catch(err){ids.forEach(id=>styleDirty.add(id));throw err;}finally{styleSaving=null;}
 }
 // 쪽을 다시 나누기 전에 기다리는 시간. 단추를 이어 누르는 동안은 기다립니다. 다시 나누는 일은 5천 명에 0.4초, 2만 3천 명에
-// 1초라, 3천 명이 넘으면 무조건 4초를 기다리던 것을 줄였습니다(2026-12-18 사장님: 멈칫함).
-const relayoutRest=()=>{const many=book.persons.length;return many>50000?4000:many>10000?2000:many>3000?1000:300;};
-function relayoutLater(){
+// 1초라, 3천 명이 넘으면 무조건 4초를 기다리던 것을 줄였습니다(2026-12-18 사장님: 멈칫함). 1천 명까지는 다시 나누는 데
+// 0.05초쯤이라 바로 나눕니다. 0.3초를 기다리면 아버지 줄이 아들 줄보다 한 박자 늦게 따라갑니다(2026-12-19 사장님).
+const relayoutRest=()=>{const many=book.persons.length;return many>50000?4000:many>10000?2000:many>3000?1000:many>1000?300:0;};
+function relayoutLater(rest=relayoutRest()){
  clearTimeout(styleLayoutTimer);
  styleLayoutTimer=setTimeout(()=>{
-  if(bookPointerDown){relayoutLater();return;}
+  if(bookPointerDown){relayoutLater(Math.max(300,relayoutRest()));return;}
   styleLayoutTimer=0;
   if(view==='book'&&!printLayerKind)relayoutBook();
- },relayoutRest());
+ },rest);
 }
 // 같은 분이 여러 장에 실릴 때(다음 묶음의 첫 줄에 되풀이, 긴 기록은 다음 장에 이어짐) 어느 자리인지. 전에는 몇 번째로
 // 나오는지(nth)로만 찾아, 줄간격을 넓혀 실리는 장 수가 달라지면 270쪽에서 69쪽으로 화면이 올라갔습니다(2026-12-18
