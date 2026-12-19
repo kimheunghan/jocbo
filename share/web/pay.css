@@ -26,9 +26,12 @@ a { color: #13254a; }
 .key small { color: #6b7280; width: 100%; }
 .key button { padding: 6px 14px; border: 1px solid #13254a; border-radius: 8px; background: #fff; color: #13254a; font: inherit; font-weight: 700; cursor: pointer; }
 .muted { color: #6b7280; font-size: 14px; }
+.field { display: block; margin: 18px 0 6px; color: #13254a; font-weight: 700; }
+#buyer-note { margin: 6px 0 14px; }
+#buyer-error { margin: -6px 0 12px; }
 .warn { color: #b8322a; font-weight: 700; }
 ol, ul { padding-left: 20px; }
-input[type=email] { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #cfc6b3; border-radius: 10px; font: inherit; background: #fff; }
+input[type=email], input[type=text] { width: 100%; box-sizing: border-box; padding: 12px 14px; border: 1px solid #cfc6b3; border-radius: 10px; font: inherit; background: #fff; }
 form .row { display: flex; gap: 10px; flex-wrap: wrap; }
 form .row input { flex: 1 1 240px; }
 .spinner { display: inline-block; width: 18px; height: 18px; border: 3px solid #d8bf85; border-top-color: transparent; border-radius: 50%;

@@ -394,3 +394,68 @@ test('키 다시 받기: 산 메일이면 보내고, 아니면 조용히, 5분 �
   assert.equal(mails.length, 1);
   assert.equal((await call('license/resend', { email: 'not-an-email' })).status, 400);
 });
+
+test('운영자 알림: 결제 페이지에 적은 성함·메일·금액을 한 번만, 키는 적지 않음', async () => {
+  env.OWNER_MAIL = 'owner@example.com'; env.PADDLE_ENV = 'sandbox';
+  Object.assign(paddleTxn, { custom_data: { name: '  김\n<b>영희  ' }, currency_code: 'KRW', details: { totals: { grand_total: '32000' } } });
+  await Promise.all([
+    hook({ event_type: 'transaction.completed', data: { id: TXN } }),
+    call(`license/order?txn=${TXN}`),
+    call(`license/order?txn=${TXN}`),
+  ]);
+  await hook({ event_type: 'transaction.completed', data: { id: TXN } });
+  const row = env.DB.sql.prepare('SELECT * FROM licenses').get();
+  assert.equal(row.name, '김 b 영희');
+  assert.equal(mails.length, 2);
+  assert.ok(mails[0].text.includes('김 b 영희 님, 구매해 주셔서 감사합니다.'));
+  const notice = mails[1];
+  assert.equal(notice.to, 'owner@example.com');
+  assert.equal(notice.subject, '[시험] [새 구매] 우리의 족보 · 김 b 영희 님');
+  for (const part of ['buyer@example.com', '32,000원', TXN, '손님께 보냄']) assert.ok(notice.text.includes(part), part);
+  assert.ok(notice.html.includes('href="mailto:buyer@example.com"'));
+  assert.ok(!notice.text.includes(row.key) && !notice.html.includes(row.key));
+});
+
+test('운영자 알림: 성함이 없으면 Paddle 의 이름, 그것도 없으면 메일을 제목에', async () => {
+  env.OWNER_MAIL = 'owner@example.com';
+  paddleTxn.custom_data = { product: 'findinside' };
+  await hook({ event_type: 'transaction.completed', data: { id: TXN } });
+  assert.ok(mails[1].subject.endsWith('홍길동 님'));
+  const before = globalThis.fetch;
+  globalThis.fetch = (url, init) => url.endsWith('/customers/ctm_1')
+    ? Promise.resolve(new Response(JSON.stringify({ data: { email: 'b@example.com', name: null } }))) : before(url, init);
+  paddleTxn.id = 'txn_01h0000000000000000000000b';
+  await hook({ event_type: 'transaction.completed', data: { id: paddleTxn.id } });
+  assert.ok(mails[3].subject.endsWith('· b@example.com'));
+  assert.ok(mails[3].text.includes('성함: 적지 않음'));
+});
+
+test('운영자 알림: 손님 메일이 실패하면 실패로 알리고, 알림이 실패해도 키와 손님 메일은 그대로', async () => {
+  env.OWNER_MAIL = 'owner@example.com';
+  const before = globalThis.fetch;
+  let broken = 'buyer@example.com';
+  globalThis.fetch = (url, init) => url === env.MAIL_URL && JSON.parse(init.body).to === broken
+    ? Promise.resolve(new Response('{"ok":false}')) : before(url, init);
+  await hook({ event_type: 'transaction.completed', data: { id: TXN } });
+  assert.equal(mails.length, 1);
+  assert.ok(mails[0].subject.includes('키 메일 실패'));
+  assert.equal(env.DB.sql.prepare('SELECT mailed FROM licenses').get().mailed, 0);
+  broken = 'owner@example.com';
+  const r = await read(await call(`license/order?txn=${TXN}`));
+  assert.equal(r.status, 200);
+  assert.equal(r.mailed, true);
+  assert.equal(mails.at(-1).to, 'buyer@example.com');
+});
+
+test('운영자 알림: 환불은 처음 한 번만, 승인 전에는 알리지 않음', async () => {
+  env.OWNER_MAIL = 'owner@example.com';
+  await hook({ event_type: 'transaction.completed', data: { id: TXN } });
+  mails.length = 0;
+  const data = { action: 'refund', transaction_id: TXN };
+  await hook({ event_type: 'adjustment.created', data: { ...data, status: 'pending_approval' } });
+  assert.equal(mails.length, 0);
+  await hook({ event_type: 'adjustment.updated', data: { ...data, status: 'approved' } });
+  await hook({ event_type: 'adjustment.updated', data: { ...data, status: 'approved' } });
+  assert.equal(mails.length, 1);
+  assert.ok(mails[0].subject.includes('[환불] 우리의 족보 · 홍길동 님'));
+});

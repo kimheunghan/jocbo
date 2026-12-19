@@ -15,7 +15,7 @@
 //     POST /api/license/deactivate      {key, instance}
 //     POST /api/license/validate        {key, instance, product} → {valid, product?, detail?}
 //   FindInside 결제 페이지(findinside.netlify.app, findinside.pages.dev)도 GET /api/license/order 를 부를 수 있습니다.
-//   상품은 결제의 가격 ID(PADDLE_PRICES)로 알아봅니다. customData 는 보지 않습니다.
+//   상품은 결제의 가격 ID(PADDLE_PRICES)로 알아봅니다. customData 에서는 결제 페이지에 적은 성함(name)만 봅니다.
 //
 // 환경 값 (wrangler.toml [vars] 또는 비밀값):
 //   PADDLE_ENV              'sandbox' | 'live'
@@ -25,6 +25,7 @@
 //   LS_PRODUCTS             '{"1420186":"jocbo","1420193":"findinside"}'
 //   MAIL_URL, MAIL_SECRET   (비밀) Gmail 발송 창구(Apps Script)
 //   SITE_URL                'https://jocbo.pages.dev'
+//   OWNER_MAIL              구매·환불 알림을 받을 운영자 메일(없으면 알리지 않음)
 
 export const PRODUCTS = {
   jocbo: { name: '우리의 족보 정식판', brand: '우리의 족보', prefix: 'JOCBO', pcs: 2,
@@ -78,6 +79,8 @@ export function newKey(product) {
 
 const tidyKey = key => String(key || '').trim().toUpperCase();
 const tidyEmail = email => String(email || '').trim().toLowerCase();
+/** 결제 페이지에 적은 성함: 줄바꿈과 <>를 빼고 40자까지. */
+const tidyName = name => (typeof name === 'string' ? name : '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 
 function same(a, b) {
   if (a.length !== b.length) return false;
@@ -162,6 +165,51 @@ export async function sendMail(env, mail) {
   }
 }
 
+// -- 운영자에게 알림 ------------------------------------------------------------
+
+const when = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 16).replace('T', ' ');
+
+/** 결제 금액. 원화는 소수점이 없고, 다른 통화는 1/100 단위로 옵니다. */
+function moneyOf(t) {
+  const total = Number(t?.details?.totals?.grand_total);
+  const code = t?.currency_code || t?.details?.totals?.currency_code || '';
+  if (!Number.isFinite(total) || !code) return '확인하지 못함(Paddle 화면에서 확인)';
+  return code === 'KRW' ? `${total.toLocaleString('en-US')}원` : `${(total / 100).toFixed(2)} ${code}`;
+}
+
+/**
+ * 새 구매와 환불을 운영자 메일로 알립니다. 답장할 수 있게 성함과 메일을 적고, 라이선스 키는 적지 않습니다.
+ * 알림이 실패해도 키 발급과 손님 메일에는 영향을 주지 않습니다.
+ */
+async function tellOwner(env, rows, title, state) {
+  if (!env.OWNER_MAIL || !rows.length) return;
+  try {
+    const { txn, email, name } = rows[0];
+    const t = await paddle(env, `/transactions/${txn}`).catch(() => null);
+    const products = [...new Set(rows.map(r => r.product))].map(product => {
+      const n = rows.filter(r => r.product === product).length;
+      return (PRODUCTS[product]?.name || product) + (n > 1 ? ` ${n}개` : '');
+    }).join(', ');
+    const brands = [...new Set(rows.map(r => PRODUCTS[r.product]?.brand || r.product))].join(', ');
+    const test = env.PADDLE_ENV === 'live' ? '' : '[시험] ';
+    const lines = [
+      ['성함', name || '적지 않음'], ['메일', email], ['상품', products], ['결제 금액', moneyOf(t)],
+      ['주문 번호', txn], ['알린 시각', when()], ...state,
+    ];
+    const foot = '손님께 답장하실 때는 이 메일에 회신하지 마시고, 위의 메일 주소를 눌러 새로 쓰십시오.';
+    const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+    const html = '<div style="font-family:\'Malgun Gothic\',sans-serif;font-size:15px;line-height:1.8;color:#1d2433">'
+      + `<p><b style="font-size:17px">${esc(title)}</b></p><table style="border-collapse:collapse">`
+      + lines.map(([k, v]) => `<tr><td style="padding:2px 18px 2px 0;color:#6b7280">${esc(k)}</td><td>`
+        + (k === '메일' ? `<a href="mailto:${esc(encodeURIComponent(v).replace('%40', '@'))}">${esc(v)}</a>` : esc(v)) + '</td></tr>').join('')
+      + `</table><p style="color:#6b7280">${foot}</p></div>`;
+    await sendMail(env, {
+      to: env.OWNER_MAIL, subject: `${test}[${title}] ${brands} · ${name ? `${name} 님` : email}`,
+      text: [title, '', ...lines.map(([k, v]) => `${k}: ${v}`), '', foot].join('\n'), html, name: `${SELLER} 판매 알림`,
+    });
+  } catch { /* 알림은 놓쳐도 결제 처리는 이어 갑니다. */ }
+}
+
 async function mailKeys(env, rows) {
   const waiting = rows.filter(r => !r.mailed && r.status === 'active');
   if (!waiting.length) return true;
@@ -172,9 +220,13 @@ async function mailKeys(env, rows) {
     env.DB.prepare('UPDATE licenses SET mailed = ? WHERE key = ? AND (mailed IS NULL OR mailed = 0)').bind(now, r.key)));
   const mine = waiting.filter((_, i) => claims[i]?.meta?.changes === 1);
   if (!mine.length) return true;
-  if (await sendMail(env, keyMail(env, mine))) return true;
+  if (await sendMail(env, keyMail(env, mine))) {
+    await tellOwner(env, mine, '새 구매', [['키 메일', '손님께 보냄']]);
+    return true;
+  }
   // 보내지 못했으면 표시를 되돌려 다음 기회에 다시 보냅니다.
   await env.DB.batch(mine.map(r => env.DB.prepare('UPDATE licenses SET mailed = 0 WHERE key = ? AND mailed = ?').bind(r.key, now)));
+  await tellOwner(env, mine, '새 구매 · 키 메일 실패', [['키 메일', '보내지 못함. 메일 주소가 맞는지 확인해 주십시오.']]);
   return false;
 }
 
@@ -195,6 +247,8 @@ export async function issue(env, txn) {
   const prices = parse(env.PADDLE_PRICES || '{}', {});
   const customer = t.customer_id ? await paddle(env, `/customers/${t.customer_id}`) : {};
   const email = tidyEmail(customer.email);
+  // 간편결제(삼성페이 등)는 Paddle 에 이름이 남지 않으므로, 결제 페이지에 적은 성함을 먼저 씁니다.
+  const name = tidyName(t.custom_data?.name) || tidyName(customer.name);
   const now = Date.now();
   const inserts = [];
   for (const item of t.items || []) {
@@ -203,7 +257,7 @@ export async function issue(env, txn) {
     for (let seq = 1; seq <= Math.max(1, Number(item.quantity) || 1); seq++) {
       inserts.push(env.DB.prepare('INSERT OR IGNORE INTO licenses (key, product, email, name, txn, seq, source, status, max_pcs, created, mailed) '
         + "VALUES (?, ?, ?, ?, ?, ?, 'paddle', 'active', ?, ?, 0)")
-        .bind(newKey(product), product, email, String(customer.name || ''), txn, seq, PRODUCTS[product].pcs, now));
+        .bind(newKey(product), product, email, name, txn, seq, PRODUCTS[product].pcs, now));
     }
   }
   if (inserts.length) await env.DB.batch(inserts);
@@ -214,7 +268,11 @@ async function refund(env, adjustment) {
   if (!['refund', 'chargeback', 'chargeback_warning'].includes(adjustment.action)) return;
   if (adjustment.action === 'refund' && adjustment.status !== 'approved') return;
   if (!TXN.test(adjustment.transaction_id || '')) return;
-  await env.DB.prepare("UPDATE licenses SET status = 'refunded' WHERE txn = ?").bind(adjustment.transaction_id).run();
+  const done = await env.DB.prepare("UPDATE licenses SET status = 'refunded' WHERE txn = ? AND status <> 'refunded'").bind(adjustment.transaction_id).run();
+  // 같은 환불 알림이 여러 번 와도 처음 막을 때만 알립니다.
+  if (!done.meta?.changes) return;
+  await tellOwner(env, await rowsOf(env, adjustment.transaction_id), adjustment.action === 'refund' ? '환불' : '카드사 결제 취소 요청',
+    [['라이선스 키', '더 쓸 수 없게 막음']]);
 }
 
 export async function webhook(request, env) {
