@@ -15,7 +15,7 @@
 //     POST /api/license/deactivate      {key, instance}
 //     POST /api/license/validate        {key, instance, product} → {valid, product?, detail?}
 //   FindInside 결제 페이지(findinside.netlify.app, findinside.pages.dev)도 GET /api/license/order 를 부를 수 있습니다.
-//   상품은 결제의 가격 ID(PADDLE_PRICES)로 알아봅니다. customData 에서는 결제 페이지에 적은 성함(name)만 봅니다.
+//   상품은 결제의 가격 ID(PADDLE_PRICES)로 알아봅니다. customData 에서는 성함(name)만 봅니다.
 //
 // 환경 값 (wrangler.toml [vars] 또는 비밀값):
 //   PADDLE_ENV              'sandbox' | 'live'
@@ -79,7 +79,7 @@ export function newKey(product) {
 
 const tidyKey = key => String(key || '').trim().toUpperCase();
 const tidyEmail = email => String(email || '').trim().toLowerCase();
-/** 결제 페이지에 적은 성함: 줄바꿈과 <>를 빼고 40자까지. */
+/** 구매하신 분 성함: 줄바꿈과 <>를 빼고 40자까지. */
 const tidyName = name => (typeof name === 'string' ? name : '').replace(/[\u0000-\u001f\u007f<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 40);
 
 function same(a, b) {
@@ -247,8 +247,10 @@ export async function issue(env, txn) {
   const prices = parse(env.PADDLE_PRICES || '{}', {});
   const customer = t.customer_id ? await paddle(env, `/customers/${t.customer_id}`) : {};
   const email = tidyEmail(customer.email);
-  // 간편결제(삼성페이 등)는 Paddle 에 이름이 남지 않으므로, 결제 페이지에 적은 성함을 먼저 씁니다.
-  const name = tidyName(t.custom_data?.name) || tidyName(customer.name);
+  // 손님이 이름을 두 번 적지 않게 결제 페이지에서는 묻지 않습니다(2026-12-19 사장님). 카드 결제창에 적은 카드 명의를
+  // 쓰고, 간편결제(삼성페이 등)는 Paddle 에 이름이 남지 않아 비워 둡니다. custom_data 는 성함 칸이 있던 때의 주문용입니다.
+  const card = (t.payments || []).map(p => p.method_details?.card?.cardholder_name).find(Boolean);
+  const name = tidyName(t.custom_data?.name) || tidyName(customer.name) || tidyName(card);
   const now = Date.now();
   const inserts = [];
   for (const item of t.items || []) {

@@ -428,6 +428,11 @@ test('운영자 알림: 성함이 없으면 Paddle 의 이름, 그것도 없으�
   await hook({ event_type: 'transaction.completed', data: { id: paddleTxn.id } });
   assert.ok(mails[3].subject.endsWith('· b@example.com'));
   assert.ok(mails[3].text.includes('성함: 적지 않음'));
+  // 카드 결제창에 적은 카드 명의는 성함으로 씁니다(실패한 시도에는 없을 수 있음).
+  paddleTxn.id = 'txn_01h0000000000000000000000c';
+  paddleTxn.payments = [{ method_details: { type: 'card', card: null } }, { method_details: { type: 'card', card: { cardholder_name: '김카드' } } }];
+  await hook({ event_type: 'transaction.completed', data: { id: paddleTxn.id } });
+  assert.ok(mails[5].subject.endsWith('· 김카드 님'));
 });
 
 test('운영자 알림: 손님 메일이 실패하면 실패로 알리고, 알림이 실패해도 키와 손님 메일은 그대로', async () => {
