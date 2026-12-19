@@ -1648,6 +1648,25 @@ body.view-full .zoom-bar .zoom-script {
 .genealogy-person[data-step="5.5"] { --step: 5.5px; }
 .genealogy-person[data-step="6"] { --step: 6px; }
 
+/* 아버지와 첫 자녀를 나란히 세울 자리가 모자란 장(app.js의 tightHTML): 줄간격부터, 그다음 기록 글자를 조금씩 좁힙니다. */
+.genealogy-person[data-tight] {
+  font-size: calc(11px + var(--step, 0px) - var(--fit, 0px));
+  line-height: var(--row);
+}
+.genealogy-person[data-tight] .genealogy-note {
+  font-size: calc(10px + var(--step, 0px) - var(--fit, 0px));
+  line-height: var(--note-row);
+}
+.genealogy-person[data-tight] .genealogy-note.large {
+  font-size: calc(11px + var(--step, 0px) - var(--fit, 0px));
+  line-height: var(--row);
+}
+.genealogy-person[data-tight="1"] { --row: 1.2; --note-row: 1.25; }
+.genealogy-person[data-tight="2"] { --row: 1.13; --note-row: 1.18; }
+.genealogy-person[data-tight="3"] { --row: 1.13; --note-row: 1.18; --fit: 0.5px; }
+.genealogy-person[data-tight="4"] { --row: 1.13; --note-row: 1.18; --fit: 1px; }
+.genealogy-person[data-tight="5"] { --row: 1.13; --note-row: 1.18; --fit: 1.33px; }
+
 /* 드래그해서 자간을 바꾼 구간에서는 세워 쓴 숫자의 자간도 함께 바뀝니다. */
 .genealogy-person [style*="letter-spacing"] b.num-upright {
   letter-spacing: inherit;

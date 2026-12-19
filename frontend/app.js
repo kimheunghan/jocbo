@@ -2340,9 +2340,41 @@ function underParents(rows,spot,parentOf){
  }
  return true;
 }
+// 본보기 장(guide)의 위아래 관계를 그대로 두고 한 장 안에 다시 세웁니다: 나란히 시작하던 칸은 나란히, 아래에 있던
+// 칸은 아래에, 앞 집안의 자녀는 다음 어른보다 오른쪽에. 한 장을 넘으면 null.
+function keepUnder(rows,guide,widthOf,room){
+ const sorted=new Map([...rows].map(([g,row])=>[g,[...row].sort((a,b)=>guide.get(a.id)-guide.get(b.id))]));
+ const gens=[...sorted.keys()].sort((a,b)=>a-b),spot=new Map();
+ for(const row of sorted.values())for(const p of row)spot.set(p.id,0);
+ for(let moved=true;moved;){
+  moved=false;
+  const push=(id,r)=>{if(r>spot.get(id)+0.01){spot.set(id,r);moved=true;}};
+  for(const g of gens){
+   const row=sorted.get(g),below=sorted.get(g+1)||[];
+   for(let n=1;n<row.length;n++)push(row[n].id,spot.get(row[n-1].id)+widthOf(row[n-1].id));
+   let k=0;
+   for(const up of row){
+    const from=guide.get(up.id);
+    for(;k<below.length&&guide.get(below[k].id)<from-0.5;k++);
+    if(k)push(up.id,spot.get(below[k-1].id)+widthOf(below[k-1].id));
+    const kid=below[k];
+    if(!kid)continue;
+    push(kid.id,spot.get(up.id));
+    if(Math.abs(guide.get(kid.id)-from)<=0.5)push(up.id,spot.get(kid.id));
+   }
+  }
+  for(const row of sorted.values()){const end=row[row.length-1];if(spot.get(end.id)+widthOf(end.id)>room)return null;}
+ }
+ return spot;
+}
+// 아버지와 첫 자녀를 나란히 세울 자리가 모자란 장은 그 장의 글만 조금 좁힙니다(ux.css의 data-tight): 1~2는 줄간격만,
+// 3~5는 기록 글자도 0.5px, 1px, 1포인트 작게. 이름 크기와 손님이 편집한 글자·줄간격은 그대로입니다
+// (2026-12-19 사장님: 지금 실린 쪽에서 다음 쪽으로 넘어가면 안 됨).
+const TIGHT=5,tightHTML=(html,level)=>html.replace('<section class="genealogy-person"',`<section class="genealogy-person" data-tight="${level}"`);
 // 한자 보기에서 정한 장(guide)과 자리를 따라 한글 칸을 놓습니다. 한글이 더 길면 같은 장 안에서 왼쪽으로만 밀고,
 // 그 장의 한 줄에 도저히 다 들어가지 않을 때만 그 장의 사람들을 따로 나누어 장을 늘립니다.
-function followSheets(group,guide,guideWidth,widthOf,room,parentOf,layOut){
+// settled: 좁혀서 나란히 세운 장(장 차례 → 자리). loose: 아직 어긋난 장을 여기에 모읍니다.
+function followSheets(group,guide,guideWidth,widthOf,room,parentOf,layOut,settled,loose){
  const spans=new Map(),joined=new Set();
  let last=0;
  for(const p of group){
@@ -2386,8 +2418,15 @@ function followSheets(group,guide,guideWidth,widthOf,room,parentOf,layOut){
    }
   }
   // 자녀의 칸이 길어져 왼쪽으로 밀리면 아버지가 첫 자녀 위에 서지 못합니다(2026-12-19 손님 메일).
-  // 그런 장만 제 폭대로 다시 세우고, 한 장에 다 들어가지 않으면 장을 나눕니다. 맞는 장은 그대로 둡니다.
+  // 그런 장만 다시 세우고(settled), 좁혀도 한 장에 들어가지 않으면 제 폭대로 장을 나눕니다. 맞는 장은 그대로 둡니다.
   if(!underParents(rows,spot,parentOf)){
+   const done=settled.get(start);
+   if(done){
+    for(const [id,r] of done)at.set(id,out*room+r);
+    out++;
+    continue;
+   }
+   loose.push({start,people,rows});
    const own=layOut(new Set(people.map(p=>p.id)));
    let reach=0;
    for(const [id,r] of own){at.set(id,out*room+r);reach=Math.max(reach,r+widthOf(id));}
@@ -2580,22 +2619,50 @@ async function makeBook(people,add,cancelled=()=>false){
   const everyone=new Set(group.map(p=>p.id));
   // 본보기 장 구성(guide)을 따르되, 기록이 꽉 차 그러면 장이 늘어나는 묶음은 제 폭대로 나눈 것을 그대로 씁니다.
   const sheetsIn=(spots,width)=>{let most=0;for(const [id,r] of spots)most=Math.max(most,r+width(id));return Math.ceil(most/room);};
-  const following=(guide,guideWidth,width)=>{
-   const own=layOut(width,everyone);
+  // 돌려주는 것: at 자리, width 폭, html 칸(좁힌 장의 사람은 좁힌 것). 그만두었으면 null.
+  const following=async(guide,htmlOf,width)=>{
+   const own={at:layOut(width,everyone),width,html:id=>htmlOf.get(id)};
    if(!guide)return own;
-   const same=followSheets(group,guide,guideWidth,width,room,parentOf,members=>layOut(width,members));
-   return sheetsIn(same,width)<=sheetsIn(own,width)?same:own;
+   const settled=new Map(),tight=new Map();
+   const follow=loose=>followSheets(group,guide.at,guide.width,width,room,parentOf,members=>layOut(width,members),settled,loose);
+   let left=[],at=follow(left);
+   for(let level=0;level<=TIGHT&&left.length;level++){
+    const html=id=>level?tightHTML(htmlOf.get(id),level):htmlOf.get(id),now=level?id=>knownWidth(html(id))||40:width;
+    if(level){
+     const htmls=left.flatMap(sheet=>sheet.people.map(p=>html(p.id)));
+     for(let n=0;n<htmls.length;n+=BATCH){
+      await measureBookEntries(htmls.slice(n,n+BATCH));
+      await pause();if(cancelled())return null;
+     }
+    }
+    left=left.filter(({start,people,rows})=>{
+     let spot=layOut(now,new Set(people.map(p=>p.id)));
+     if(people.some(p=>spot.get(p.id)+now(p.id)>room)){
+      spot=keepUnder(rows,guide.at,now,room);
+      if(!spot||!underParents(rows,spot,parentOf))return true;
+     }
+     settled.set(start,spot);
+     if(level)for(const p of people)tight.set(p.id,html(p.id));
+     return false;
+    });
+   }
+   if(settled.size)at=follow([]);
+   const same={at,width:id=>tight.has(id)?knownWidth(tight.get(id)):width(id),html:id=>tight.get(id)||htmlOf.get(id)};
+   return sheetsIn(same.at,same.width)<=sheetsIn(own.at,own.width)?same:own;
   };
-  const plainWidth=plainHTML&&widthIn(plainHTML),plain=plainHTML?layOut(plainWidth,everyone):null;
-  const guideWidth=guideHTML&&widthIn(guideHTML);
-  const at=guideHTML?following(following(plain,plainWidth,guideWidth),guideWidth,widthOf):following(plain,plainWidth,widthOf);
+  const plain=plainHTML?await following(null,plainHTML,widthIn(plainHTML)):null;
+  const guide=guideHTML?await following(plain,guideHTML,widthIn(guideHTML)):plain;
+  if(guideHTML&&!guide)return null;
+  const shown=await following(guide,entryHTML,widthOf);
+  if(!shown)return null;
+  const at=shown.at;
   let reach=0;
-  for(const [id,r] of at)reach=Math.max(reach,r+widthOf(id));
+  for(const [id,r] of at)reach=Math.max(reach,r+shown.width(id));
   // Who stands on which sheet and in which row, sorted out in one pass.
   const onSheet=new Map();
   for(const p of group){
    if(!at.has(p.id))continue;
-   const cuts=entryCuts.get(entryHTML.get(p.id))||[0];
+   const cuts=entryCuts.get(shown.html(p.id))||[0];
    cuts.forEach((_,piece)=>{
     const cell=`${Math.floor(at.get(p.id)/room)+piece}:${p.generation}`;
     if(!onSheet.has(cell))onSheet.set(cell,[]);
@@ -2624,7 +2691,7 @@ async function makeBook(people,add,cancelled=()=>false){
     const entries=(onSheet.get(`${sheet}:${generation}`)||[])
      .map(({p,piece})=>{
       any=true;
-      const html=entryHTML.get(p.id),cuts=entryCuts.get(html);
+      const html=shown.html(p.id),cuts=entryCuts.get(html);
       const style=cuts&&cuts.length>1
        ?`right:${pieceRight(cuts,piece)}px;clip-path:${pieceClip(cuts,piece)}`
        :`right:${at.get(p.id)-sheet*room}px`;
