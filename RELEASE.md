@@ -62,6 +62,7 @@ curl -sI https://jocbo.pages.dev/download/store-v<버전>/jocbo-setup.exe | find
   ```
   npx netlify-cli deploy --prod --no-build --dir sitemap-mirror --site jocbo
   ```
+- 첫 화면(`share/web/landing.html`)의 기능 소개 글과 그림에 이번 판에서 새로 생기거나 바뀐 기능을 더하고 고칩니다. 자주 묻는 질문과 안내 페이지에만 적고 끝내지 않습니다. 화면 모양이 바뀌었으면 `share/web/img/`의 그림도 새로 찍습니다(2026-12-20 사장님).
 - 홈페이지의 "설치 파일 내려받기" 버튼을 직접 눌러, 받은 파일 이름이 `jocbo-setup_v<새 버전>.exe`인지 확인합니다.
 
 ## 5. Microsoft Store 제출
