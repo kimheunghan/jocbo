@@ -580,6 +580,7 @@ button.busy {
 .tree-size-row i { width: 34px; font-size: 14px; font-style: normal; font-weight: 700; text-align: center; }
 .tree-size-row.off b, .tree-size-row.off i { opacity: .45; }
 .tree-size-row.all { margin-top: 6px; padding-top: 10px; border-top: 1.5px solid #7d8aa3; }
+.tree-size-row.all b { color: var(--green); font-size: 16px; font-weight: 800; }
 .tree-size button { width: 30px; height: 30px; padding: 0; border: 1px solid #d5d9d3; border-radius: 6px; background: #fff; color: var(--ink); font-size: 15px; line-height: 1; }
 .tree-size button:hover:not([disabled]) { background: #f0f3ef; }
 .tree-size button[disabled], .tree-size button[disabled]:hover { background: #fff; color: var(--ink); opacity: .35; cursor: default; }
