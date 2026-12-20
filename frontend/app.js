@@ -2751,10 +2751,11 @@ function saveTreeOptions(){try{localStorage.setItem('jocbo.tree',JSON.stringify(
 // 가계도 글자 크기를 항목별로(2026-12-20 사장님: "항목별로 선택 글자 +- 기능이 되어야돼"). 처음에는 모두 0(지금까지의
 // 크기)이라 누르지 않은 손님의 가계도는 화면도 인쇄도 그대로입니다. 공유 화면이 treeOptions 를 모두 켜므로 따로 둡니다.
 // 카드 글자를 키우면 전에 보이던 글이 잘리지 않게 카드도 그만큼 커집니다. 족보책에는 쓰지 않습니다.
-const TREE_SIZES=[['level','왼쪽 세대',12],['name','이름',16],['info','세대·본관·날짜',11.5],['note','기록/생애',11]];
-const TREE_SIZE_LEAST=-3,TREE_SIZE_MOST=12;
+// [항목, 이름, 처음 크기, 한 번에 바뀌는 크기, 가장 작게, 가장 크게]. 큰 글자는 1px로는 바뀐 줄 몰라 2px씩(사장님: 변화가 없네).
+const TREE_SIZES=[['level','왼쪽 세대',12,2,-4,12],['name','이름',16,2,-4,12],['info','세대·본관·날짜',11.5,1,-3,12],['note','기록/생애',11,1,-3,12]];
+function treeSizeStep(item,way){const [,,,by,least,most]=TREE_SIZES.find(([name])=>name===item);return Math.max(least,Math.min(most,treeSizes[item]+way*by));}
 let treeSizes={level:0,name:0,info:0,note:0},treeSizeOpen=false,treeSizeFocus='',treeSizeToLeft=false;
-try{const kept=JSON.parse(localStorage.getItem('jocbo.treeSizes')||'{}');for(const [item] of TREE_SIZES){const v=Math.round(Number(kept[item]));if(v)treeSizes[item]=Math.max(TREE_SIZE_LEAST,Math.min(TREE_SIZE_MOST,v));}}catch{}
+try{const kept=JSON.parse(localStorage.getItem('jocbo.treeSizes')||'{}');for(const [item,,,,least,most] of TREE_SIZES){const v=Math.round(Number(kept[item]));if(v)treeSizes[item]=Math.max(least,Math.min(most,v));}}catch{}
 // 바꾼 항목만 적으므로, 바꾸지 않았으면 그림이 전과 글자 하나 다르지 않습니다.
 function treeSizeStyle(){return TREE_SIZES.filter(([item])=>treeSizes[item]).map(([item])=>`;--tree-${item}:${treeSizes[item]}px`).join('');}
 const treeLevelWidth=(px,digits)=>Math.ceil(px*(1.84+.6*digits));
@@ -2766,11 +2767,12 @@ function treeSizeItems(which){
 }
 function treeSizeHTML(){
  const button=(item,label,step,glyph,title,off)=>`<button type="button" data-tree-size="${step}" data-size-of="${item}" title="${label} ${title}" aria-label="${label} ${title}"${off?' disabled':''}>${glyph}</button>`;
- const row=([item,label])=>{
+ const row=([item,label,base])=>{
   const items=treeSizeItems(item);
   return `<span class="tree-size-row${item==='all'?' all':''}${items.length?'':' off'}"><b>${label}</b>`
-   +button(item,label,-1,'−','작게',!items.some(i=>treeSizes[i]>TREE_SIZE_LEAST))
-   +button(item,label,1,'+','크게',!items.some(i=>treeSizes[i]<TREE_SIZE_MOST))
+   +button(item,label,-1,'−','작게',!items.some(i=>treeSizeStep(i,-1)<treeSizes[i]))
+   +(item==='all'?'<i></i>':`<i title="지금 크기">${base+treeSizes[item]}</i>`)
+   +button(item,label,1,'+','크게',!items.some(i=>treeSizeStep(i,1)>treeSizes[i]))
    +button(item,label,0,'↺','처음 크기로',!items.some(i=>treeSizes[i]))+'</span>';
  };
  return `<details class="tree-size"${treeSizeOpen?' open':''}><summary>글자 크기</summary><span class="tree-size-list">${[...TREE_SIZES,['all','모두 함께']].map(row).join('')}</span></details>`;
@@ -4349,7 +4351,7 @@ function bindTreeOptions(){
  $('#treeOptions').onclick=event=>{
   const button=event.target.closest('[data-tree-size]');if(!button)return;
   const step=Number(button.dataset.treeSize);
-  for(const item of treeSizeItems(button.dataset.sizeOf))treeSizes[item]=step?Math.max(TREE_SIZE_LEAST,Math.min(TREE_SIZE_MOST,treeSizes[item]+step)):0;
+  for(const item of treeSizeItems(button.dataset.sizeOf))treeSizes[item]=step?treeSizeStep(item,step):0;
   try{localStorage.setItem('jocbo.treeSizes',JSON.stringify(treeSizes));}catch{}
   treeSizeOpen=true;treeSizeToLeft=button.dataset.sizeOf==='level';treeSizeFocus=`[data-size-of="${button.dataset.sizeOf}"][data-tree-size="${step}"]`;drawing(render);
  };
