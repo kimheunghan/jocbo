@@ -1208,13 +1208,17 @@ body.view-full .zoom-bar .zoom-script {
 }
 
 /* 형제순서 바꾸기: [글자 크기] 오른쪽 단추, 켠 동안의 카드 표시, 들어갈 자리와 아래 안내. */
-.tree-options .sibling-button { position: relative; min-height: 0; height: 36px; margin: -6px 0 -6px 9px; padding: 0 9px; border: 1px solid var(--line-soft); border-radius: 8px; background: #fff; color: var(--ink); font-size: 15px; line-height: 17px; font-weight: 700; white-space: nowrap; }
+.tree-options .sibling-button { position: relative; min-height: 0; height: 30px; margin: -6px 0 -6px 7px; padding: 0 8px; border: 1px solid var(--line-soft); border-radius: 8px; background: #fff; color: var(--ink); font-size: 15px; line-height: 17px; font-weight: 700; white-space: nowrap; }
 .tree-options .sibling-button::before { content: ''; position: absolute; left: -10px; top: 3px; bottom: 3px; width: 1px; background: var(--line); }
 .tree-options .sibling-button:hover { border-color: var(--navy); background: #fff; color: var(--ink); }
 .tree-options .sibling-button[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
-.tree-options .sibling-button small { display: block; font-size: 12px; line-height: 14px; font-weight: 400; }
+.tree-options .sibling-how { margin: -6px 0; color: var(--ink); font-size: 12px; line-height: 15px; white-space: nowrap; }
 /* 한 줄에 들어가게 칸 사이를 좁힙니다. */
-#treeOptions { column-gap: 9px; }
+#treeOptions { column-gap: 7px; padding-inline: 12px; }
+#treeOptions > label { gap: 3px; }
+#treeOptions > label input { margin: 0; }
+#treeOptions .tree-size { padding-left: 10px; }
+#treeOptions .tree-size summary { padding: 0 9px; }
 .sibling-mode .tree-add { display: none; }
 .sibling-mode .tree-node { touch-action: none; user-select: none; }
 .sibling-mode .tree-node.has-siblings .tree-card { cursor: grab; outline: 2.5px dashed var(--navy); outline-offset: 3px; }

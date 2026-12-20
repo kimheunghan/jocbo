@@ -4518,7 +4518,7 @@ const SIBLING_HOW='점선 박스를 끌어 형제 사이에 넣으십시오. 한
 let siblingMode=false,siblingModeAt=0,siblingHold=null;
 const siblingShared=()=>document.documentElement.classList.contains('share-mode');
 function siblingButtonHTML(){
- return siblingShared()?'':`<button type="button" id="siblingMode" class="sibling-button" aria-pressed="${siblingMode}" title="같은 부모의 형제 카드를 옮겨 순서를 바꿉니다">형제순서 바꾸기<small>(점선 박스를 끌기)</small></button>`;
+ return siblingShared()?'':`<button type="button" id="siblingMode" class="sibling-button" aria-pressed="${siblingMode}" title="같은 부모의 형제 카드를 옮겨 순서를 바꿉니다">형제순서 바꾸기</button><small class="sibling-how">(점선 박스를<br>끌기)</small>`;
 }
 function turnSiblingMode(clicks=1){
  // 연달아 두 번 눌러도 켜졌다가 바로 꺼지지 않습니다.
