@@ -4599,14 +4599,16 @@ function upgradeDateInput(native){
 // 달력(2026-12-12 사장님: 브라우저 달력은 연도를 위아래 목록으로 한참 올려야 찾음). 큰 단위부터 격자로
 // 좁혀 갑니다: 연대(10년 묶음 12칸, 120년씩 넘김) → 연도 12칸 → 월 12칸 → 일. 맨 위 제목을 누르면
 // 한 단계 위로. 날짜가 있으면 그 달에서 열고, 없으면 연대부터. 음력은 요일 없이 1~30일. 오늘 뒤는 고를 수 없음.
+// 달력 안의 [양력][음력][음력 윤달](2026-12-20 사장님: 달력에서 2월 30일을 고를 수 없음): 날짜가 없을 때에도
+// 먼저 고를 수 있고, 날을 누르면 아래 양·음 칸에 함께 들어감. 누른 것을 다시 누르면 구분 안 함.
 let datePicker=null;
 function closeDatePicker(){if(!datePicker)return;datePicker.pop.remove();document.removeEventListener('pointerdown',datePicker.outside,true);document.removeEventListener('keydown',datePicker.escape,true);datePicker=null;}
 function openDatePicker(shell,hidden){
  if(datePicker?.shell===shell){closeDatePicker();return;}
  closeDatePicker();
  const today=todayISO(),[ty,tm,td]=today.split('-').map(Number);
- const cal=calBoxOf(hidden),lunar=()=>CAL_LUNAR(cal?.value||'');
- const at=dateParts(hidden.value);
+ const cal=calBoxOf(hidden),lunar=()=>CAL_LUNAR(kind);
+ let kind=cal?.value||'',at=dateParts(hidden.value);
  let level=at.y&&at.m?'day':at.y?'month':'decades',y=at.y||ty,m=at.m||1;
  let base=Math.floor((at.y||ty-60)/120)*120;            // 연대 화면의 첫 해
  if(level==='decades'&&!at.y)base=Math.floor(ty/10)*10-110; // 처음에는 지금 연대로 끝나는 120년
@@ -4616,9 +4618,10 @@ function openDatePicker(shell,hidden){
  const place=()=>{const r=shell.getBoundingClientRect(),h=pop.offsetHeight,below=r.bottom+4+h<=innerHeight;
   pop.style.left=Math.max(8,Math.min(r.left,innerWidth-pop.offsetWidth-8))+'px';
   pop.style.top=(below?r.bottom+4:Math.max(8,r.top-4-h))+'px';};
+ const applyKind=()=>{if(cal&&!cal.disabled&&cal.value!==kind){cal.value=kind;cal.dispatchEvent(new Event('change',{bubbles:true}));}};
  const pick=(yy,mm,dd)=>{
   hidden.value=`${String(yy).padStart(4,'0')}-${String(mm).padStart(2,'0')}-${String(dd).padStart(2,'0')}`;
-  paintDateBoxes(shell.parentElement);readDateBox(shell);closeDatePicker();shell.querySelector('[data-seg="d"]').focus();
+  paintDateBoxes(shell.parentElement);applyKind();readDateBox(shell);closeDatePicker();shell.querySelector('[data-seg="d"]').focus();
  };
  const cell=(label,attrs,cls='')=>`<button type="button" class="date-cell ${cls}" ${attrs}>${label}</button>`;
  const draw=()=>{
@@ -4636,7 +4639,7 @@ function openDatePicker(shell,hidden){
    body='<div class="date-grid g3">'+Array.from({length:12},(_,i)=>{const mm=i+1;const off=y===ty&&mm>tm;
     return cell(`${mm}월`,`data-month="${mm}" ${off?'disabled':''}`,y===at.y&&mm===at.m?'chosen':'')}).join('')+'</div>';
   }else{
-   title=`${y}년 ${m}월${lunar()?' (음력)':''}`;prevOk=y>1||m>1;nextOk=y<ty||m<tm;
+   title=`${y}년 ${m}월${lunar()?` (${calWord(kind)})`:''}`;prevOk=y>1||m>1;nextOk=y<ty||m<tm;
    const last=lunar()?30:(m===2?((y%4===0&&(y%100!==0||y%400===0))?29:28):[31,28,31,30,31,30,31,31,30,31,30,31][m-1]);
    let lead=0;if(!lunar()){const t=new Date(Date.UTC(2000,m-1,1));t.setUTCFullYear(y);lead=t.getUTCDay();}
    body=(lunar()?'':'<div class="date-week">'+'일월화수목금토'.split('').map(w=>`<span>${w}</span>`).join('')+'</div>')
@@ -4646,7 +4649,8 @@ function openDatePicker(shell,hidden){
   pop.innerHTML=`<div class="date-head"><button type="button" class="date-step" data-step="-1" aria-label="앞으로" ${prevOk?'':'disabled'}>‹</button>`
    +`<button type="button" class="date-title" ${up?'':'disabled'} title="${up?'한 단계 위로':''}">${title}${up?' <small>▲</small>':''}</button>`
    +`<button type="button" class="date-step" data-step="1" aria-label="뒤로" ${nextOk?'':'disabled'}>›</button>`
-   +`<button type="button" class="dialog-close date-close" aria-label="달력 닫기">×</button></div>${body}`;
+   +`<button type="button" class="dialog-close date-close" aria-label="달력 닫기">×</button></div>`
+   +(cal?'<div class="date-kinds">'+['solar','lunar','leap'].map(k=>`<button type="button" class="date-kind" data-kind="${k}" aria-pressed="${k===kind}">${calWord(k)}</button>`).join('')+'</div>':'')+body;
   place();
  };
  pop.addEventListener('click',event=>{
@@ -4656,6 +4660,13 @@ function openDatePicker(shell,hidden){
    if(level==='day')level='month';else if(level==='month')level='years';
    else if(level==='years'){level='decades';base=Math.floor(y/120)*120;}
    draw();return;
+  }
+  if(b.dataset.kind){
+   kind=kind===b.dataset.kind?'':b.dataset.kind;applyKind();
+   // 2월 30일을 적어 둔 채 [음력]을 누르면 그제야 맞는 날이 되므로, 그 달을 엽니다.
+   const had=at.y;at=dateParts(hidden.value);
+   if(!had&&at.y){y=at.y;m=at.m||1;level=at.m?'day':'month';}
+   draw();pop.querySelector(`[data-kind="${b.dataset.kind}"]`).focus();return;
   }
   if(b.dataset.step){const k=Number(b.dataset.step);
    if(level==='decades')base+=120*k;else if(level==='years')y+=10*k;else if(level==='month')y+=k;
