@@ -2748,6 +2748,36 @@ const TREE_FIELDS=[['generation','세대'],['hanja','이름 병기'],['bon_gwan'
 let treeOptions={generation:true,hanja:true,bon_gwan:false,birth:false,death:false,age:false,photo:false,note:true,gender:true};
 try{Object.assign(treeOptions,JSON.parse(localStorage.getItem('jocbo.tree')||'{}'));}catch{}
 function saveTreeOptions(){try{localStorage.setItem('jocbo.tree',JSON.stringify(treeOptions));}catch{}}
+// 가계도 글자 크기를 항목별로(2026-12-20 사장님: "항목별로 선택 글자 +- 기능이 되어야돼"). 처음에는 모두 0(지금까지의
+// 크기)이라 누르지 않은 손님의 가계도는 화면도 인쇄도 그대로입니다. 공유 화면이 treeOptions 를 모두 켜므로 따로 둡니다.
+// 카드 글자를 키우면 전에 보이던 글이 잘리지 않게 카드도 그만큼 커집니다. 족보책에는 쓰지 않습니다.
+const TREE_SIZES=[['level','왼쪽 세대',12],['name','이름',16],['info','세대·본관·날짜',11.5],['note','기록/생애',11]];
+const TREE_SIZE_LEAST=-3,TREE_SIZE_MOST=12;
+let treeSizes={level:0,name:0,info:0,note:0},treeSizeOpen=false,treeSizeFocus='',treeSizeToLeft=false;
+try{const kept=JSON.parse(localStorage.getItem('jocbo.treeSizes')||'{}');for(const [item] of TREE_SIZES){const v=Math.round(Number(kept[item]));if(v)treeSizes[item]=Math.max(TREE_SIZE_LEAST,Math.min(TREE_SIZE_MOST,v));}}catch{}
+// 바꾼 항목만 적으므로, 바꾸지 않았으면 그림이 전과 글자 하나 다르지 않습니다.
+function treeSizeStyle(){return TREE_SIZES.filter(([item])=>treeSizes[item]).map(([item])=>`;--tree-${item}:${treeSizes[item]}px`).join('');}
+const treeLevelWidth=(px,digits)=>Math.ceil(px*(1.84+.6*digits));
+// 항목마다 자기 [−][+]가 있어 고를 것 없이 여러 항목을 이어서 바꿉니다. 체크 칸은 쓰지 않습니다
+// (2026-12-20 사장님: 하나만 고르면 안 됨, 체크 칸은 표시 항목으로 오인할 수 있음).
+function treeSizeItems(which){
+ const shown={level:true,name:true,info:treeDetailRows()>0,note:treeOptions.note};
+ return TREE_SIZES.map(([item])=>item).filter(item=>shown[item]&&(which==='all'||which===item));
+}
+function treeSizeHTML(){
+ const button=(item,label,step,glyph,title,off)=>`<button type="button" data-tree-size="${step}" data-size-of="${item}" title="${label} ${title}" aria-label="${label} ${title}"${off?' disabled':''}>${glyph}</button>`;
+ const row=([item,label])=>{
+  const items=treeSizeItems(item);
+  return `<span class="tree-size-row${item==='all'?' all':''}${items.length?'':' off'}"><b>${label}</b>`
+   +button(item,label,-1,'−','작게',!items.some(i=>treeSizes[i]>TREE_SIZE_LEAST))
+   +button(item,label,1,'+','크게',!items.some(i=>treeSizes[i]<TREE_SIZE_MOST))
+   +button(item,label,0,'↺','처음 크기로',!items.some(i=>treeSizes[i]))+'</span>';
+ };
+ return `<details class="tree-size"${treeSizeOpen?' open':''}><summary>글자 크기</summary><span class="tree-size-list">${[...TREE_SIZES,['all','모두 함께']].map(row).join('')}</span></details>`;
+}
+// 글자 크기 목록은 바깥을 누르거나 Esc를 누르면 닫힙니다. 글자를 바꾸어 다시 그려도 열린 채로 둡니다.
+document.addEventListener('pointerdown',event=>{const list=$('details.tree-size[open]');if(list&&!list.contains(event.target))list.open=treeSizeOpen=false;});
+document.addEventListener('keydown',event=>{const list=event.key==='Escape'&&$('details.tree-size[open]');if(list){list.open=treeSizeOpen=false;list.querySelector('summary').focus();}});
 function ageText(person){
  // An age needs both years; the month and day only settle a birthday not yet reached.
  if(!/^\d{4}/.test(person.birth_date||''))return '';
@@ -2778,7 +2808,7 @@ function treeDetails(person,outside){
 function treeOptionsHTML(){
  return `<form id="treeOptions" class="tree-options"><strong>표시 항목</strong>${TREE_FIELDS.map(([name,label])=>
   `<label><input type="checkbox" name="${name}"${treeOptions[name]?' checked':''}>${label}</label>`).join('')}`
-  +'</form>';
+  +treeSizeHTML()+'</form>';
 }
 // 드래그한 구간의 글자 모양 바꾸기. 족보책 위 글자 편집 줄의 단추로 바꿉니다. 아래한글과 같은
 // 단축키도 되지만 화면에는 적지 않습니다(2026-12-17 사장님: 단축키는 외워서 쓰는 것, 편집 기능이 있어야 함).
@@ -3991,7 +4021,7 @@ function treePartFor(layout){
 // frame the screen fills with what is in view.
 function treeCanvasHTML(layout,whole,part=null){
  const {height,lines,labels,placedCards,cardOf}=layout,width=part?part.width:layout.width,shift=part?part.shift:0;
- return `<div class="tree-canvas" style="width:${width}px;height:${height}px">`
+ return `<div class="tree-canvas" style="width:${width}px;height:${height}px${treeSizeStyle()}">`
   +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines"${shift?` transform="translate(${-shift} 0)"`:''}>${whole?lines.map(line=>line.html).join(''):''}</g>${labels}</svg>`
   +`<div class="tree-cards">${whole?placedCards.map(cardOf).join(''):''}</div></div>`;
 }
@@ -4072,11 +4102,16 @@ function treeLayout(people){
  const detailRows=treeDetailRows();
  // 날짜 뒤에 (음)·(양)이 붙는 족보는 날짜 줄이 잘리지 않게 카드를 조금 넓힙니다.
  const calShown=(treeOptions.birth&&book.persons.some(p=>p.birth_date&&p.birth_cal))||(treeOptions.death&&book.persons.some(p=>p.death_date&&p.death_cal));
- const nodeW=(treeOptions.note?210:treeOptions.photo?188:164)+(calShown?36:0);
- const nodeH=30+22+detailRows*16+(treeOptions.photo?100:0)+(treeOptions.note?32:0);
+ const baseW=(treeOptions.note?210:treeOptions.photo?188:164)+(calShown?36:0);
+ // 키운 글자만큼 카드를 넓히고 높임(18 = 카드 안 좌우 여백). 줄인 글자는 카드를 그대로 둡니다.
+ const up={name:Math.max(0,treeSizes.name),info:detailRows?Math.max(0,treeSizes.info):0,note:treeOptions.note?Math.max(0,treeSizes.note):0};
+ const nodeW=Math.round(18+(baseW-18)*(1+Math.max(up.name/16,up.info/11.5,up.note/11)));
+ const nodeH=30+22+detailRows*16+(treeOptions.photo?100:0)+(treeOptions.note?32:0)+Math.ceil(up.name*1.3+detailRows*up.info*1.35+up.note*2.7);
  // Card size follows the chosen fields, so the gaps that the connector lines run
  // through have to grow with it instead of staying at a fixed height.
- const mateGap=18,unitGap=52,rowGap=Math.max(86,Math.round(nodeH*0.45)),padX=82,padY=46;
+ const mateGap=18,unitGap=52,rowGap=Math.max(86,Math.round(nodeH*0.45)),padY=46;
+ // 왼쪽 세대 글자를 크게 하면 첫 카드를 그만큼 오른쪽에서 시작합니다. 18px까지는 82 안에 들어갑니다.
+ const padX=Math.max(82,16+treeLevelWidth(12+treeSizes.level,String(levels.at(-1)||1).length)+8);
  const unitWidth=unit=>unit.members.length*nodeW+(unit.members.length-1)*mateGap;
  // A broken parent chain could point a branch back at itself; the seen sets keep a
  // bad record from locking the browser up while laying the tree out.
@@ -4106,7 +4141,7 @@ function treeLayout(people){
   const y=padY+rowOf.get(unit.host.generation)*(nodeH+rowGap);
   unit.members.forEach((member,index)=>pos.set(member.id,{x:unit.x+index*(nodeW+mateGap),y}));
  }
- const width=Math.max(820,cursor-unitGap+padX);
+ const width=Math.max(820,cursor-unitGap+82);
  const height=padY*2+levels.length*(nodeH+rowGap)-rowGap;
  // Every line kept with the box it spans, so that only those near what is on
  // screen need be put in.
@@ -4191,6 +4226,8 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=nul
  const firstLook=!zoomScrollAt.has('tree');
  bindZoom('tree');
  const canvas=$('.tree-canvas'),frame=$('.zoom-scroll'),body=$('.zoom-body');
+ // 왼쪽 세대 글자의 크기를 바꿀 때 오른쪽을 보고 있었으면, 바뀌는 글자가 보이게 맨 왼쪽으로 갑니다(2026-12-20 사장님: 변화가 없네).
+ if(treeSizeToLeft){treeSizeToLeft=false;frame.scrollLeft=0;}
  // A very wide tree (300,000 people) opened at its top left corner showed only
  // empty paper and the 세대 labels: its 1세대 stands far to the right. The first
  // time, when no card would be in view there, the view starts at the 1세대 card.
@@ -4309,6 +4346,16 @@ function bindTreeOptions(){
   saveTreeOptions();
   drawing(render);
  };
+ $('#treeOptions').onclick=event=>{
+  const button=event.target.closest('[data-tree-size]');if(!button)return;
+  const step=Number(button.dataset.treeSize);
+  for(const item of treeSizeItems(button.dataset.sizeOf))treeSizes[item]=step?Math.max(TREE_SIZE_LEAST,Math.min(TREE_SIZE_MOST,treeSizes[item]+step)):0;
+  try{localStorage.setItem('jocbo.treeSizes',JSON.stringify(treeSizes));}catch{}
+  treeSizeOpen=true;treeSizeToLeft=button.dataset.sizeOf==='level';treeSizeFocus=`[data-size-of="${button.dataset.sizeOf}"][data-tree-size="${step}"]`;drawing(render);
+ };
+ // 다시 그려도 누르던 단추에 그대로 머물러, 이어서 누를 수 있습니다.
+ if(treeSizeFocus){const at=$(`#treeOptions ${treeSizeFocus}:not([disabled])`)||$('#treeOptions summary');treeSizeFocus='';at.focus({preventScroll:true});}
+ $('#treeOptions details').ontoggle=event=>{treeSizeOpen=event.target.open;};
 }
 // Set while the person dialog is opened from a + button on a tree card, so saving
 // creates the person and the relationship in one go.
@@ -5965,7 +6012,7 @@ function treeTileHTML(layout,x,y,w,h){
  const {width,height,lines,labels,placedCards,cardOf,pos,nodeW,nodeH}=layout;
  const drawn=lines.filter(l=>l.x2>=x&&l.x1<=x+w&&l.y2>=y&&l.y1<=y+h).map(l=>l.html).join('');
  const cards=placedCards.filter(p=>{const a=pos.get(p.id);return a.x+nodeW>x&&a.x<x+w&&a.y+nodeH>y&&a.y<y+h;}).map(cardOf).join('');
- return `<div class="tree-canvas" style="width:${width}px;height:${height}px">`
+ return `<div class="tree-canvas" style="width:${width}px;height:${height}px${treeSizeStyle()}">`
   +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${drawn}</g>${labels}</svg>`
   +`<div class="tree-cards">${cards}</div></div>`;
 }
@@ -6048,7 +6095,9 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
  const withOverview=!ranged&&best.scale>=0.05;
  // 배율(2026-12-12 사장님 요청): 종이에 맞춤이면 갈래마다 한 장에 맞춰 줄이고, 100%·125%·150%면
  // 그 크기 그대로 그려 한 장에 안 들어가는 갈래를 가로·세로 여러 장에 나눕니다.
- const G=TREE_GUTTER;
+ const levelPx=13+treeSizes.level;
+ const G=Math.max(TREE_GUTTER,treeSizes.level>0?treeLevelWidth(levelPx,String(people.reduce((most,p)=>Math.max(most,p.generation),1)).length)+6:0);
+ const levelStyle=treeSizes.level?`;font-size:${levelPx}px;width:${G-4}px;white-space:nowrap`:'';
  const title=esc(scriptText(book.title))+' 가계도';
  const page=`tree-page${tall?' tall':''}`;
  // 전체 장 수: 다 만들면 그 수, 인쇄용 창이 알려 받은 수(sheets.upto), 모르고 인쇄하면(0) 번호만.
@@ -6069,7 +6118,7 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
    const {part,x,y,w,h,zoom}=tile;
    const whole=!x&&!y&&w===part.width&&h===part.height;
    const labels=(part.levelMarks||[]).filter(level=>level.y>=y&&level.y<y+h)
-    .map(level=>`<span class="tree-tile-level" style="top:${level.y-14-y}px">${esc(level.text)}</span>`).join('');
+    .map(level=>`<span class="tree-tile-level" style="top:${level.y-14-y}px${levelStyle}">${esc(level.text)}</span>`).join('');
    const drawing=whole?treeCanvasHTML(part,true):treeTileHTML(part,x,y,w,h);
    return `${head(number,tile.place||'')}<div class="tree-tile tree-tile-part" style="zoom:${zoom};width:${w+G}px;height:${h}px">`
     +`<div class="tree-tile-shift" style="left:${G}px;top:0;width:${w}px;height:${h}px;overflow:hidden"><div style="position:absolute;left:${-x}px;top:${-y}px">${drawing}</div></div>${labels}</div>`;
