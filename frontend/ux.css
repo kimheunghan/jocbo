@@ -1043,7 +1043,8 @@ body.view-full .zoom-bar .zoom-script {
 
 .level-label {
   fill: #6d776f;
-  font-size: 12px;
+  /* 카드 왼쪽 빈자리(82px) 안에서 키움. 100세대도 카드에 닿지 않음(2026-12-20 손님 요청). */
+  font-size: 18px;
   font-weight: 700;
 }
 
@@ -2831,8 +2832,9 @@ body.view-full .zoom-bar .zoom-script {
     padding: 1px 0;
     background: #fffdf4;
     color: #555;
-    font: 700 13px/1.2 var(--sans);
+    font: 700 16px/1.2 var(--sans);
     text-align: center;
+    white-space: nowrap;
   }
 
   .tree-tile-part .level-label {
