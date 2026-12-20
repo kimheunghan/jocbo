@@ -3759,6 +3759,15 @@ const RELATIVE_LABELS={parent:'부모',child:'자녀',spouse:'배우자',sibling
 function orderMembers(host,mates){
  return mates.length>1?[mates[0],host,...mates.slice(1)]:[host,...mates];
 }
+// 한 남편의 자녀 선이 어머니끼리 같은 높이에서 겹치면 한 어머니의 자녀처럼 보이므로, 겹치는 선만 높이를 나눕니다
+// (2026-12-21). 다른 선의 범위 안에서 내려오는 선을 위에 두면 서로 건너지르지 않습니다. 겹치지 않으면 전과 같은 가운데입니다.
+function splitRails(rails){
+ const meets=(a,b)=>a!==b&&a.from<b.to-.5&&b.from<a.to-.5;
+ const mixed=rails.filter(a=>rails.some(b=>meets(a,b)));
+ const inside=a=>mixed.filter(b=>meets(a,b)&&a.sx>b.from&&a.sx<b.to).length;
+ mixed.map(a=>[a,inside(a)]).sort((a,b)=>b[1]-a[1]).forEach(([a],i)=>{a.rail=(i+1)/(mixed.length+1);});
+ return rails;
+}
 // Zooming keeps the point under the pointer still, so a wide tree can be pulled
 // back to see its shape and pushed in to read a card without losing your place.
 const ZOOM_MIN=0.25,ZOOM_MAX=3;
@@ -4243,7 +4252,7 @@ function treeLayout(people){
   return {x1:left.x+nodeW,y1:left.y,x2:right.x,y2:left.y+nodeH,
    html:`<path class="spouse-line" d="M ${left.x+nodeW} ${left.y+nodeH/2} H ${right.x}"/>`};
  }));
- const parentLines=[...units.values()].flatMap(unit=>unit.families.filter(f=>f.children.length).map(family=>{
+ const parentLines=[...units.values()].flatMap(unit=>splitRails(unit.families.filter(f=>f.children.length).map(family=>{
   const host=pos.get(unit.host.id);
   // Children come from between the couple. Often only one parent is on record —
   // a mother not yet identified — and the line must still start in the middle of
@@ -4262,8 +4271,11 @@ function treeLayout(people){
    :mate?mate.x+nodeW/2:host.x+nodeW/2;
   const sy=adjacent?host.y+nodeH/2:host.y+nodeH;
   const tops=family.children.map(child=>pos.get(child.host.id));
-  const bottom=host.y+nodeH,ty=Math.min(...tops.map(top=>top.y)),railY=bottom+(ty-bottom)/2;
+  const bottom=host.y+nodeH,ty=Math.min(...tops.map(top=>top.y));
   const centers=tops.map(top=>top.x+nodeW/2);
+  return {sx,sy,bottom,ty,tops,centers,from:Math.min(sx,...centers),to:Math.max(sx,...centers),rail:.5};
+ })).map(({sx,sy,bottom,ty,tops,centers,rail})=>{
+  const railY=bottom+(ty-bottom)*rail;
   return {x1:Math.min(sx,...centers),y1:Math.min(sy,railY),x2:Math.max(sx,...centers),y2:Math.max(...tops.map(top=>top.y)),
    html:`<path class="parent-line" d="M ${sx} ${sy} V ${railY} M ${Math.min(sx,...centers)} ${railY} H ${Math.max(sx,...centers)}"/>`
    +centers.map((cx,index)=>`<path class="parent-line" d="M ${cx} ${railY} V ${tops[index].y}"/>`).join('')};
