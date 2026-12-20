@@ -2754,7 +2754,7 @@ function saveTreeOptions(){try{localStorage.setItem('jocbo.tree',JSON.stringify(
 // [항목, 이름, 처음 크기, 한 번에 바뀌는 크기, 가장 작게, 가장 크게]. 큰 글자는 1px로는 바뀐 줄 몰라 2px씩(사장님: 변화가 없네).
 const TREE_SIZES=[['level','왼쪽 세대',12,2,-4,12],['name','이름',16,2,-4,12],['info','세대·본관·날짜',11.5,1,-3,12],['note','기록/생애',11,1,-3,12]];
 function treeSizeStep(item,way){const [,,,by,least,most]=TREE_SIZES.find(([name])=>name===item);return Math.max(least,Math.min(most,treeSizes[item]+way*by));}
-let treeSizes={level:0,name:0,info:0,note:0},treeSizeOpen=false,treeSizeFocus='',treeSizeToLeft=false;
+let treeSizes={level:0,name:0,info:0,note:0},treeSizeOpen=false,treeSizeFocus='';
 try{const kept=JSON.parse(localStorage.getItem('jocbo.treeSizes')||'{}');for(const [item,,,,least,most] of TREE_SIZES){const v=Math.round(Number(kept[item]));if(v)treeSizes[item]=Math.max(least,Math.min(most,v));}}catch{}
 // 바꾼 항목만 적으므로, 바꾸지 않았으면 그림이 전과 글자 하나 다르지 않습니다.
 function treeSizeStyle(){return TREE_SIZES.filter(([item])=>treeSizes[item]).map(([item])=>`;--tree-${item}:${treeSizes[item]}px`).join('')+(treeSizes.note>0?`;--tree-note-lines:${treeNoteLines()}`:'');}
@@ -4259,9 +4259,7 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=nul
  const firstLook=!zoomScrollAt.has('tree');
  bindZoom('tree');
  const canvas=$('.tree-canvas'),frame=$('.zoom-scroll'),body=$('.zoom-body');
- // 왼쪽 세대 글자의 크기를 바꿀 때 오른쪽을 보고 있었으면, 바뀌는 글자가 보이게 맨 왼쪽으로 갑니다(2026-12-20 사장님: 변화가 없네).
  treeSizeRelease(frame,pos,shift,nodeW,Number((body.style.transform.match(/scale\(([\d.]+)\)/)||[])[1])||1);
- if(treeSizeToLeft){treeSizeToLeft=false;if(frame.scrollLeft>16)frame.scrollLeft=0;}
  // A very wide tree (300,000 people) opened at its top left corner showed only
  // empty paper and the 세대 labels: its 1세대 stands far to the right. The first
  // time, when no card would be in view there, the view starts at the 1세대 card.
@@ -4385,7 +4383,7 @@ function bindTreeOptions(){
   const step=Number(button.dataset.treeSize);
   for(const item of treeSizeItems(button.dataset.sizeOf))treeSizes[item]=step?treeSizeStep(item,step):0;
   try{localStorage.setItem('jocbo.treeSizes',JSON.stringify(treeSizes));}catch{}
-  treeSizeOpen=true;treeSizeToLeft=button.dataset.sizeOf==='level';treeSizeHold();treeSizeFocus=`[data-size-of="${button.dataset.sizeOf}"][data-tree-size="${step}"]`;drawing(render);
+  treeSizeOpen=true;treeSizeHold();treeSizeFocus=`[data-size-of="${button.dataset.sizeOf}"][data-tree-size="${step}"]`;drawing(render);
  };
  // 다시 그려도 누르던 단추에 그대로 머물러, 이어서 누를 수 있습니다.
  if(treeSizeFocus){const at=$(`#treeOptions ${treeSizeFocus}:not([disabled])`)||$('#treeOptions summary');treeSizeFocus='';at.focus({preventScroll:true});}
