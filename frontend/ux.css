@@ -544,10 +544,13 @@ button.busy {
 .search-control input { flex: 1; min-width: 0; margin: 0; }
 .toolbar .search-control button { flex: none; }
 
+/* 제목과 고르는 항목 사이, [글자 크기] 앞에 세로 구분선(2026-12-21 사장님: 글자가 작고 구분선도 없음). */
 .tree-options strong {
+  padding-right: 16px;
+  border-right: 1px solid #c9cfc7;
   color: var(--green);
-  font-size: 11px;
-  letter-spacing: 2px;
+  font-size: 15px;
+  line-height: 24px;
 }
 
 .tree-options label {
@@ -555,13 +558,14 @@ button.busy {
   align-items: center;
   gap: 5px;
   margin: 0;
-  font-size: 13px;
+  font-size: 15px;
   cursor: pointer;
 }
 
 /* 글자 크기: 표시 항목의 체크 칸과 헷갈리지 않게 오른쪽 끝에 떼어 놓은 단추. 누르면 항목마다 [−][+]가 나옵니다. */
-.tree-size { position: relative; margin: -6px 0 -6px auto; }
-.tree-size summary { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid #d5d9d3; border-radius: 6px; background: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; list-style: none; }
+.tree-size { position: relative; margin: -6px 0 -6px auto; padding-left: 16px; }
+.tree-size::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 0; border-left: 1px solid #c9cfc7; }
+.tree-size summary { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid #d5d9d3; border-radius: 6px; background: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; list-style: none; }
 .tree-size summary::-webkit-details-marker { display: none; }
 .tree-size summary::after { content: "▾"; color: #6d776f; }
 .tree-size summary:hover { background: #f0f3ef; }
@@ -570,7 +574,7 @@ button.busy {
 .tree-size[open] summary::after { content: "▴"; color: #fff; }
 .tree-size-list { position: absolute; z-index: 30; top: 34px; right: 0; display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #c9cfc7; border-radius: 8px; background: #fff; box-shadow: 0 14px 36px #26242033; white-space: nowrap; }
 .tree-size-row { display: flex; align-items: center; gap: 5px; }
-.tree-size-row b { flex: 1; min-width: 108px; font-size: 13px; font-weight: 600; }
+.tree-size-row b { flex: 1; min-width: 108px; font-size: 15px; font-weight: 600; }
 .tree-size-row i { width: 34px; font-size: 14px; font-style: normal; font-weight: 700; text-align: center; }
 .tree-size-row.off b, .tree-size-row.off i { opacity: .45; }
 .tree-size-row.all { margin-top: 4px; padding-top: 8px; border-top: 1px solid #e3e6e1; }
