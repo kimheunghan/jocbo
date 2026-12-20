@@ -777,7 +777,7 @@ function shownDate(value,cal){
 const CAL_LUNAR=cal=>cal==='lunar'||cal==='leap';
 // 양력은 족보에 표시하지 않으므로 고르는 목록에 보이지 않음(2026-12-20 사장님). 이미 양력으로 저장된 사람의 기록이
 // 저장할 때 지워지지 않도록 빼지 않고 숨겨 둠. index.html 의 두 칸도 같음.
-const CAL_OPTIONS='<option value="">양·음 구분 안 함</option><option value="solar" hidden>양력</option><option value="lunar">음력</option><option value="leap">음력 윤달</option>';
+const CAL_OPTIONS='<option value="">음력이면 선택</option><option value="solar" hidden>양력</option><option value="lunar">음력</option><option value="leap">음력 윤달</option>';
 function calMark(cal){
  const marks=scriptMode==='hangul'?{solar:'양',lunar:'음',leap:'윤'}:{solar:'陽',lunar:'陰',leap:'閏'};
  return marks[cal]?`(${marks[cal]})`:'';
