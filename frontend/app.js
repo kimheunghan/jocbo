@@ -2831,7 +2831,9 @@ function treeSizeHTML(){
    +button(item,label,1,'+','크게',!treeSizeNext(items,1))
    +button(item,label,0,'↺','처음 크기로',!(item==='all'?Object.values(treeSizes).some(Boolean):items.some(i=>treeSizes[i])))+'</span>';
  };
- return `<details class="tree-size"${treeSizeOpen?' open':''}><summary>글자 크기</summary><span class="tree-size-list">${[...TREE_SIZES,['all','모두 함께']].map(row).join('')}</span></details>`;
+ // 끌 수 없는 글자와 [표시 항목]에서 켜고 끄는 글자를 제목으로 나눕니다(2026-12-21 사장님: 구분도 문구도 없음).
+ const heads={level:'항상 보이는 글자',gen:'표시 항목별 글자 크기'};
+ return `<details class="tree-size"${treeSizeOpen?' open':''}><summary>글자 크기</summary><span class="tree-size-list">${[...TREE_SIZES,['all','모두 함께']].map(one=>(heads[one[0]]?`<span class="tree-size-head">${heads[one[0]]}</span>`:'')+row(one)).join('')}</span></details>`;
 }
 // 글자 크기 목록은 바깥을 누르거나 Esc를 누르면 닫힙니다. [표시 항목]을 켜고 끄는 동안에는 열려 있어, 켠 항목이 바로 눌리는 것이 보입니다. 글자를 바꾸어 다시 그려도 열린 채로 둡니다.
 document.addEventListener('pointerdown',event=>{const list=$('details.tree-size[open]');if(list&&!event.target.closest?.('#treeOptions'))list.open=treeSizeOpen=false;});

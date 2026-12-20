@@ -573,6 +573,8 @@ button.busy {
 .tree-size[open] summary { border-color: var(--navy, #13254a); background: var(--navy, #13254a); color: #fff; }
 .tree-size[open] summary::after { content: "▴"; color: #fff; }
 .tree-size-list { position: absolute; z-index: 30; top: 34px; right: 0; display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #c9cfc7; border-radius: 8px; background: #fff; box-shadow: 0 14px 36px #26242033; white-space: nowrap; }
+.tree-size-head { padding-bottom: 5px; border-bottom: 1px solid #e3e6e1; color: var(--green); font-size: 14px; font-weight: 700; }
+.tree-size-row + .tree-size-head { margin-top: 8px; padding-top: 10px; border-top: 1px solid #c9cfc7; }
 .tree-size-row { display: flex; align-items: center; gap: 5px; }
 .tree-size-row b { flex: 1; min-width: 108px; font-size: 15px; font-weight: 600; }
 .tree-size-row i { width: 34px; font-size: 14px; font-style: normal; font-weight: 700; text-align: center; }
