@@ -564,7 +564,10 @@ button.busy {
 .tree-size summary { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid #d5d9d3; border-radius: 6px; background: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; list-style: none; }
 .tree-size summary::-webkit-details-marker { display: none; }
 .tree-size summary::after { content: "▾"; color: #6d776f; }
-.tree-size summary:hover, .tree-size[open] summary { background: #f0f3ef; }
+.tree-size summary:hover { background: #f0f3ef; }
+/* 열려 있는 동안은 [가계도 보기] 단추와 같은 남색(2026-12-20 사장님: 누르고 또 누를 때 색으로 알아보게). */
+.tree-size[open] summary { border-color: var(--navy, #13254a); background: var(--navy, #13254a); color: #fff; }
+.tree-size[open] summary::after { content: "▴"; color: #fff; }
 .tree-size-list { position: absolute; z-index: 30; top: 34px; right: 0; display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #c9cfc7; border-radius: 8px; background: #fff; box-shadow: 0 14px 36px #26242033; white-space: nowrap; }
 .tree-size-row { display: flex; align-items: center; gap: 5px; }
 .tree-size-row b { flex: 1; min-width: 108px; font-size: 13px; font-weight: 600; }
