@@ -1126,7 +1126,7 @@ body.view-full .zoom-bar .zoom-script {
 .tree-card small {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: var(--tree-note-lines, 2);
   overflow: hidden;
   margin-top: 2px;
   color: #6d776f;
