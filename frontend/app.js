@@ -4514,7 +4514,6 @@ function bindTreeOptions(){
 // 형제 사이에 끼웁니다(2026-12-21 손님 요청·사장님: 같은 부모 밑에서 끼우기 식으로). 끄면 카드를 누르거나 끄는 일은
 // 모두 전과 같습니다. 배우자와 자손은 함께 옮겨 가고, 부모·자녀 관계는 바뀌지 않습니다.
 // 터치패드는 톡 친 직후에 누른 채 끌기가 잘 잡히지 않아 "눌러 집고 눌러 놓기"를 함께 둡니다(2026-12-21 사장님).
-const SIBLING_HOW='점선 박스를 끌어 형제 사이에 넣으십시오. 한 번 눌러 집고, 넣을 자리에서 한 번 더 눌러도 됩니다.';
 let siblingMode=false,siblingModeAt=0,siblingHold=null;
 const siblingShared=()=>document.documentElement.classList.contains('share-mode');
 function siblingButtonHTML(){
@@ -4533,7 +4532,9 @@ function setSiblingMode(on){
  siblingMode=on;
  $('#siblingMode')?.setAttribute('aria-pressed',on);
  $('#view').classList.toggle('sibling-mode',on);
- if(on){paintSiblings();siblingNote(SIBLING_HOW);}else siblingNote();
+ if(on)paintSiblings();
+ // 하는 방법은 단추 옆 괄호에 있으므로 아래 안내는 카드를 집거나 옮겼을 때만 띄웁니다(2026-12-21 사장님).
+ siblingNote();
 }
 // 화면 아래 한 줄 안내. buttons: [[단추 이름, 누르면 할 일], …]. ms: 그만큼 보인 뒤 평소 안내로 돌아갑니다.
 let siblingNoteTimer=0;
@@ -4655,7 +4656,7 @@ function applySiblings(orders){
 function siblingRest(text=''){
  if(hasSiblingEdits())siblingNote(text||'저장하지 않은 형제 순서가 있습니다.',[['되돌리기',undoSibling],['저장',async()=>{await saveSiblings();siblingNote('형제 순서를 저장했습니다.',[],3000);}]]);
  else if(text)siblingNote(text,[],3000);
- else siblingNote(siblingMode?SIBLING_HOW:'');
+ else siblingNote();
 }
 function undoSibling(){
  const was=siblingEdits.steps.pop();
@@ -4721,7 +4722,7 @@ window.addEventListener('pointerup',event=>{
  // 누르기만 했으면 집은 것입니다. 옮긴 다음 한 번 더 누르면 놓습니다.
  Object.assign(hold,{picked:performance.now(),x:event.clientX,y:event.clientY,left:hold.frame.scrollLeft,top:hold.frame.scrollTop});
  const kids=hold.unit.family.children.map(unit=>unit.host);
- siblingNote(`${siblingName(hold.unit)} — 넣을 자리로 옮겨서 한 번 더 누르십시오.`,
+ siblingNote(`${siblingName(hold.unit)} — 옮길 자리를 누르십시오.`,
   kids.some(p=>siblingStands().tree.has(p.id))?[['이 형제들 처음 순서로',()=>{dropSibling(false);moveSibling(kids.sort(siblingRule),'처음 순서로 돌렸습니다.');}]]:[]);
 });
 window.addEventListener('pointercancel',()=>dropSibling(false));
