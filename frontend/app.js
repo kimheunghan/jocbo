@@ -4501,7 +4501,12 @@ function dateFromSegments(y,m,d,cal){
  if(!y&&!d)return {problem:'연도 없이 월만은 불가 · 일도 입력',seg:'d'};
  const pad=n=>String(Number(n)).padStart(2,'0');
  const value=y?[y,m&&pad(m),d&&pad(d)].filter(Boolean).join('-'):`--${pad(m)}-${pad(d)}`;
- if(!validDate(value,cal))return {problem:CAL_LUNAR(cal)?'음력은 30일까지':`${Number(m)}월에는 ${Number(d)}일이 없음 · 일은 해당 월의 마지막 날까지`,seg:'d'};
+ if(!validDate(value,cal)){
+  if(CAL_LUNAR(cal))return {problem:'음력은 30일까지',seg:'d'};
+  // 양·음을 고르지 않고 2월 30일처럼 음력에만 있는 날을 적으면, 음력을 고르면 된다고 알려 줍니다.
+  const hint=!cal&&validDate(value,'lunar')?'음력 날짜이면 바로 아래 칸에서 [음력]을 고르십시오':'일은 해당 월의 마지막 날까지';
+  return {problem:`${Number(m)}월에는 ${Number(d)}일이 없음 · ${hint}`,seg:'d'};
+ }
  return {value};
 }
 // The 양력·음력 choice that goes with a date box: in the same row or form.
