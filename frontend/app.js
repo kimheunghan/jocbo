@@ -3753,13 +3753,11 @@ function treeLegendHTML(){
   +'<span><i class="line-dashed"></i>혼인으로 들어온 분의 친가</span></p>';
 }
 const RELATIVE_LABELS={parent:'부모',child:'자녀',spouse:'배우자',sibling:'형제자매'};
-// Spouses alternate to the right and left of the lineage member so that every
-// couple stays side by side, which is what a remarriage needs: each marriage owns
-// its own children and its own line down to them.
+// 배우자가 한 분이면 오른쪽에, 둘 이상이면 본처를 왼쪽에 두고 후처는 오른쪽에 혼인 순서대로 세웁니다
+// (2026-12-21 손님 요청). 형제는 왼쪽부터 나이순이므로 본처의 자녀가 후처의 자녀보다 왼쪽에 섭니다.
+// 혼인마다 자녀와 내려가는 선을 따로 가지는 것은 그대로입니다.
 function orderMembers(host,mates){
- const left=[],right=[];
- mates.forEach((mate,index)=>(index%2?left:right).push(mate));
- return [...left.reverse(),host,...right];
+ return mates.length>1?[mates[0],host,...mates.slice(1)]:[host,...mates];
 }
 // Zooming keeps the point under the pointer still, so a wide tree can be pulled
 // back to see its shape and pushed in to read a card without losing your place.
