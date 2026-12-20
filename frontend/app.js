@@ -919,9 +919,10 @@ function repaintScript(){
 async function fetchBook(){setBookInfoEditing(false);const bid=$('#bookSelect').value,same=!!book&&String(book.id)===bid;
  // 새 족보 만들기·불러오기로 다른 족보가 열릴 때. 같은 족보를 다시 읽을 때는 저장하지 않은 편집을 그대로 이어 갑니다.
  if(!same)await leaveEdits(true);
- const kept=same?unsavedStyles():[];
+ const kept=same?unsavedStyles():[],turned=same?siblingHomes():[];
  book=bid?await api('/books/'+bid):null;keepSavedStyles();
  for(const person of book?.persons||[]){const one=kept.find(([id])=>id===person.id);if(one){person.book_style=one[1];styleDirty.add(person.id);}}
+ for(const {home,orders} of turned)for(const person of book?.persons||[])if(person.id in orders){home.set(person.id,person.sibling_order||0);person.sibling_order=orders[person.id];}
  if(book){normalizeBookGenerations();warmSearch();}$('#bookTitle').textContent=book?headScriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
 $('#authForm').onsubmit=run(async e=>{e.preventDefault();await api('/login','POST',formData(e.target));await enter();});
 $('#register').onclick=run(async()=>{if(!$('#authForm').reportValidity())return;const r=await api('/register','POST',formData($('#authForm')));message(r.message);});
@@ -951,7 +952,7 @@ async function paintShare(){
  body.dataset.book=String(bid);
  if(!state.shared){
   body.innerHTML='<p class="muted">링크로 가족과 가계도 공유</p><button type="button" id="shareStart">공유 시작</button>';
-  $('#shareStart').onclick=run(async()=>{await busy($('#shareStart'),'올리는 중…',()=>api(`/books/${bid}/share`,'POST'));await paintShare();message('웹 공유 시작 · 링크를 가족에게 보내 주십시오');});
+  $('#shareStart').onclick=run(async()=>{if(!await leaveSiblings(false,'저장하지 않은 형제 순서가 있습니다. 저장하고 계속할까요?'))return;await busy($('#shareStart'),'올리는 중…',()=>api(`/books/${bid}/share`,'POST'));await paintShare();message('웹 공유 시작 · 링크를 가족에게 보내 주십시오');});
   return;
  }
  const status=state.error?`<p class="share-status error">올리지 못함 · 잠시 뒤 다시 시도<br>${esc(state.error)}</p>`
@@ -1875,10 +1876,52 @@ function personEntry(person,spouses,surname,adopted=adoptedIds()){
 }
 // Columns are printed in the book's own order: each father's children stand under
 // him, sons by age before daughters, so a person sorts by its ancestors' keys first.
+// 형제의 처음 순서: 아들 먼저, 나이순, 출생일을 모르면 뒤(backend/exchange.py sibling_rule과 같은 규칙).
+function siblingRule(a,b){
+ const rank=p=>p.gender==='남'?0:p.gender==='여'?2:1,born=p=>/^\d{4}/.test(p.birth_date||'')?p.birth_date:'9999';
+ return rank(a)-rank(b)||(born(a)<born(b)?-1:born(a)>born(b)?1:0)||a.id-b.id;
+}
+const columnPart=p=>[p.gender==='여'?1:0,/^\d{4}/.test(p.birth_date||'')?p.birth_date:'9999-99-99',p.id];
+// 가계도에서 형제 순서를 바꾼 집(sibling_order)만: 그 사람 → 누구의 처음 자리에 서는가. 바꾼 사람들끼리
+// 처음 자리를 서로 바꾸어 쓰므로 가계도·족보책·목록·인쇄가 모두 같은 순서가 되고, 바꾸지 않은 집은
+// 여기에 없어 전과 똑같은 계산을 지납니다. tree는 가계도·족보책의 형제 순서, column은 columnKey의 순서에 씁니다.
+let siblingStandsKept={persons:null};
+function siblingStands(){
+ if(siblingStandsKept.persons===book.persons&&siblingStandsKept.relations===book.relations)return siblingStandsKept;
+ const kept=siblingStandsKept={persons:book.persons,relations:book.relations,tree:new Map(),column:new Map()};
+ if(!book.persons.some(p=>p.sibling_order>0))return kept;
+ const {married,hostOf}=spouseHosts(),parentsOf=new Map(),families=new Map();
+ for(const r of book.relations)if(r.kind==='parent'){
+  if(!parentsOf.has(r.target_id))parentsOf.set(r.target_id,[]);
+  parentsOf.get(r.target_id).push(r.source_id);
+ }
+ for(const p of book.persons){
+  const ids=parentsOf.get(p.id);
+  if(!ids||hostOf.has(p.id))continue;
+  // 가계도처럼 혼인마다 한 집입니다. 배우자가 한 분이면 어머니가 적히지 않은 형제도 같은 집입니다.
+  const host=ids.find(id=>!hostOf.has(id))??hostOf.get(ids[0]),mates=married.get(host)||[];
+  const key=host+':'+(mates.length>1?ids.find(id=>mates.some(mate=>mate.id===id))||'':'');
+  if(!families.has(key))families.set(key,[]);
+  families.get(key).push(p);
+ }
+ for(const kids of families.values()){
+  if(kids.filter(p=>p.sibling_order>0).length<2)continue;
+  const slots=kids.sort(siblingRule),order=slots.filter(p=>p.sibling_order>0).sort((a,b)=>a.sibling_order-b.sibling_order);
+  // 순서를 정한 뒤에 더한 사람은 처음 순서에서 바로 앞인 사람의 뒤에 섭니다.
+  slots.forEach((p,at)=>{if(!(p.sibling_order>0))order.splice(at?order.indexOf(slots[at-1])+1:0,0,p);});
+  const columns=slots.slice().sort((a,b)=>compareKeys([columnPart(a)],[columnPart(b)]));
+  order.forEach((p,at)=>{kept.tree.set(p.id,slots[at]);kept.column.set(p.id,columns[at]);});
+ }
+ return kept;
+}
+function siblingCompare(){
+ const {tree}=siblingStands();
+ return tree.size?(a,b)=>siblingRule(tree.get(a.id)||a,tree.get(b.id)||b):siblingRule;
+}
 function columnKey(person,byId,fatherOf){
- const path=[];
+ const path=[],{column}=siblingStands();
  for(let node=person,guard=0;node&&guard<200;guard++){
-  path.unshift([node.gender==='여'?1:0,/^\d{4}/.test(node.birth_date||'')?node.birth_date:'9999-99-99',node.id]);
+  path.unshift(columnPart(column.get(node.id)||node));
   node=byId.get(fatherOf.get(node.id));
  }
  return path;
@@ -2513,9 +2556,8 @@ async function makeBook(people,add,cancelled=()=>false){
   if(inBook.has(parent)&&parent!==person.id)parentOf.set(person.id,parent);
  }
  // Brothers and sisters as the book sets them: sons eldest first, then daughters.
- const rank=person=>person.gender==='남'?0:person.gender==='여'?2:1;
- const born=person=>/^\d{4}/.test(person.birth_date||'')?person.birth_date:'9999';
- const bySiblings=(a,b)=>rank(a)-rank(b)||(born(a)<born(b)?-1:born(a)>born(b)?1:0)||a.id-b.id;
+ // 가계도에서 순서를 바꾼 집은 그 순서대로.
+ const bySiblings=siblingCompare();
  const childrenOf=new Map();
  for(const person of columns){
   if(!parentOf.has(person.id))continue;
@@ -2911,7 +2953,7 @@ function treeDetails(person,outside){
 function treeOptionsHTML(){
  return `<form id="treeOptions" class="tree-options"><strong>표시 항목</strong>${TREE_FIELDS.map(([name,label])=>
   `<label><input type="checkbox" name="${name}"${treeOptions[name]?' checked':''}>${label}</label>`).join('')}`
-  +treeSizeHTML()+'</form>';
+  +treeSizeHTML()+siblingButtonHTML()+'</form>';
 }
 // 드래그한 구간의 글자 모양 바꾸기. 족보책 위 글자 편집 줄의 단추로 바꿉니다. 아래한글과 같은
 // 단축키도 되지만 화면에는 적지 않습니다(2026-12-17 사장님: 단축키는 외워서 쓰는 것, 편집 기능이 있어야 함).
@@ -3391,13 +3433,14 @@ async function keepEdits(){
 }
 // 족보책을 떠나기 전에 묻습니다. [취소]면 떠나지 않고 이어서 편집합니다(must: 이미 다른 족보로 넘어가는 중이면 저장).
 async function leaveEdits(must=false){
+ if(!await leaveSiblings(must))return false;
  if(!hasEdits()){if(bookEditing)setBookEditing(false);return true;}
  if(!must&&!await ask('족보책에 저장하지 않은 편집이 있습니다. 저장하고 이동할까요?','저장'))return false;
  await saveEdits();
  setBookEditing(false);
  return true;
 }
-addEventListener('beforeunload',event=>{if(hasEdits())event.preventDefault();});
+addEventListener('beforeunload',event=>{if(hasEdits()||hasSiblingEdits())event.preventDefault();});
 async function saveBookStyles(){
  await styleSaving?.catch(()=>{});
  if(!book||!styleDirty.size)return;
@@ -4088,7 +4131,7 @@ function renderTree(people){
  const options=treeOptionsHTML();
  if(!people.length){$('#view').innerHTML=options+'<p class="empty">표시할 인물이 없습니다.</p>';bindTreeOptions();return;}
  const layout=treeLayout(people);
- const {lines,pos,placedCards,cardOf,marriedIn,nodeW,nodeH}=layout;
+ const {lines,pos,placedCards,cardOf,marriedIn,nodeW,nodeH,unitOf}=layout;
  const part=treePartFor(layout);
  layout.setShift(part?part.shift:0);
  // On screen only what is in view and around it is put in: 23,519 people made
@@ -4096,7 +4139,7 @@ function renderTree(people){
  // time the tree was drawn, and stayed heavy after. Printing draws it whole.
  const whole=drawWholeTree;
  treeShown.watch?.disconnect();
- treeShown={found:treeShown.found,paint:null,pos,watch:null,part};
+ treeShown={found:treeShown.found,paint:null,pos,watch:null,part,unitOf,nodeW,nodeH};
  // Solid for this book's own line, dashed for a forebear of someone who married
  // in — a different clan, and no part of the 계대 this book records. Easy to read
  // once said, impossible to guess until then, so it is said beside the drawing.
@@ -4196,12 +4239,11 @@ function treeLayout(people){
  }
  // Brothers and sisters stand left to right as a 가계도 sets them: the sons,
  // eldest first, then the daughters, eldest first; an unknown birth goes last.
- const rank=person=>person.gender==='남'?0:person.gender==='여'?2:1;
- const born=person=>/^\d{4}/.test(person.birth_date||'')?person.birth_date:'9999';
- const bySiblingOrder=(a,b)=>rank(a.host)-rank(b.host)||(born(a.host)<born(b.host)?-1:born(a.host)>born(b.host)?1:0)||a.host.id-b.host.id;
+ // Where the reader has put them in another order, that order.
+ const siblings=siblingCompare(),bySiblingOrder=(a,b)=>siblings(a.host,b.host);
  for(const unit of units.values()){
   unit.families.sort((a,b)=>unit.members.indexOf(a.mate||unit.host)-unit.members.indexOf(b.mate||unit.host));
-  unit.families.forEach(family=>family.children.sort(bySiblingOrder));
+  unit.families.forEach(family=>{family.children.sort(bySiblingOrder);for(const child of family.children){child.parent=unit;child.family=family;}});
   unit.children=unit.families.flatMap(family=>family.children);
  }
  const roots=[...units.values()].filter(u=>!attached.has(u.host.id))
@@ -4324,7 +4366,7 @@ function treeLayout(people){
  };
  const placedCards=people.filter(p=>pos.has(p.id));
  const levelMarks=levels.map((generation,index)=>({y:padY+index*(nodeH+rowGap)+34,text:`${generation}세대`}));
- return {width,height,pos,lines,labels,levelMarks,placedCards,cardOf,marriedIn,nodeW,nodeH,setShift:x=>{shiftX=x;}};
+ return {width,height,pos,lines,labels,levelMarks,placedCards,cardOf,marriedIn,nodeW,nodeH,unitOf,setShift:x=>{shiftX=x;}};
 }
 function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=null}){
  const shift=part?part.shift:0;
@@ -4394,6 +4436,7 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=nul
   // The card searched for, put in again after it was scrolled away: its words
   // are selected again, unless the reader has selected something meanwhile.
   if(foundBack&&(document.activeElement===$('#search')||searchHitShown&&window.getSelection()?.isCollapsed))paintSearchHit(foundBack);
+  if(siblingMode)paintSiblings();
  };
  treeShown.paint=paint;
  treeShown.bringNear=id=>{
@@ -4452,6 +4495,7 @@ function bindTreeOptions(){
   treeSizeHold();drawing(render);
  };
  $('#treeOptions').onclick=event=>{
+  if(event.target.closest('#siblingMode')){turnSiblingMode(event.detail);return;}
   const button=event.target.closest('[data-tree-size]');if(!button)return;
   const step=Number(button.dataset.treeSize);
   // [모두 함께]의 ↺는 지금 꺼 둔 항목까지 처음 크기로 돌립니다.
@@ -4465,6 +4509,229 @@ function bindTreeOptions(){
  if(treeSizeFocus){const at=$(`#treeOptions ${treeSizeFocus}:not([disabled])`)||$('#treeOptions summary');treeSizeFocus='';at.focus({preventScroll:true});}
  $('#treeOptions details').ontoggle=event=>{treeSizeOpen=event.target.open;};
 }
+// ── 형제순서 바꾸기 ──────────────────────────────────────────────────
+// [형제순서 바꾸기]를 켠 동안 가계도 카드를 끌어, 또는 한 번 눌러 집고 한 번 더 눌러 놓아, 같은 부모의
+// 형제 사이에 끼웁니다(2026-12-21 손님 요청·사장님: 같은 부모 밑에서 끼우기 식으로). 끄면 카드를 누르거나 끄는 일은
+// 모두 전과 같습니다. 배우자와 자손은 함께 옮겨 가고, 부모·자녀 관계는 바뀌지 않습니다.
+// 터치패드는 톡 친 직후에 누른 채 끌기가 잘 잡히지 않아 "눌러 집고 눌러 놓기"를 함께 둡니다(2026-12-21 사장님).
+const SIBLING_HOW='점선 박스를 끌어 형제 사이에 넣으십시오. 한 번 눌러 집고, 넣을 자리에서 한 번 더 눌러도 됩니다.';
+let siblingMode=false,siblingModeAt=0,siblingHold=null;
+const siblingShared=()=>document.documentElement.classList.contains('share-mode');
+function siblingButtonHTML(){
+ return siblingShared()?'':`<button type="button" id="siblingMode" class="sibling-button" aria-pressed="${siblingMode}" title="같은 부모의 형제 카드를 옮겨 순서를 바꿉니다">형제순서 바꾸기<small>(점선 박스를 끌기)</small></button>`;
+}
+function turnSiblingMode(clicks=1){
+ // 연달아 두 번 눌러도 켜졌다가 바로 꺼지지 않습니다.
+ const now=performance.now(),again=siblingMode&&(clicks>1||now-siblingModeAt<700);
+ siblingModeAt=now;
+ if(again)return;
+ if(siblingMode)run(()=>leaveSiblings(false,'저장하지 않은 형제 순서가 있습니다. 저장하고 마칠까요?'))();
+ else setSiblingMode(true);
+}
+function setSiblingMode(on){
+ if(siblingHold)dropSibling(false);
+ siblingMode=on;
+ $('#siblingMode')?.setAttribute('aria-pressed',on);
+ $('#view').classList.toggle('sibling-mode',on);
+ if(on){paintSiblings();siblingNote(SIBLING_HOW);}else siblingNote();
+}
+// 화면 아래 한 줄 안내. buttons: [[단추 이름, 누르면 할 일], …]. ms: 그만큼 보인 뒤 평소 안내로 돌아갑니다.
+let siblingNoteTimer=0;
+function siblingNote(text='',buttons=[],ms=0){
+ clearTimeout(siblingNoteTimer);
+ let note=$('#siblingNote');
+ if(!text){note?.remove();return;}
+ if(!note){note=document.createElement('div');note.id='siblingNote';note.setAttribute('role','status');document.body.append(note);}
+ note.innerHTML=`<span>${esc(text)}</span>${buttons.map(([name])=>`<button type="button">${name}</button>`).join('')}`;
+ note.querySelectorAll('button').forEach((button,i)=>button.onclick=run(buttons[i][1]));
+ if(ms)siblingNoteTimer=setTimeout(()=>siblingRest(),ms);
+}
+// 그 카드가 속한 부부와 함께 옮길 수 있는 형제들(가계도에 선 순서대로). 형제가 없으면 null.
+function siblingUnitOf(id){
+ const unit=treeShown.unitOf?.get(id);
+ return unit?.family&&unit.family.children.length>1?unit:null;
+}
+// 화면에 있는 카드에 옮길 수 있다는 표시를 하고, 옮기는 중이면 새로 들어온 카드도 제자리로 보냅니다.
+function paintSiblings(){
+ for(const node of document.querySelectorAll('.tree-cards .tree-node'))node.classList.toggle('has-siblings',!!siblingUnitOf(Number(node.dataset.treeNode)));
+ if(siblingHold?.on)moveSiblings();
+}
+function siblingName(unit){return displayName(unit.host).primary;}
+function holdSibling(event,unit){
+ const frame=$('.zoom-scroll'),card=document.querySelector(`.tree-cards [data-tree-node="${unit.host.id}"]`)||event.target.closest('.tree-node');
+ siblingHold={unit,frame,pointer:event.pointerId,touch:event.pointerType==='touch',x:event.clientX,y:event.clientY,nowX:event.clientX,nowY:event.clientY,left:frame.scrollLeft,top:frame.scrollTop,
+  scale:card.getBoundingClientRect().width/card.offsetWidth||1,on:false,picked:0};
+ for(const member of unit.members)document.querySelector(`.tree-cards [data-tree-node="${member.id}"]`)?.classList.add('sibling-held');
+ window.getSelection()?.removeAllRanges();
+ try{frame.setPointerCapture(event.pointerId);}catch{}
+}
+function startSiblingMove(){
+ const hold=siblingHold,{pos,nodeW,nodeH,part}=treeShown,all=hold.unit.family.children;
+ const span=unit=>{const xs=unit.members.map(member=>pos.get(member.id).x);return [Math.min(...xs),Math.max(...xs)+nodeW];};
+ const spans=all.map(span),wide=i=>i+1<all.length?spans[i+1][0]-spans[i][0]:spans[i][1]-spans[i][0]+36;
+ hold.on=true;hold.was=all.indexOf(hold.unit);hold.at=null;hold.mine=spans[hold.was];hold.wide=wide(hold.was);hold.shift=part?part.shift:0;
+ hold.rest=all.map((unit,i)=>({unit,wide:wide(i)})).filter(one=>one.unit!==hold.unit);
+ // 자손 카드가 어느 형제의 집에 드는가: 가계도의 부모를 따라 올라가 찾습니다.
+ const brothers=new Set(all);hold.houseOf=new Map();
+ hold.house=id=>{
+  if(!hold.houseOf.has(id)){
+   let unit=treeShown.unitOf.get(id);
+   for(let guard=0;unit&&!brothers.has(unit)&&guard<200;guard++)unit=unit.parent;
+   hold.houseOf.set(id,unit||null);
+  }
+  return hold.houseOf.get(id);
+ };
+ hold.slot=document.createElement('div');hold.slot.className='sibling-slot';
+ Object.assign(hold.slot.style,{top:pos.get(hold.unit.host.id).y-6+'px',width:hold.mine[1]-hold.mine[0]+12+'px',height:nodeH+12+'px'});
+ hold.slot.style.setProperty('--zoom',hold.scale);
+ hold.frame.querySelector('.tree-cards').append(hold.slot);
+ $('#view').classList.add('sibling-moving');
+ requestAnimationFrame(siblingEdge);
+}
+function moveSiblings(){
+ const hold=siblingHold;if(!hold?.on)return;
+ const dx=(hold.nowX-hold.x+hold.frame.scrollLeft-hold.left)/hold.scale,dy=(hold.nowY-hold.y+hold.frame.scrollTop-hold.top)/hold.scale;
+ // 옆 형제 자리의 3분의 1만 넘어가면 그 형제가 비켜섭니다.
+ let at=hold.was,far=0;
+ if(dx>0)for(let i=hold.was;i<hold.rest.length&&dx>far+hold.rest[i].wide*.33;i++){far+=hold.rest[i].wide;at=i+1;}
+ else for(let i=hold.was-1;i>=0&&-dx>far+hold.rest[i].wide*.33;i--){far+=hold.rest[i].wide;at=i;}
+ hold.at=at;
+ hold.slot.style.left=hold.mine[0]-hold.shift-6+(at>hold.was?far:-far)+'px';
+ hold.slot.dataset.text=at===hold.was?'지금 자리':'여기에 넣기';
+ const place=new Map(hold.rest.map((one,i)=>[one.unit,i]));
+ for(const node of hold.frame.querySelectorAll('.tree-cards .tree-node')){
+  const house=hold.house(Number(node.dataset.treeNode)),i=place.get(house);
+  const mine=house===hold.unit,aside=i===undefined?0:i>=hold.was&&i<at?-hold.wide:i<hold.was&&i>=at?hold.wide:0;
+  node.classList.toggle('sibling-lifted',mine);
+  node.style.transform=mine?`translate(${dx}px,${dy}px)`:aside?`translateX(${aside}px)`:'';
+ }
+}
+// 화면 끝으로 끌면 가계도가 그쪽으로 움직입니다.
+function siblingEdge(){
+ const hold=siblingHold;if(!hold?.on)return;
+ if(!hold.frame.isConnected){dropSibling(false);return;}
+ const box=hold.frame.getBoundingClientRect(),left=hold.nowX-box.left,right=box.right-hold.nowX,was=hold.frame.scrollLeft;
+ if(left<70&&hold.nowX<hold.x)hold.frame.scrollLeft-=(70-Math.max(0,left))/5;
+ else if(right<70&&hold.nowX>hold.x)hold.frame.scrollLeft+=(70-Math.max(0,right))/5;
+ if(hold.frame.scrollLeft!==was)moveSiblings();
+ requestAnimationFrame(siblingEdge);
+}
+function dropSibling(put){
+ const hold=siblingHold;if(!hold)return;
+ siblingHold=null;
+ try{hold.frame.releasePointerCapture(hold.pointer);}catch{}
+ hold.slot?.remove();
+ $('#view').classList.remove('sibling-moving');
+ for(const node of document.querySelectorAll('.tree-cards .tree-node')){node.classList.remove('sibling-held','sibling-lifted');node.style.transform='';}
+ siblingRest();
+ if(!put||!hold.on||hold.at===hold.was)return;
+ const order=hold.rest.map(one=>one.unit.host);order.splice(hold.at,0,hold.unit.host);
+ moveSibling(order,`${siblingName(hold.unit)} — ${hold.was+1}번째에서 ${hold.at+1}번째로 옮겼습니다.`);
+}
+// 옮긴 것은 [저장]을 눌러야 저장됩니다(2026-12-21 사장님). homes: 집마다 저장되어 있는 순서, steps: 되돌릴 순서들.
+let siblingEdits={homes:[],steps:[]};
+const siblingHomes=()=>{
+ if(!siblingEdits.homes.length)return [];
+ const now=new Map(book.persons.map(p=>[p.id,p.sibling_order||0]));
+ return siblingEdits.homes.map(home=>({home,orders:Object.fromEntries([...home].filter(([id])=>now.has(id)).map(([id])=>[id,now.get(id)]))}))
+  .filter(one=>Object.entries(one.orders).some(([id,order])=>order!==one.home.get(Number(id))));
+};
+const hasSiblingEdits=()=>siblingHomes().length>0;
+// order: 새 순서대로 선 형제들. 처음 순서와 같으면 정한 것을 지웁니다.
+function moveSibling(order,text){
+ const first=order.slice().sort(siblingRule),plain=order.every((p,i)=>p===first[i]);
+ const was=new Map(order.map(p=>[p.id,p.sibling_order||0]));
+ if(!siblingEdits.homes.some(home=>home.has(order[0].id)))siblingEdits.homes.push(was);
+ siblingEdits.steps.push(was);
+ applySiblings(new Map(order.map((p,i)=>[p.id,plain?0:i+1])));
+ siblingRest(text);
+}
+function applySiblings(orders){
+ for(const p of book.persons)if(orders.has(p.id))p.sibling_order=orders.get(p.id);
+ book.persons=book.persons.slice();
+ redrawTreeStill();
+}
+// 카드를 들고 있지 않을 때의 안내. 저장하지 않은 것이 있으면 [되돌리기]와 [저장]을 늘 보입니다.
+function siblingRest(text=''){
+ if(hasSiblingEdits())siblingNote(text||'저장하지 않은 형제 순서가 있습니다.',[['되돌리기',undoSibling],['저장',async()=>{await saveSiblings();siblingNote('형제 순서를 저장했습니다.',[],3000);}]]);
+ else if(text)siblingNote(text,[],3000);
+ else siblingNote(siblingMode?SIBLING_HOW:'');
+}
+function undoSibling(){
+ const was=siblingEdits.steps.pop();
+ if(was)applySiblings(was);
+ siblingRest('되돌렸습니다.');
+}
+async function saveSiblings(){
+ for(const {home,orders} of siblingHomes()){
+  await api(`/books/${book.id}/sibling-order`,'PUT',{orders});
+  for(const id in orders)home.set(Number(id),orders[id]);
+ }
+ siblingEdits={homes:[],steps:[]};
+}
+// 가계도를 떠나기 전에 묻습니다. [취소]면 떠나지 않습니다(must: 이미 다른 족보로 넘어가는 중이면 저장).
+async function leaveSiblings(must=false,question='가계도에 저장하지 않은 형제 순서가 있습니다. 저장하고 이동할까요?'){
+ if(!siblingMode)return true;
+ if(siblingHold)dropSibling(false);
+ if(hasSiblingEdits()&&bookList.some(b=>b.id===book.id)){
+  if(!must&&!await ask(question,'저장'))return false;
+  try{await saveSiblings();}catch(error){if(!must)throw error;message(error.message,'error');}
+ }
+ siblingEdits={homes:[],steps:[]};
+ setSiblingMode(false);
+ return true;
+}
+// 순서만 바꾸어 다시 그릴 때는 보던 자리에 그대로 둡니다.
+function redrawTreeStill(){
+ const frame=$('.zoom-scroll'),held=view==='tree'&&frame?[frame.scrollLeft,frame.scrollTop,window.scrollY]:null;
+ bookKept=null;
+ treeStay=true;
+ drawing(()=>{
+  render();
+  const now=$('.zoom-scroll');
+  if(held&&now){now.scrollLeft=held[0];now.scrollTop=held[1];window.scrollTo({top:held[2],behavior:'instant'});treeShown.paint?.();}
+ }).finally(()=>{treeStay=false;});
+ renderRelations();
+}
+const siblingAt=event=>siblingMode&&view==='tree'&&!!event.target.closest?.('#view .zoom-scroll');
+document.addEventListener('pointerdown',event=>{
+ if(!siblingAt(event)||event.button)return;
+ if(siblingHold){event.stopPropagation();event.preventDefault();return;}
+ const node=event.target.closest('.tree-node');if(!node)return;
+ const unit=siblingUnitOf(Number(node.dataset.treeNode));
+ if(!unit){siblingNote(`${node.querySelector('strong').firstChild.textContent} — 함께 있는 형제가 없어 옮길 수 없습니다.`,[],3500);return;}
+ event.stopPropagation();event.preventDefault();
+ holdSibling(event,unit);
+},true);
+window.addEventListener('pointermove',event=>{
+ const hold=siblingHold;if(!hold||event.pointerId!==hold.pointer)return;
+ hold.nowX=event.clientX;hold.nowY=event.clientY;
+ if(!hold.on){if(Math.hypot(hold.nowX-hold.x,hold.nowY-hold.y)<3)return;startSiblingMove();}
+ moveSiblings();
+});
+window.addEventListener('pointerup',event=>{
+ const hold=siblingHold;if(!hold||event.pointerId!==hold.pointer||event.target.closest?.('#siblingNote'))return;
+ const inside=!!event.target.closest?.('.zoom-scroll');
+ if(hold.picked){
+  if(hold.on)dropSibling(inside);
+  else if(!inside||performance.now()-hold.picked>600)dropSibling(false);
+  return;
+ }
+ if(hold.on||hold.touch){dropSibling(inside||hold.on);return;}
+ // 누르기만 했으면 집은 것입니다. 옮긴 다음 한 번 더 누르면 놓습니다.
+ Object.assign(hold,{picked:performance.now(),x:event.clientX,y:event.clientY,left:hold.frame.scrollLeft,top:hold.frame.scrollTop});
+ const kids=hold.unit.family.children.map(unit=>unit.host);
+ siblingNote(`${siblingName(hold.unit)} — 넣을 자리로 옮겨서 한 번 더 누르십시오.`,
+  kids.some(p=>siblingStands().tree.has(p.id))?[['이 형제들 처음 순서로',()=>{dropSibling(false);moveSibling(kids.sort(siblingRule),'처음 순서로 돌렸습니다.');}]]:[]);
+});
+window.addEventListener('pointercancel',()=>dropSibling(false));
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&siblingHold){event.preventDefault();event.stopPropagation();dropSibling(false);}},true);
+// 켠 동안에는 카드를 눌러도 인물 창이 열리지 않고, 글자가 선택되거나 브라우저가 글자를 끌어 가지 않습니다.
+document.addEventListener('click',event=>{if(siblingAt(event)&&event.target.closest('.tree-node')){event.stopPropagation();event.preventDefault();}},true);
+for(const type of ['dragstart','selectstart','mousedown'])document.addEventListener(type,event=>{
+ const at=event.target.nodeType===1?event.target:event.target.parentElement;
+ if(siblingMode&&view==='tree'&&at?.closest('#view .tree-node'))event.preventDefault();
+},true);
 // Set while the person dialog is opened from a + button on a tree card, so saving
 // creates the person and the relationship in one go.
 let pendingRelative=null;
@@ -6007,9 +6274,7 @@ async function treeBranches(limit,keepAbove=Infinity,onSheet=null,people=book.pe
  }
  await treePrintBreathe(true);
  const mates=id=>(matesOf.get(id)||[]).filter(other=>byId.has(other));
- const rank=p=>p.gender==='남'?0:p.gender==='여'?2:1;
- const born=p=>/^\d{4}/.test(p.birth_date||'')?p.birth_date:'9999';
- const order=(a,b)=>rank(a)-rank(b)||(born(a)<born(b)?-1:born(a)>born(b)?1:0)||a.id-b.id;
+ const order=siblingCompare();
  // A family's children are those of either partner.
  const kidsOf=id=>[...new Set([id,...mates(id)].flatMap(one=>[...(childrenOf.get(one)||[])]))]
   .map(kid=>byId.get(kid)).filter(kid=>kid&&!hostOf.has(kid.id)).sort(order).map(kid=>kid.id);
@@ -6438,6 +6703,7 @@ function download(path){const a=document.createElement('a');a.href='/api'+path;a
 // 내보낼 족보는 창 안에서 고릅니다. 처음에는 지금 보고 있는 족보가 골라져 있고,
 // 이름이 같은 족보도 구분되도록 인원을 함께 적습니다.
 $('#exportOpen').onclick=run(async()=>{
+ if(!await leaveSiblings(false,'저장하지 않은 형제 순서가 있습니다. 저장하고 계속할까요?'))return;
  const all=await api('/books');
  if(!all.length){message('내보낼 족보가 없습니다. 먼저 족보를 만들어 주십시오.','error');return;}
  $('#exportBook').innerHTML=all.map(b=>`<option value="${b.id}">${esc(headScriptText(b.title))} · ${b.people}명</option>`).join('');

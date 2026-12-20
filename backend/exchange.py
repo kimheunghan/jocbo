@@ -353,7 +353,12 @@ def blank_person(key):
     #   반영할 때 있는 칸이 비어 있으면 지우고, 없는 칸은 건드리지 않습니다.
     return {'key': key, 'id': None, 'korean_name': '', 'hanja_name': '', 'bon_gwan': '', 'generation': None,
             'gender': '미상', 'birth_date': '', 'death_date': '', 'note': '', 'birth_cal': '', 'death_cal': '',
-            'present': None, 'book_style': ''}
+            'present': None, 'book_style': '', 'sibling_order': 0}
+
+
+def sibling_number(value):
+    text = (value or '').strip()
+    return int(text) if re.fullmatch(r'[0-9]{1,3}', text) else 0
 
 
 def person_number(value):
@@ -866,6 +871,47 @@ def tidy_book(book):
     return book
 
 
+def sibling_rule(p):
+    """형제의 처음 순서: 아들 먼저, 나이순, 출생일을 모르면 뒤(frontend/app.js siblingRule과 같은 규칙)."""
+    born = p['birth_date'] if re.match(r'\d{4}', p['birth_date'] or '') else '9999'
+    return ({'남': 0, '미상': 1, '여': 2}.get(p['gender'], 1), born, p['id'])
+
+
+def sibling_stands(people, parents_of, married, host_of):
+    """가계도에서 순서를 바꾼 집의 사람 → 누구의 처음 자리에 서는가(frontend/app.js siblingStands와 같음).
+
+    바꾸지 않은 집은 담지 않으므로 그 순서는 그대로입니다.
+    """
+    if not any(p.get('sibling_order') for p in people):
+        return {}
+
+    def family(pid):
+        ids = parents_of[pid]
+        if not ids:
+            return None
+        host = next((i for i in ids if i not in host_of), None)
+        host = host_of[ids[0]] if host is None else host
+        mates = married.get(host) or []
+        return host, next((i for i in ids if i in mates), None) if len(mates) > 1 else None
+
+    families = defaultdict(list)
+    for p in people:
+        if p['id'] not in host_of and family(p['id']):
+            families[family(p['id'])].append(p)
+    stands = {}
+    for kids in families.values():
+        if sum(1 for p in kids if p.get('sibling_order')) < 2:
+            continue
+        slots = sorted(kids, key=sibling_rule)
+        order = sorted((p for p in slots if p.get('sibling_order')), key=lambda p: p['sibling_order'])
+        # 순서를 정한 뒤에 더한 사람은 처음 순서에서 바로 앞인 사람의 뒤에 섭니다.
+        for at, p in enumerate(slots):
+            if not p.get('sibling_order'):
+                order.insert(order.index(slots[at - 1]) + 1 if at else 0, p)
+        stands.update((p['id'], slots[at]['id']) for at, p in enumerate(order))
+    return stands
+
+
 def in_marriage_order(links):
     """한 사람의 혼인들을 순서대로. links: [(배우자 관계, 무엇이든), …].
 
@@ -938,12 +984,10 @@ def lay_out(book):
             return '配' if index == 0 else '繼配'
         return '壻'
 
-    rank = {'남': 0, '미상': 1, '여': 2}
+    stands = sibling_stands(people, parents_of, {h: [m for m in mates if m != h] for h, mates in married.items()}, host_of)
 
     def sibling_key(pid):
-        p = by_id[pid]
-        born = p['birth_date'] if re.match(r'\d{4}', p['birth_date'] or '') else '9999'
-        return (rank.get(p['gender'], 1), born, pid)
+        return sibling_rule(by_id[stands.get(pid, pid)])
 
     rows, placed = [], set()
 
@@ -1261,6 +1305,10 @@ def tree_xlsx(book):
                ['항목', '내용']] + [[word, (book.get(field) or '', 'text')] for field, word in BOOK_WORDS]
     if book.get('book_key'):
         program.append([KEY_WORD, (book['book_key'], 'text')])
+    # 가계도에서 바꾼 형제 순서(번호:순서). 한 칸에 들어가는 글자 수가 정해져 있어 나누어 적습니다.
+    turns = [f"{p['id']}:{p['sibling_order']}" for p in book['persons'] if p.get('sibling_order')]
+    for at in range(0, len(turns), 1000):
+        program.append([ORDER_WORD, (' '.join(turns[at:at + 1000]), 'text')])
     program += [[], [EXTRA_HEAD, '번호', '이름', '번호', '이름']]
     adopted_links = {(r['source_id'], r['target_id']) for r in book['relations'] if r['kind'] == 'parent' and r.get('adopted')}
     for kind, a, b in sorted(actual - implied):
@@ -1429,6 +1477,7 @@ BOOK_WORDS = [('title', '족보명'), ('clan_name', '성씨/가문'), ('bon_gwan
 
 # The key that ties a file to the book it came from (see main.export_book).
 KEY_WORD = '족보 번호 (고치지 마십시오)'
+ORDER_WORD = '형제 순서'
 
 
 def book_info(rows):
@@ -1568,6 +1617,15 @@ def program_info(rows):
     cut = next((i for i, row in enumerate(rows) if row and _cell_text(row[0]) == EXTRA_HEAD), len(rows))
     book, key = book_info(rows[:cut])
     return book, key, rows[cut:]
+
+
+def sibling_turns(rows):
+    """숨김 시트에 적힌 형제 순서: {인물 번호: 순서}."""
+    turns = {}
+    for row in rows or []:
+        if len(row) > 1 and _cell_text(row[0]) == ORDER_WORD:
+            turns.update((int(a), sibling_number(b)) for a, b in re.findall(r'([0-9]+):([0-9]+)', _cell_text(row[1])))
+    return turns
 
 
 def tree_family(rows, extra=()):
@@ -2035,6 +2093,9 @@ def gedcom(book, version='2026'):
         # 족보책에서 바꾼 글자 크기·자간·굵게. 이 프로그램만 읽습니다.
         if p.get('book_style'):
             add(1, '_BOOKSTYLE', p['book_style'])
+        # 가계도에서 바꾼 형제 순서. 다른 프로그램은 아래 CHIL을 적은 차례로 읽습니다.
+        if p.get('sibling_order'):
+            add(1, '_SIBORDER', str(p['sibling_order']))
         for ref, is_adopted in famc[p['id']]:
             add(1, 'FAMC', ref)
             if is_adopted:
@@ -2051,7 +2112,11 @@ def gedcom(book, version='2026'):
             add(1, 'WIFE', xref[wife['id']])
         elif members:
             add(1, 'WIFE' if members[0]['gender'] == '여' else 'HUSB', xref[members[0]['id']])
-        for child in fam['children']:
+        turned = [by_id[child].get('sibling_order') or 0 for child in fam['children']]
+        children = fam['children']
+        if sum(1 for turn in turned if turn) > 1:
+            children = [child for _, child in sorted(zip(turned, children), key=lambda item: item[0] or len(people) + 1)]
+        for child in children:
             add(1, 'CHIL', xref[child])
     add(0, 'TRLR')
     return '\r\n'.join(lines) + '\r\n'
@@ -2327,6 +2392,7 @@ def gedcom_family(data):
         style = _sub(node, '_BOOKSTYLE')
         if style:
             person['book_style'] = note_text(style).strip()
+        person['sibling_order'] = sibling_number(_custom(node, '_SIBORDER'))
         for ref in _subs(node, 'REFN'):
             kind = _sub(ref, 'TYPE')
             if kind and kind['value'].strip().lower() == 'jocbo':
@@ -2628,6 +2694,9 @@ def read_family(name, data):
         if info:
             family['book'] = tidy_book(info)
         family['book_key'] = key
+        turns = sibling_turns(program)
+        for person in family['people']:
+            person['sibling_order'] = turns.get(person['id'], 0)
     elif lower.endswith('.csv'):
         family = tree_family(read_csv(data))
         family['format'] = 'csv'

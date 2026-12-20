@@ -44,7 +44,7 @@ FREE_PERSONS = 20
 users = Table('users', meta, Column('id', Integer, primary_key=True), Column('email', String(255), nullable=False, unique=True), Column('password_hash', String(255), nullable=False), Column('plan', String(10), nullable=False, server_default='free'), Column('license_key', String(100), nullable=False, server_default=''), Column('license_instance', String(100), nullable=False, server_default=''))
 sessions = Table('sessions', meta, Column('token_hash', String(64), primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('expires', Integer, nullable=False))
 books = Table('family_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('clan_name', String(200), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('branch_name', String(200), nullable=False, server_default=''), Column('volume', String(50), nullable=False, server_default=''), Column('founder', String(200), nullable=False, server_default=''), Column('page', String(50), nullable=False, server_default=''), Column('lineage', String(200), nullable=False, server_default=''), Column('page_breaks', String(200), nullable=False, server_default=''), Column('description', Text, nullable=False), Column('book_key', String(32), nullable=False, server_default=''))
-persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), Column('birth_cal', String(10), nullable=False, server_default=''), Column('death_cal', String(10), nullable=False, server_default=''), CheckConstraint('generation > 0'), Column('book_style', Text, nullable=False, server_default=''))
+persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), Column('birth_cal', String(10), nullable=False, server_default=''), Column('death_cal', String(10), nullable=False, server_default=''), CheckConstraint('generation > 0'), Column('book_style', Text, nullable=False, server_default=''), Column('sibling_order', Integer, nullable=False, server_default='0'))
 relations = Table('relations', meta, Column('id', Integer, primary_key=True), Column('source_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('target_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('kind', String(20), nullable=False), Column('marriage_order', Integer, nullable=False, server_default='0'), Column('adopted', Integer, nullable=False, server_default='0'), UniqueConstraint('source_id', 'target_id', 'kind'), CheckConstraint('source_id <> target_id'), CheckConstraint("kind IN ('parent', 'spouse')"))
 scans = Table('scans', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
 files = Table('files', meta, Column('id', Integer, primary_key=True), Column('person_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
@@ -65,7 +65,9 @@ async def lifespan(app):
         # 생졸의 양력·음력(2026-12-12 손님 건의). 지금 있는 날짜는 ''(구분 안 함)으로 시작합니다.
         'persons': {'bon_gwan': 'VARCHAR(200)', 'birth_cal': 'VARCHAR(10)', 'death_cal': 'VARCHAR(10)',
                     # 족보책에서 드래그해 바꾼 글자 크기·자간·굵게(JSON, 화면이 읽고 씀). ''는 바꾼 것 없음.
-                    'book_style': 'TEXT'},
+                    'book_style': 'TEXT',
+                    # 가계도에서 바꾼 형제 순서(1부터). 0은 바꾸지 않음: 아들 먼저, 출생일 순서를 따름.
+                    'sibling_order': 'INTEGER'},
         # Accounts already here take '' — no limit — since they began before it.
         'users': {'plan': 'VARCHAR(10)', 'license_key': 'VARCHAR(100)', 'license_instance': 'VARCHAR(100)'},
         # 혼인 순서(0: 등록 순서를 따름)와 입양 여부. 지금 있는 관계는 0으로 시작합니다.
@@ -664,6 +666,8 @@ class ImportPerson(Person):
     present: list[Literal[tuple(PERSON_COLUMNS)]] | None = None
     # 백업·내보낸 파일에 담긴 족보책 글자 모양. 읽을 수 없는 것은 버립니다.
     book_style: str = Field(default='', max_length=BOOK_STYLE_MAX)
+    # 가계도에서 바꾼 형제 순서. 0은 바꾸지 않음.
+    sibling_order: int = Field(default=0, ge=0, le=exchange.MAX_PEOPLE)
 
     @model_validator(mode='after')
     def style(self):
@@ -757,10 +761,12 @@ def merge_into_book(bid: int, data: ImportFamily, uid=Depends(auth)):
                     values.pop('gender')  # 모른다는 뜻이지 지우라는 뜻이 아닙니다.
                 if person.get('book_style'):
                     values['book_style'] = person['book_style']
+                if person.get('sibling_order'):
+                    values['sibling_order'] = person['sibling_order']
                 if values:
                     c.execute(persons.update().where(persons.c.id == ids[person['key']]).values(**values))
             else:
-                values = {field: person[field] for field in [*PERSON_COLUMNS, 'book_style']}
+                values = {field: person[field] for field in [*PERSON_COLUMNS, 'book_style', 'sibling_order']}
                 ids[person['key']] = c.execute(persons.insert().values(book_id=bid, **values)).inserted_primary_key[0]
         # The links are found through the book, not by lists of ids: SQLite takes
         # at most 32,766 values in one statement, and a file of 23,519 people
@@ -812,7 +818,7 @@ def import_book(data: ImportFamily, uid=Depends(auth)):
         ids = {}
         for person in people:
             ids[person['key']] = c.execute(persons.insert().values(
-                book_id=bid, **{field: person[field] for field in [*PERSON_COLUMNS, 'book_style']})).inserted_primary_key[0]
+                book_id=bid, **{field: person[field] for field in [*PERSON_COLUMNS, 'book_style', 'sibling_order']})).inserted_primary_key[0]
         for a, b, order in spouses:
             x, y = sorted((ids[a], ids[b]))
             c.execute(relations.insert().values(source_id=x, target_id=y, kind='spouse', marriage_order=order))
@@ -915,6 +921,34 @@ def save_book_styles(bid: int, data: BookStyles, uid=Depends(auth)):
             c.execute(persons.update().where(persons.c.id == pid, persons.c.book_id == bid).values(book_style=style))
     return {'ok': True}
 
+class SiblingOrder(Input):
+    # 인물 번호 → 형제 가운데 몇 번째(1부터). 0은 처음 순서.
+    orders: dict[int, int] = Field(min_length=1, max_length=500)
+
+@app.put('/api/books/{bid}/sibling-order')
+def save_sibling_order(bid: int, data: SiblingOrder, uid=Depends(auth)):
+    """가계도에서 바꾼 형제 순서. 부모가 같은 사람들끼리만 바꿀 수 있고 관계는 건드리지 않습니다."""
+    if any(order < 0 or order > 500 for order in data.orders.values()):
+        raise HTTPException(400, '형제 순서를 저장할 수 없습니다.')
+    with engine.begin() as c:
+        own_book(c, bid, uid)
+        parents = {pid: set() for pid in data.orders}
+        for r in c.execute(select(relations.c.source_id, relations.c.target_id).where(
+                relations.c.kind == 'parent', relations.c.target_id.in_(list(data.orders)), relations.c.source_id.in_(in_book(bid)))):
+            parents[r.target_id].add(r.source_id)
+        # 아버지만, 또는 어머니만 적힌 형제도 같은 집입니다.
+        known = list(set().union(*parents.values()))
+        for r in c.execute(select(relations.c.source_id, relations.c.target_id).where(
+                relations.c.kind == 'spouse', relations.c.source_id.in_(known) | relations.c.target_id.in_(known))):
+            for group in parents.values():
+                if {r.source_id, r.target_id} & group:
+                    group.update((r.source_id, r.target_id))
+        if not set.intersection(*parents.values()):
+            raise HTTPException(400, '부모가 같은 형제끼리만 순서를 바꿀 수 있습니다.')
+        for pid, order in data.orders.items():
+            c.execute(persons.update().where(persons.c.id == pid, persons.c.book_id == bid).values(sibling_order=order))
+    return {'ok': True}
+
 @app.delete('/api/books/{bid}/book-styles')
 def reset_book_styles(bid: int, uid=Depends(auth)):
     with engine.begin() as c:
@@ -998,6 +1032,9 @@ def remove_relation(rid: int, uid=Depends(auth)):
             raise HTTPException(404, '관계가 없습니다.')
         own_person(c, row['source_id'], uid)
         c.execute(delete(relations).where(relations.c.id == rid))
+        # 다른 부모에게 옮겨 가면 앞 집에서 정한 형제 순서는 쓰지 않습니다.
+        if row['kind'] == 'parent':
+            c.execute(persons.update().where(persons.c.id == row['target_id']).values(sibling_order=0))
     return {'ok': True}
 
 SIGNATURES = {'.pdf': b'%PDF-', '.png': b'\x89PNG\r\n\x1a\n', '.jpg': b'\xff\xd8\xff', '.jpeg': b'\xff\xd8\xff'}
