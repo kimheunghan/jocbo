@@ -4551,9 +4551,9 @@ function siblingUnitOf(id){
  const unit=treeShown.unitOf?.get(id);
  return unit?.family&&unit.family.children.length>1?unit:null;
 }
-// 화면에 있는 카드에 옮길 수 있다는 표시를 하고, 옮기는 중이면 새로 들어온 카드도 제자리로 보냅니다.
+// 화면에 있는 형제 본인 카드에만 점선을 두르고(배우자는 형제가 아니므로 뺌, 2026-12-21 사장님), 옮기는 중이면 새로 들어온 카드도 제자리로 보냅니다.
 function paintSiblings(){
- for(const node of document.querySelectorAll('.tree-cards .tree-node'))node.classList.toggle('has-siblings',!!siblingUnitOf(Number(node.dataset.treeNode)));
+ for(const node of document.querySelectorAll('.tree-cards .tree-node'))node.classList.toggle('has-siblings',siblingUnitOf(Number(node.dataset.treeNode))?.host.id===Number(node.dataset.treeNode));
  if(siblingHold?.on)moveSiblings();
 }
 function siblingName(unit){return displayName(unit.host).primary;}
@@ -4561,7 +4561,7 @@ function holdSibling(event,unit){
  const frame=$('.zoom-scroll'),card=document.querySelector(`.tree-cards [data-tree-node="${unit.host.id}"]`)||event.target.closest('.tree-node');
  siblingHold={unit,frame,pointer:event.pointerId,touch:event.pointerType==='touch',x:event.clientX,y:event.clientY,nowX:event.clientX,nowY:event.clientY,left:frame.scrollLeft,top:frame.scrollTop,
   scale:card.getBoundingClientRect().width/card.offsetWidth||1,on:false,picked:0};
- for(const member of unit.members)document.querySelector(`.tree-cards [data-tree-node="${member.id}"]`)?.classList.add('sibling-held');
+ document.querySelector(`.tree-cards [data-tree-node="${unit.host.id}"]`)?.classList.add('sibling-held');
  window.getSelection()?.removeAllRanges();
  try{frame.setPointerCapture(event.pointerId);}catch{}
 }
