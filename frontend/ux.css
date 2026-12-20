@@ -4111,6 +4111,9 @@ dialog .date-pop .date-close, .date-pop .date-close {
 .date-cell.chosen { border-color: var(--green-deep); background: var(--green-deep); color: #fff; font-weight: 700; }
 .date-cell[disabled] { opacity: 0.3; cursor: default; }
 
+/* 빨간 안내 앞의 노란 세모 경고 표지(2026-12-20 사장님). 초록 완료 안내에는 붙지 않음. */
+.form-error:not(.success)::before { content: "\26A0\FE0F"; content: "\26A0\FE0F" / ""; margin-right: 8px; font-size: 1.15em; }
+
 /* 창 안 빨간 안내 줄의 × 닫기 */
 dialog .form-error { position: relative; padding-right: 44px; }
 .form-error .note-close {
