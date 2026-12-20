@@ -560,7 +560,7 @@ button.busy {
 }
 
 /* 글자 크기: 표시 항목의 체크 칸과 헷갈리지 않게 오른쪽 끝에 떼어 놓은 단추. 누르면 항목마다 [−][+]가 나옵니다. */
-.tree-size { position: relative; margin: -6px 0 -6px auto; }
+.tree-size { position: relative; user-select: none; margin: -6px 0 -6px auto; }
 .tree-size summary { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid #d5d9d3; border-radius: 6px; background: #fff; font-size: 13px; font-weight: 700; white-space: nowrap; cursor: pointer; list-style: none; }
 .tree-size summary::-webkit-details-marker { display: none; }
 .tree-size summary::after { content: "▾"; color: #6d776f; }
