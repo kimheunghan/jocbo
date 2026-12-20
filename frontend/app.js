@@ -4514,6 +4514,12 @@ function calBoxOf(hidden){
  const holder=hidden.closest('.scan-row')||hidden.form;
  return holder?holder.querySelector(`select[name="${hidden.name.replace('_date','_cal')}"]`):null;
 }
+// 날짜가 틀렸다는 안내는 그 날짜가 맞게 되면(음력을 고르거나 고쳐 적으면) 바로 사라집니다.
+function settleDateError(shell){
+ if(shell.dataset.told!=='1'||shell.nextElementSibling.dataset.problem)return;
+ shell.dataset.told='';
+ if(shell.querySelector('[aria-invalid="true"]'))dialogError();
+}
 function readDateBox(shell){
  const hidden=shell.nextElementSibling;
  const seg=name=>shell.querySelector(`[data-seg="${name}"]`).value.trim();
@@ -4524,6 +4530,7 @@ function readDateBox(shell){
  hidden.dataset.seg=found.seg||'';
  hidden.dataset.typed=['y','m','d'].some(name=>seg(name))?'1':'';
  shell.classList.toggle('empty',!hidden.dataset.typed);
+ settleDateError(shell);
  paintDateClears();
 }
 // After a date is set in code — a record opened, a reading filled in, 지우기 —
@@ -4538,6 +4545,7 @@ function paintDateBoxes(root){
   hidden.dataset.seg='';
   hidden.dataset.typed=hidden.value?'1':'';
   shell.classList.toggle('empty',!hidden.value);
+  settleDateError(shell);
  }
  paintDateClears();
 }
@@ -4962,7 +4970,12 @@ document.querySelectorAll('[data-hanja-field]').forEach(button=>{
 $('#personForm').oninput=event=>{if(event.target.name==='bon_gwan')paintReadingFor(event.target);};
 $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogError();
  const problem=dateProblem(name=>f.elements[name]);
- if(problem){dialogError(problem[1],problem[0]);return;}
+ if(problem){
+  dialogError(problem[1],problem[0]);
+  const shell=problem[0].closest('.date-box');
+  if(shell)shell.dataset.told=shell.nextElementSibling.dataset.problem?'1':'';
+  return;
+ }
  if(!f.reportValidity())return;
  const birth=f.elements.birth_date,death=f.elements.death_date;const data=formData(f),id=data.id;delete data.id;data.generation=Number(data.generation);for(const name of PERSON_SCRIPT_FIELDS){const box=f.elements[name];if(box&&box.dataset.shown!==undefined&&box.value===box.dataset.shown)data[name]=box.dataset.stored;}
  // 안이라고 적은 부인은 안씨로 보입니다. 이름을 고치지 않았으면 적은 그대로 둡니다.
