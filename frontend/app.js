@@ -4599,8 +4599,8 @@ function upgradeDateInput(native){
 // 달력(2026-12-12 사장님: 브라우저 달력은 연도를 위아래 목록으로 한참 올려야 찾음). 큰 단위부터 격자로
 // 좁혀 갑니다: 연대(10년 묶음 12칸, 120년씩 넘김) → 연도 12칸 → 월 12칸 → 일. 맨 위 제목을 누르면
 // 한 단계 위로. 날짜가 있으면 그 달에서 열고, 없으면 연대부터. 음력은 요일 없이 1~30일. 오늘 뒤는 고를 수 없음.
-// 달력 안의 [양력][음력][음력 윤달](2026-12-20 사장님: 달력에서 2월 30일을 고를 수 없음): 날짜가 없을 때에도
-// 먼저 고를 수 있고, 날을 누르면 아래 양·음 칸에 함께 들어감. 누른 것을 다시 누르면 구분 안 함.
+// 달력 안의 [음력][음력 윤달](2026-12-20 사장님: 달력에서 2월 30일을 고를 수 없음): 날짜가 없을 때에도
+// 먼저 고를 수 있고, 날을 누르면 아래 양·음 칸에 함께 들어감. 누른 것을 다시 누르면 꺼짐. 양력은 족보에 표시하지 않으므로 단추를 두지 않음(사장님).
 let datePicker=null;
 function closeDatePicker(){if(!datePicker)return;datePicker.pop.remove();document.removeEventListener('pointerdown',datePicker.outside,true);document.removeEventListener('keydown',datePicker.escape,true);datePicker=null;}
 function openDatePicker(shell,hidden){
@@ -4650,7 +4650,7 @@ function openDatePicker(shell,hidden){
    +`<button type="button" class="date-title" ${up?'':'disabled'} title="${up?'한 단계 위로':''}">${title}${up?' <small>▲</small>':''}</button>`
    +`<button type="button" class="date-step" data-step="1" aria-label="뒤로" ${nextOk?'':'disabled'}>›</button>`
    +`<button type="button" class="dialog-close date-close" aria-label="달력 닫기">×</button></div>`
-   +(cal?'<div class="date-kinds">'+['solar','lunar','leap'].map(k=>`<button type="button" class="date-kind" data-kind="${k}" aria-pressed="${k===kind}">${calWord(k)}</button>`).join('')+'</div>':'')+body;
+   +(cal?'<div class="date-kinds">'+['lunar','leap'].map(k=>`<button type="button" class="date-kind" data-kind="${k}" aria-pressed="${k===kind}">${calWord(k)}</button>`).join('')+'</div>':'')+body;
   place();
  };
  pop.addEventListener('click',event=>{
