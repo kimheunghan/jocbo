@@ -733,18 +733,18 @@ function dateProblem(get){
   // A date the browser could not make sense of — 31 February, 29 February in a
   // year with 28 — reads back empty while its segments still show the typing.
   if(box.validity.badInput)
-   return [shown,`${label} — 없는 날짜 · 월 1~12, 일은 해당 월의 마지막 날까지 · 예: 1956-02-07`];
+   return [shown,`${label} — 없는 날짜입니다. 월은 12까지, 일은 그 달의 마지막 날까지 적을 수 있습니다. 예: 1956-02-07`];
   const cal=get(name.replace('_date','_cal'));
   if(box.value&&!validDate(box.value,cal&&cal.value))
-   return [shown,`${label} — 연도 4자리 형식 · 예: 1956-02-07`];
+   return [shown,`${label} — 연도는 4자리로 적으십시오. 예: 1956-02-07`];
   if(box.value&&!box.value.startsWith('--')&&box.value>today.slice(0,box.value.length))
-   return [shown,`${label} — 아직 오지 않은 날 · 오늘(${today}) 이후 불가`];
+   return [shown,`${label} — 아직 오지 않은 날입니다. 오늘(${today})까지 적을 수 있습니다.`];
  }
  const birth=get('birth_date'),death=get('death_date');
  if(birth&&death&&birth.value&&death.value&&!birth.value.startsWith('--')&&!death.value.startsWith('--')){
   // Only as far as both are known: 1956 and 1956-03-02 do not contradict.
   const known=Math.min(birth.value.length,death.value.length);
-  if(death.value.slice(0,known)<birth.value.slice(0,known))return [dateShown(death),'사망일이 출생일보다 이름'];
+  if(death.value.slice(0,known)<birth.value.slice(0,known))return [dateShown(death),'사망일이 출생일보다 이릅니다.'];
  }
  return null;
 }
@@ -4495,19 +4495,19 @@ function dateShown(box){
 }
 function dateFromSegments(y,m,d,cal){
  if(!y&&!m&&!d)return {value:''};
- if(y&&!/^\d{4}$/.test(y))return {problem:'연도 4자리 형식 · 예: 1956',seg:'y'};
- if(y&&Number(y)<1)return {problem:'연도는 1년부터',seg:'y'};
- if(m&&!(Number(m)>=1&&Number(m)<=12))return {problem:'월은 1~12',seg:'m'};
- if(d&&!(Number(d)>=1&&Number(d)<=31))return {problem:'일은 1~31',seg:'d'};
- if(d&&!m)return {problem:'월 없이 일만은 불가 · 월 입력',seg:'m'};
- if(!y&&!d)return {problem:'연도 없이 월만은 불가 · 일도 입력',seg:'d'};
+ if(y&&!/^\d{4}$/.test(y))return {problem:'연도는 4자리로 적으십시오. 예: 1956',seg:'y'};
+ if(y&&Number(y)<1)return {problem:'연도는 1년부터 적을 수 있습니다.',seg:'y'};
+ if(m&&!(Number(m)>=1&&Number(m)<=12))return {problem:'월은 1부터 12까지 적을 수 있습니다.',seg:'m'};
+ if(d&&!(Number(d)>=1&&Number(d)<=31))return {problem:'일은 1부터 31까지 적을 수 있습니다.',seg:'d'};
+ if(d&&!m)return {problem:'월 없이 일만 적을 수 없습니다. 월도 적으십시오.',seg:'m'};
+ if(!y&&!d)return {problem:'연도 없이 월만 적을 수 없습니다. 일도 적으십시오.',seg:'d'};
  const pad=n=>String(Number(n)).padStart(2,'0');
  const value=y?[y,m&&pad(m),d&&pad(d)].filter(Boolean).join('-'):`--${pad(m)}-${pad(d)}`;
  if(!validDate(value,cal)){
-  if(CAL_LUNAR(cal))return {problem:'음력은 30일까지',seg:'d'};
+  if(CAL_LUNAR(cal))return {problem:'음력은 30일까지 있습니다.',seg:'d'};
   // 양·음을 고르지 않고 2월 30일처럼 음력에만 있는 날을 적으면, 음력을 고르면 된다고 알려 줍니다.
-  const hint=!cal&&validDate(value,'lunar')?'음력 날짜이면 바로 아래 칸에서 [음력]을 고르십시오':'일은 해당 월의 마지막 날까지';
-  return {problem:`${Number(m)}월에는 ${Number(d)}일이 없음 · ${hint}`,seg:'d'};
+  const hint=!cal&&validDate(value,'lunar')?'음력 날짜이면 바로 아래 칸에서 [음력]을 고르십시오.':'그 달의 마지막 날까지 적을 수 있습니다.';
+  return {problem:`${Number(m)}월에는 ${Number(d)}일이 없습니다. ${hint}`,seg:'d'};
  }
  return {value};
 }
