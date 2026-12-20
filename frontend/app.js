@@ -4154,7 +4154,7 @@ function treeLayout(people){
    html:`<path class="parent-line married-in" d="M ${sx} ${sy} V ${railY} H ${cx} V ${target.y}"/>`};
  }).filter(Boolean);
  const lines=[...parentLines,...marriedInLines,...mateLines];
- const labels=levels.map((generation,index)=>`<text class="level-label" x="10" y="${padY+index*(nodeH+rowGap)+34}">${generation}세대</text>`).join('');
+ const labels=levels.map((generation,index)=>`<text class="level-label" x="16" y="${padY+index*(nodeH+rowGap)+34}">${generation}세대</text>`).join('');
  const photoOf=id=>treeOptions.photo?book.files.find(file=>file.person_id===id&&/\.(png|jpe?g)$/i.test(file.name)):null;
  // A sibling is reached through a shared parent, so the handle says up front when
  // there is no parent to share.
