@@ -6094,7 +6094,7 @@ function treePrintScale(){
 // 카드 자리는 한 번 정렬해 겹친 것끼리 합쳐 두고 나눠 찾기로 봅니다. 전에는 자를 자리마다 모든 카드를
 // 처음부터 훑어, 30만 명을 50%로 인쇄하면 화면이 1분 넘게 멈추고 × 닫기도 듣지 않았습니다(2026-12-13
 // 사장님). 카드를 지나지 않는 자리는 합친 묶음의 시작뿐이므로, 고르는 자리는 전과 같습니다.
-function treeCuts(spans,length,size){
+function treeCuts(spans,length,size,whole=false){
  const merged=[];
  for(const [a,b] of spans.slice().sort((p,q)=>p[0]-q[0])){
   const last=merged[merged.length-1];
@@ -6111,15 +6111,19 @@ function treeCuts(spans,length,size){
    const i=before(to);
    if(i>=0&&merged[i][0]>from+size/3)to=merged[i][0];
   }
-  cuts.push([from,to]);from=to;
+  // 카드를 지나지 않고 자를 자리가 없으면, 걸리는 카드는 이 장에 싣지 않고 다음 장을 그 카드부터 시작합니다
+  // (2026-12-21 사장님: 잘리는 것이 그냥 나가는 것은 용납 못함. 전에는 이름이 종이 끝에서 반으로 잘렸음).
+  let next=to;
+  if(whole)for(const [a,b] of spans)if(a>from&&a<to&&b>to&&a<next)next=a;
+  cuts.push([from,to]);from=next;
  }
  return cuts;
 }
-// One sheet's share of a branch: only the lines and cards that reach into it.
+// One sheet's share of a branch: the lines that reach into it and the cards that stand wholly in it.
 function treeTileHTML(layout,x,y,w,h){
  const {width,height,lines,labels,placedCards,cardOf,pos,nodeW,nodeH}=layout;
  const drawn=lines.filter(l=>l.x2>=x&&l.x1<=x+w&&l.y2>=y&&l.y1<=y+h).map(l=>l.html).join('');
- const cards=placedCards.filter(p=>{const a=pos.get(p.id);return a.x+nodeW>x&&a.x<x+w&&a.y+nodeH>y&&a.y<y+h;}).map(cardOf).join('');
+ const cards=placedCards.filter(p=>{const a=pos.get(p.id);return a.x>=x-.5&&a.x+nodeW<=x+w+.5&&a.y+nodeH>y&&a.y<y+h;}).map(cardOf).join('');
  return `<div class="tree-canvas" style="width:${width}px;height:${height}px${treeSizeStyle()}">`
   +`<svg class="family-tree" width="${width}" height="${height}" aria-hidden="true"><g class="tree-lines">${drawn}</g>${labels}</svg>`
   +`<div class="tree-cards">${cards}</div></div>`;
@@ -6247,12 +6251,19 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
    // 수천 장씩 떨어져 빈 종이가 되고 1·2·3·4세대가 이어 보이지 않음). 종이보다 길거나 넓은 갈래는
    // 사람이 선 곳만 이어지는 장으로 나누고 `이어짐`을 적습니다.
    const boxes=part.placedCards.map(p=>part.pos.get(p.id));
-   const centers=boxes.map(a=>({x:a.x+part.nodeW/2,y:a.y+part.nodeH/2}));
-   const cols=treeCuts(boxes.map(a=>[a.x,a.x+part.nodeW]),part.width,tw);
+   const cols=treeCuts(boxes.map(a=>[a.x,a.x+part.nodeW]),part.width,tw,true);
    const rows=treeCuts(boxes.map(a=>[a.y,a.y+part.nodeH]),part.height,th);
+   // 장끼리 조금 겹칠 수 있으므로, 앞 장에 없던 사람이 온전히 들어가는 장만 만듭니다.
    const pieces=[];
-   for(const [y0,y1] of rows)for(const [x0,x1] of cols)
-    if(centers.some(c=>c.x>=x0&&c.x<x1&&c.y>=y0&&c.y<y1))pieces.push({part,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed});
+   for(const [y0,y1] of rows){
+    const row=boxes.filter(a=>a.y>=y0&&a.y<y1),printed=new Set();
+    for(const [x0,x1] of cols){
+     const fresh=row.filter(a=>!printed.has(a)&&a.x>=x0&&a.x+part.nodeW<=x1);
+     if(!fresh.length)continue;
+     fresh.forEach(a=>printed.add(a));
+     pieces.push({part,x:x0,y:y0,w:x1-x0,h:y1-y0,zoom:fixed});
+    }
+   }
    pieces.forEach((piece,i)=>{if(pieces.length>1)piece.place=`이어짐 ${i+1}/${pieces.length}`;addTile(piece);});
   }
   if(onMore&&performance.now()-told>3000){told=performance.now();onMore(sheets);}
