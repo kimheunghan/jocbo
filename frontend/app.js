@@ -62,7 +62,15 @@ $('#bookInfoForm').elements.volume.readOnly=true;
 // A 족보 records its names in hanja, which most readers cannot sound out. The
 // dictionary gives one reading per character; a surname before 氏 and the
 // initial-sound rule are the two places that plain lookup gets wrong.
-const HANJA_SURNAME={金:'김',李:'이',柳:'유',劉:'유',羅:'나',盧:'노',梁:'양',林:'임',呂:'여',龍:'용',廉:'염',雷:'뇌',陸:'육',陰:'음'};
+const HANJA_SURNAME={金:'김',李:'이',柳:'유',劉:'유',羅:'나',盧:'노',梁:'양',林:'임',呂:'여',吕:'여',龍:'용',廉:'염',雷:'뇌',陸:'육',陰:'음'};
+// 金이 지명 첫 글자면 금으로 읽습니다: 金水面 금수면(2026-12-22 여상훈 님). 金 뒤 두세 글자 안에 面·里 같은
+// 행정 구역 글자가 오면 지명으로 봅니다. 김해·김포·김천·김제·김화는 지명이어도 김입니다.
+const PLACE_ENDS='面郡邑縣里洞',KIM_PLACES='海浦泉堤化';
+function goldPlace(chars,index){
+ if(chars[index]!=='金'||KIM_PLACES.includes(chars[index+1]||''))return false;
+ for(let at=index+2;at<=index+3&&/[一-鿿]/.test(chars[at]||'');at++)if(PLACE_ENDS.includes(chars[at]))return /[一-鿿]/.test(chars[index+1]||'');
+ return false;
+}
 const INITIAL_SOUND={라:'나',래:'내',로:'노',뢰:'뇌',루:'누',르:'느',리:'이',량:'양',려:'여',력:'역',련:'연',렬:'열',렴:'염',령:'영',례:'예',룡:'용',류:'유',륙:'육',륜:'윤',률:'율',름:'늠',릉:'능',림:'임',립:'입',녀:'여',뇨:'요',뉴:'유',니:'이',냑:'약',녕:'영'};
 let hanjaReadings=null;
 // Three switches: the records on the page, the sidebar's own list and edit
@@ -107,7 +115,7 @@ function readingOf(text){
   // A surname reads as a surname where a name begins: before 氏, or at the start of
   // a word, which is what 金之岱 is inside 英憲公(金之岱).
   const opensWord=index===0||!/[一-鿿]/.test(chars[index-1]);
-  if(HANJA_SURNAME[ch]&&(chars[index+1]==='氏'||opensWord)){
+  if(HANJA_SURNAME[ch]&&(chars[index+1]==='氏'||opensWord&&!goldPlace(chars,index))){
    changed=true;
    // The given name after it is a word of its own and takes the same initial
    // sound as one: 金魯錫 is 김노석, not 김로석.
@@ -2784,6 +2792,12 @@ function stampSheets(){
  document.querySelectorAll('.sheet-date').forEach(one=>{one.textContent=now;});
 }
 window.addEventListener('beforeprint',stampSheets);
+// 장 머리의 인쇄 날짜를 넣을지(2026-12-22 여상훈 님). 처음에는 넣고, 끄면 그 자리만 비워 쪽 모양은 그대로입니다.
+let printDate=true;
+try{printDate=localStorage.getItem('jocbo.printDate')!=='0';}catch{}
+function paintPrintDate(){$('#printDate').checked=printDate;document.body.classList.toggle('print-no-date',!printDate);}
+$('#printDate').onchange=event=>{printDate=event.target.checked;try{printDate?localStorage.removeItem('jocbo.printDate'):localStorage.setItem('jocbo.printDate','0');}catch{}paintPrintDate();};
+paintPrintDate();
 // Which details each tree card shows. The set is shared by every card so one card
 // height fits all, and it is remembered per browser.
 const TREE_FIELDS=[['generation','세대'],['hanja','이름 병기'],['bon_gwan','본관'],['birth','출생일'],['death','사망일'],['age','나이'],['photo','사진'],['note','기록/생애'],['gender','성별 색']];
@@ -5171,7 +5185,7 @@ const HANJA_FIELD_LABELS={note:'기록 / 생애',title:'족보명',clan_name:'�
 // 청도김씨대동보 — so the reading is tried wherever the syllable stands, with the
 // plain reading's characters first and the surname's own put at the front.
 const SURNAME_READINGS={김:'금',이:'리',임:'림',유:'류',나:'라',노:'로',여:'려',양:'량',륙:'유',령:'영'};
-const SURNAME_HANJA={김:'金',이:'李',박:'朴',최:'崔',정:'鄭',강:'姜',조:'趙',윤:'尹',장:'張',임:'林',한:'韓',오:'吳',서:'徐',신:'申',권:'權',황:'黃',안:'安',송:'宋',전:'全',홍:'洪',유:'柳',고:'高',문:'文',양:'梁',손:'孫',배:'裴',백:'白',허:'許',남:'南',심:'沈',노:'盧',추:'秋',우:'禹',구:'具',류:'柳'};
+const SURNAME_HANJA={김:'金',이:'李',박:'朴',최:'崔',정:'鄭',강:'姜',조:'趙',윤:'尹',장:'張',임:'林',한:'韓',오:'吳',서:'徐',신:'申',권:'權',황:'黃',안:'安',송:'宋',전:'全',홍:'洪',유:'柳',여:'呂',고:'高',문:'文',양:'梁',손:'孫',배:'裴',백:'白',허:'許',남:'南',심:'沈',노:'盧',추:'秋',우:'禹',구:'具',류:'柳'};
 // The characters a syllable may be written with: those with a meaning first, in
 // the order they are most used, then the rare rest, which the picker folds away.
 function hanjaCandidates(syllable){
@@ -6479,7 +6493,7 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
  const title=esc(scriptText(book.title))+' 가계도';
  const page=`tree-page${tall?' tall':''}`;
  // 전체 장 수: 다 만들면 그 수, 인쇄용 창이 알려 받은 수(sheets.upto), 모르고 인쇄하면(0) 번호만.
- const head=(number,note='')=>{const of=sheets.total??sheets.upto;return `<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number}${of===0?'':` / ${of??'…'}`} · <span class="sheet-date"></span></span></div>`;};
+ const head=(number,note='')=>{const of=sheets.total??sheets.upto;return `<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number}${of===0?'':` / ${of??'…'}`}<span class="sheet-date-gap"> · </span><span class="sheet-date"></span></span></div>`;};
  const k=best.scale;
  // 쉴 때는 그때까지 만든 장을 미리보기에 먼저 세웁니다.
  if(enough)treePrintEnough=()=>{if(!enough(sheets))return false;if(!treePrintPaused)onMore?.(sheets);return true;};

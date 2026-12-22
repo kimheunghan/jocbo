@@ -198,7 +198,22 @@ def add_note(person, line):
 # A surname reads as a surname, and the given name takes the initial-sound rule:
 # the same two corrections the page makes (frontend/app.js readingOf).
 HANJA_SURNAME = {'金': '김', '李': '이', '柳': '유', '劉': '유', '羅': '나', '盧': '노', '梁': '양', '林': '임',
-                 '呂': '여', '龍': '용', '廉': '염', '雷': '뇌', '陸': '육', '陰': '음'}
+                 '呂': '여', '吕': '여', '龍': '용', '廉': '염', '雷': '뇌', '陸': '육', '陰': '음'}
+# 金이 지명 첫 글자면 금: 金水面 금수면(frontend/app.js goldPlace와 같음).
+PLACE_ENDS, KIM_PLACES = '面郡邑縣里洞', '海浦泉堤化'
+
+
+def gold_place(chars, index):
+    if chars[index] != '金' or index + 1 >= len(chars) or chars[index + 1] in KIM_PLACES or not HANJA.match(chars[index + 1]):
+        return False
+    for at in range(index + 2, min(index + 4, len(chars))):
+        if not HANJA.match(chars[at]):
+            return False
+        if chars[at] in PLACE_ENDS:
+            return True
+    return False
+
+
 INITIAL_SOUND = {'라': '나', '래': '내', '로': '노', '뢰': '뇌', '루': '누', '르': '느', '리': '이', '량': '양',
                  '려': '여', '력': '역', '련': '연', '렬': '열', '렴': '염', '령': '영', '례': '예', '룡': '용',
                  '류': '유', '륙': '육', '륜': '윤', '률': '율', '름': '늠', '릉': '능', '림': '임', '립': '입',
@@ -225,7 +240,7 @@ def hangul_of(text):
             out.append(ch)
             continue
         after = chars[index + 1] if index + 1 < len(chars) else ''
-        if ch in HANJA_SURNAME and (index == 0 or not HANJA.match(chars[index - 1]) or after == '氏'):
+        if ch in HANJA_SURNAME and (after == '氏' or (index == 0 or not HANJA.match(chars[index - 1])) and not gold_place(chars, index)):
             if after != '氏':
                 given = index + 1
             out.append(HANJA_SURNAME[ch])

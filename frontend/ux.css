@@ -3705,6 +3705,11 @@ button {
   white-space: nowrap;
 }
 
+.print-date input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); }
+/* 날짜를 빼면 앞의 · 도 뺍니다. 족보책 장은 자리를 비워 두어 모양이 그대로이고, 가계도 장은 오른쪽 끝이라 비워도 그대로입니다. */
+.print-no-date .sheet-date { visibility: hidden; }
+.print-no-date .sheet-date-gap { display: none; }
+
 .print-scale[hidden] {
   display: none;
 }

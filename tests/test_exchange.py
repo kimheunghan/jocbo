@@ -896,3 +896,15 @@ def test_book_style_is_saved_reset_and_carried_by_gedcom(client):
     assert client.delete(f'/api/books/{bid}/book-styles').status_code == 200
     person = client.get(f'/api/books/{bid}').json()['persons'][0]
     assert (person['book_style'], person['note']) == ('', '字 仁甫')
+
+
+def test_reading_of_lu_and_gold_places():
+    # 2026-12-22 손님: 간체자 吕도 성씨 여, 金水面 같은 지명의 金은 금(김해·김포처럼 김으로 읽는 지명은 그대로).
+    assert x.hangul_of('星山吕氏星州樹村叔派') == '성산여씨성주수촌숙파'
+    assert x.hangul_of('星山呂氏') == '성산여씨'
+    assert x.hangul_of('墓 金水面平村') == '묘 금수면평촌'
+    assert x.hangul_of('金海郡') == '김해군'
+    assert x.hangul_of('金浦郡') == '김포군'
+    assert x.hangul_of('金海金氏') == '김해김씨'
+    assert x.hangul_of('英憲公(金之岱)') == '영헌공(김지대)'
+    assert x.hangul_of('金魯錫') == '김노석'
