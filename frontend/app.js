@@ -973,7 +973,17 @@ async function paintShare(){
   :`<p class="share-status">자동 반영 · ${esc(shareTime(state.synced_at))}</p>`;
  body.innerHTML=`<label>링크<input id="shareLink" readonly value="${esc(state.link)}"></label>`
   +'<div class="share-actions"><button type="button" id="shareCopy">링크 복사</button><button type="button" id="shareOpen" class="secondary">열어 보기</button></div>'+status
+  // 공유는 그대로 두고 인쇄·PDF만 막는 설정(2026-12-23 손님 요청). 처음에는 꺼 둠(지금처럼 인쇄 가능).
+  +`<label class="share-lock"><input type="checkbox" id="shareLock"${state.print_locked?' checked':''}>공유 화면에서 인쇄·PDF 막기</label>`
+  +(state.print_locked?'<p class="share-lock-note">링크를 받은 가족은 보기만 할 수 있습니다. 화면 캡처는 막을 수 없습니다.</p>':'')
   +'<button type="button" id="shareStop" class="danger share-stop">공유 끝내기</button>';
+ $('#shareLock').onchange=run(async event=>{
+  const locked=event.target.checked;
+  event.target.disabled=true;
+  try{await api(`/books/${bid}/share`,'PATCH',{print_locked:locked});}
+  finally{await paintShare();}
+  message(locked?'인쇄·PDF를 막았습니다 · 곧 공유 화면에 반영됩니다':'인쇄·PDF를 풀었습니다 · 곧 공유 화면에 반영됩니다');
+ });
  $('#shareLink').onclick=e=>e.target.select();
  $('#shareCopy').onclick=run(async()=>{try{await navigator.clipboard.writeText(state.link);}catch{$('#shareLink').select();document.execCommand('copy');}message('공유 링크 복사됨');});
  $('#shareOpen').onclick=()=>window.open(state.link,'_blank');
@@ -5918,6 +5928,8 @@ async function printLoadPrinters(){
  const none=!direct||!printDirect.printers.length;
  $('#printPrinterBox').hidden=$('#printCopiesBox').hidden=$('#printPagesBox').hidden=none;
  if(none)$('#printDuplexBox').hidden=$('#printTrayBox').hidden=true;
+ // 프린터를 물을 수 없는 곳(공유 화면 등 브라우저)에서는 빈 칸 대신 어디서 고르는지 알립니다(2026-12-23 사장님).
+ $('#printBrowserNote').hidden=!none;
  if(direct){
   const list=printDirect.printers;
   if(!$('#printPrinter').options.length){

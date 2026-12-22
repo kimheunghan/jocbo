@@ -151,6 +151,9 @@ def _sync_all():
             with main.engine.connect() as c:
                 owner = c.execute(main.select(main.books.c.user_id).where(main.books.c.id == row['book_id'])).scalar()
                 book = main.exchange.show_wives(main.book_detail(c, row['book_id'], owner))
+            # 인쇄 막기는 켰을 때만 실어 보냅니다. 끈 족보는 보내는 내용이 전과 같아 다시 올리지 않습니다.
+            if row.get('print_locked'):
+                book['print_locked'] = True
             fingerprint = push(row, book)
             values = {'synced': fingerprint, 'error': '', 'synced_at': int(time.time())}
         except ShareError as error:

@@ -3406,6 +3406,29 @@ button {
   color: #b42318;
 }
 
+/* 공유 화면에서 인쇄·PDF 막기: 공유는 그대로 두고 인쇄만 막는 칸(처음에는 꺼 둠). */
+.share-panel .share-lock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.share-panel .share-lock input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.share-lock-note {
+  margin: 4px 0 0;
+  color: #8f2d24;
+  font-size: 12px;
+}
+
 /* 무료 인원 안내 (왼쪽, 족보 선택 아래) */
 #workspace > aside .plan-note {
   margin: 10px 0 0;
@@ -4077,6 +4100,18 @@ body.print-preview.print-waiting .tree-print-pages {
 #printRange {
   flex: 1 1 auto;
   min-width: 0;
+}
+
+/* 프린터를 고를 수 없는 브라우저(공유 화면)에서 빈 칸 대신 보이는 안내. */
+.print-browser-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #e3c98f;
+  border-radius: 8px;
+  background: #fff8e8;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
 }
 
 .print-side-actions {

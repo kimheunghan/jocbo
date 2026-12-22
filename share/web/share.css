@@ -81,3 +81,33 @@
 .share-mode:not(.share-loaded) #workspace {
   visibility: hidden;
 }
+
+/* 족보 주인이 인쇄·PDF를 막았을 때: 인쇄 단추와 인쇄 창을 감추고, 브라우저 인쇄에는 안내 한 줄만 찍습니다. */
+.print-locked #print,
+.print-locked #printTree,
+.print-locked [data-zoom-print],
+.print-locked #printLayer {
+  display: none !important;
+}
+
+@media print {
+  .print-locked,
+  .print-locked body {
+    background: #fff !important;
+  }
+
+  .print-locked body > *,
+  .print-locked body::after {
+    display: none !important;
+  }
+
+  .print-locked body::before {
+    content: "이 족보는 관리자가 인쇄를 막아 두었습니다.";
+    position: static;
+    background: none;
+    display: block !important;
+    margin: 40mm 0 0;
+    font: 600 16pt sans-serif;
+    text-align: center;
+  }
+}

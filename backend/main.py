@@ -50,7 +50,7 @@ scans = Table('scans', meta, Column('id', Integer, primary_key=True), Column('bo
 files = Table('files', meta, Column('id', Integer, primary_key=True), Column('person_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
 # A book shown on the share site: where it went, the key to send to it, and
 # what was last sent.
-shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'))
+shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'), Column('print_locked', Integer, nullable=False, server_default='0'))
 # 지운 족보: 그 족보의 백업을 주인이 계속 볼 수 있게 하고, 새 족보가 같은 번호를
 # 다시 받지 않게 합니다(번호가 같으면 지운 족보의 백업을 물려받습니다).
 deleted_books = Table('deleted_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('deleted_at', Integer, nullable=False))
@@ -72,6 +72,8 @@ async def lifespan(app):
         'users': {'plan': 'VARCHAR(10)', 'license_key': 'VARCHAR(100)', 'license_instance': 'VARCHAR(100)'},
         # 혼인 순서(0: 등록 순서를 따름)와 입양 여부. 지금 있는 관계는 0으로 시작합니다.
         'relations': {'marriage_order': 'INTEGER', 'adopted': 'INTEGER'},
+        # 공유 화면에서 인쇄·PDF 막기(2026-12-23 손님 요청). 0은 지금처럼 인쇄할 수 있음.
+        'shares': {'print_locked': 'INTEGER'},
     }
     with engine.begin() as connection:
         for table, columns in additions.items():
@@ -439,7 +441,7 @@ def share_status(row):
     if not row:
         return {'shared': False}
     return {'shared': True, 'link': web_share.link(row), 'synced_at': row['synced_at'],
-            'error': row['error'], 'pending': not row['synced']}
+            'error': row['error'], 'pending': not row['synced'], 'print_locked': bool(row['print_locked'])}
 
 @app.get('/api/books/{bid}/share')
 def get_share(bid: int, uid=Depends(auth)):
@@ -461,6 +463,21 @@ def start_share(bid: int, uid=Depends(auth)):
         state = share_status(share_row(c, bid))
     # The link is given now; the book and its photos go up behind it, and the
     # page shows 올리는 중 until they are there.
+    web_share.worker.changed(now=True)
+    return state
+
+class ShareSettings(BaseModel):
+    print_locked: bool
+
+@app.patch('/api/books/{bid}/share')
+def set_share(bid: int, data: ShareSettings, uid=Depends(auth)):
+    """공유 설정을 바꿉니다. 바뀐 것은 곧 공유 사이트로 올라가, 앱을 닫아도 그대로 남습니다."""
+    with engine.begin() as c:
+        own_book(c, bid, uid)
+        if not share_row(c, bid):
+            raise HTTPException(404, '공유 중인 족보가 아닙니다.')
+        c.execute(shares.update().where(shares.c.book_id == bid).values(print_locked=int(data.print_locked), synced=''))
+        state = share_status(share_row(c, bid))
     web_share.worker.changed(now=True)
     return state
 
