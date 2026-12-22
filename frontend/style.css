@@ -37,13 +37,15 @@
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: #26242033 transparent;
+    scrollbar-color: rgba(38, 36, 32, .45) transparent;
   }
 }
 
+/* 2026-12-22 손님 요청(박태열 님: 막대가 없어 마우스로 한참 끌어야 함): 2px 옅은 줄에서 4.5px 진한 회색으로,
+   옅은 홈 위에 둡니다. 더 굵으면 화면을 가려 사장님이 4.5px로 정함. 올리면 6px 남색이 되어 잡기 쉽습니다. */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-track,
@@ -51,23 +53,26 @@
   background: transparent;
 }
 
+::-webkit-scrollbar-track {
+  border-radius: 99px;
+  background: rgba(38, 36, 32, .05);
+}
+
 ::-webkit-scrollbar-button {
   display: none;
 }
 
-/* 3px of transparent border either side leaves a 2px bar — a line, not a column.
-   Under the pointer it thickens to 4px so it is still easy to take hold of. */
 ::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
+  border: 2.25px solid transparent;
   border-radius: 99px;
-  background: #26242033;
-  background-clip: content-box;
+  background: rgba(38, 36, 32, .45);
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  border-width: 2px;
-  background: #2624206b;
-  background-clip: content-box;
+  border-width: 1.5px;
+  background: rgba(19, 37, 74, .7);
+  background-clip: padding-box;
 }
 
 body {

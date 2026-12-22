@@ -1215,7 +1215,7 @@ body.view-full .zoom-bar .zoom-script {
 .tree-options .sibling-how { display: flex; align-items: center; color: var(--ink); font-size: 11px; letter-spacing: -.6px; white-space: nowrap; }
 .sibling-how i { width: 13px; height: 10px; margin: 0 3px 0 1px; border: 1.5px dashed var(--navy); border-radius: 2px; }
 /* 한 줄에 들어가게 칸 사이를 좁힙니다. */
-#treeOptions { column-gap: 5px; padding-inline: 9px; }
+#treeOptions { column-gap: 5px; padding-inline: 8px; }
 #treeOptions > strong { padding-right: 8px; }
 #treeOptions > label { gap: 2px; }
 #treeOptions > label input { margin: 0; }
