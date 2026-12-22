@@ -908,3 +908,10 @@ def test_reading_of_lu_and_gold_places():
     assert x.hangul_of('金海金氏') == '김해김씨'
     assert x.hangul_of('英憲公(金之岱)') == '영헌공(김지대)'
     assert x.hangul_of('金魯錫') == '김노석'
+    # 사람 이름은 늘 김(사장님): 이름 칸, 괄호 안, 父·配 뒤.
+    assert x.hangul_of('金東里') == '김동리'
+    assert x.hangul_of('父 金東里') == '부 김동리'
+    assert x.hangul_of('配 金谷里') == '배 김곡리'
+    assert x.hangul_of('英憲公(金東里)') == '영헌공(김동리)'
+    assert x.hangul_of('居 金谷里') == '거 금곡리'
+    assert x.hangul_of('金水面平村') == '금수면평촌'

@@ -65,9 +65,14 @@ $('#bookInfoForm').elements.volume.readOnly=true;
 const HANJA_SURNAME={金:'김',李:'이',柳:'유',劉:'유',羅:'나',盧:'노',梁:'양',林:'임',呂:'여',吕:'여',龍:'용',廉:'염',雷:'뇌',陸:'육',陰:'음'};
 // 金이 지명 첫 글자면 금으로 읽습니다: 金水面 금수면(2026-12-22 여상훈 님). 金 뒤 두세 글자 안에 面·里 같은
 // 행정 구역 글자가 오면 지명으로 봅니다. 김해·김포·김천·김제·김화는 지명이어도 김입니다.
-const PLACE_ENDS='面郡邑縣里洞',KIM_PLACES='海浦泉堤化';
+// 사람 이름은 늘 김입니다(사장님: 이름에 금은 없음): 이름 칸처럼 그 말뿐인 글(金東里처럼 里·洞으로 끝날 때), 괄호 안, 父·配·子 같은 말 뒤.
+const PLACE_ENDS='面郡邑縣里洞',KIM_PLACES='海浦泉堤化',KIN_WORDS='父母祖配子女孫妻壻夫兄弟姊妹叔姪甥舅';
 function goldPlace(chars,index){
  if(chars[index]!=='金'||KIM_PLACES.includes(chars[index+1]||''))return false;
+ let end=index;while(/[一-鿿]/.test(chars[end+1]||''))end++;
+ if(chars.slice(0,index).join('').trim()===''&&chars.slice(end+1).join('').trim()===''&&'里洞'.includes(chars[end]))return false;
+ const before=chars.slice(0,index).join('').trimEnd();
+ if(before.endsWith('(')||before&&KIN_WORDS.includes(before.slice(-1)))return false;
  for(let at=index+2;at<=index+3&&/[一-鿿]/.test(chars[at]||'');at++)if(PLACE_ENDS.includes(chars[at]))return /[一-鿿]/.test(chars[index+1]||'');
  return false;
 }

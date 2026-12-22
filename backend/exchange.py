@@ -200,11 +200,20 @@ def add_note(person, line):
 HANJA_SURNAME = {'金': '김', '李': '이', '柳': '유', '劉': '유', '羅': '나', '盧': '노', '梁': '양', '林': '임',
                  '呂': '여', '吕': '여', '龍': '용', '廉': '염', '雷': '뇌', '陸': '육', '陰': '음'}
 # 金이 지명 첫 글자면 금: 金水面 금수면(frontend/app.js goldPlace와 같음).
-PLACE_ENDS, KIM_PLACES = '面郡邑縣里洞', '海浦泉堤化'
+# 사람 이름은 늘 김: 그 말뿐인 글(이름 칸, 金東里처럼 里·洞으로 끝날 때), 괄호 안, 父·配·子 같은 말 뒤.
+PLACE_ENDS, KIM_PLACES, KIN_WORDS = '面郡邑縣里洞', '海浦泉堤化', '父母祖配子女孫妻壻夫兄弟姊妹叔姪甥舅'
 
 
 def gold_place(chars, index):
     if chars[index] != '金' or index + 1 >= len(chars) or chars[index + 1] in KIM_PLACES or not HANJA.match(chars[index + 1]):
+        return False
+    end = index
+    while end + 1 < len(chars) and HANJA.match(chars[end + 1]):
+        end += 1
+    before = ''.join(chars[:index]).rstrip()
+    if not before and not ''.join(chars[end + 1:]).strip() and chars[end] in '里洞':
+        return False
+    if before.endswith('(') or (before and before[-1] in KIN_WORDS):
         return False
     for at in range(index + 2, min(index + 4, len(chars))):
         if not HANJA.match(chars[at]):
