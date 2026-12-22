@@ -1053,7 +1053,7 @@ function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||
 // A child stands a generation below its parent, and husband and wife in one:
 // someone who married in, entered at 1, takes the generation of the one married.
 function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
-function render(){paintBookEditSoon();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
+function render(){paintBookEditSoon();if(view!=='tree'&&view!=='book')document.querySelector('.view-bar > #treeOptions')?.remove();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
  // 자·호로도 찾는 화면(족보책, 기록/생애를 켠 가계도)에서만 자의 예시를 보입니다.
  $('#search').placeholder=searchNamesOnly()?'예: 김지대 또는 金之岱':'예: 김지대, 金之岱, 仁甫(자)';
  const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q,searchNamesOnly()));
@@ -2810,6 +2810,8 @@ const TREE_FIELDS=[['generation','세대'],['hanja','이름 병기'],['bon_gwan'
 // 한 번 고른 것은 그대로 둡니다.
 let treeOptions={generation:true,hanja:true,bon_gwan:false,birth:false,death:false,age:false,photo:false,note:true,gender:true};
 try{Object.assign(treeOptions,JSON.parse(localStorage.getItem('jocbo.tree')||'{}'));}catch{}
+let treeAlignLeft=false;
+try{treeAlignLeft=localStorage.getItem('jocbo.treeAlign')==='left';}catch{}
 function saveTreeOptions(){try{localStorage.setItem('jocbo.tree',JSON.stringify(treeOptions));}catch{}}
 // 가계도 글자 크기를 항목별로(2026-12-20 사장님: "항목별로 선택 글자 +- 기능이 되어야돼"). 처음에는 모두 0(지금까지의
 // 크기)이라 누르지 않은 손님의 가계도는 화면도 인쇄도 그대로입니다. 공유 화면이 treeOptions 를 모두 켜므로 따로 둡니다.
@@ -2972,7 +2974,8 @@ function treeDetails(person,outside){
 function treeOptionsHTML(){
  return `<form id="treeOptions" class="tree-options"><strong>표시 항목</strong>${TREE_FIELDS.map(([name,label])=>
   `<label><input type="checkbox" name="${name}"${treeOptions[name]?' checked':''}>${label}</label>`).join('')}`
-  +treeSizeHTML()+siblingButtonHTML()+'</form>';
+  +treeSizeHTML()+siblingButtonHTML()
+  +`<button type="button" id="treeAlign" class="align-switch" role="switch" aria-checked="${treeAlignLeft}" aria-label="왼쪽 정렬" title="가운데 정렬과 왼쪽 정렬을 바꿉니다. 왼쪽이면 모든 세대를 왼쪽으로 모읍니다"><span>정렬</span><i><b>가운데</b><b>왼쪽</b></i></button>`+'</form>';
 }
 // 드래그한 구간의 글자 모양 바꾸기. 족보책 위 글자 편집 줄의 단추로 바꿉니다. 아래한글과 같은
 // 단축키도 되지만 화면에는 적지 않습니다(2026-12-17 사장님: 단축키는 외워서 쓰는 것, 편집 기능이 있어야 함).
@@ -3603,6 +3606,8 @@ function paintBookEdit(){
  const bar=$('#bookEdit'),show=view==='book'&&!!book&&!printLayerKind;
  if(show&&!hanjaReadings)loadHanjaDict().catch(()=>{});
  bar.hidden=!show;
+ // 가계도 표시 항목 줄은 편집 줄이 나오는 바로 그때 뺍니다. 먼저 빼면 위 띠가 잠깐 줄었다 늘어 화면이 튑니다.
+ if(show)document.querySelector('.view-bar > #treeOptions')?.remove();
  document.body.classList.toggle('book-editing',show);
  if(!show){caretMark.hidden=true;return;}
  const people=new Map(book.persons.map(p=>[p.id,p])),bold=new Set();
@@ -4146,9 +4151,19 @@ function treeFacts(){
  let roles=null;
  return {hosts,outside,key,parentLinks,roles:()=>roles||(roles=personRoles())};
 }
+// 표시 항목 줄은 족보책 편집 줄처럼 위 보기 줄(.view-bar) 안 둘째 줄에 둡니다. 그래서 자리·높이·틈이
+// 족보책 화면과 같고, 내려 보아도 함께 위에 머뭅니다(2026-12-23 사장님). 다른 보기로 가면 render()가 뺍니다.
+function placeTreeOptions(){
+ const bar=$('.view-bar'),form=$('#view > #treeOptions');
+ if(!bar||!form)return;
+ bar.querySelector(':scope > #treeOptions')?.remove();
+ // 족보책 편집 줄은 같은 때에 숨깁니다. 둘이 잠깐 함께 있으면 위 띠가 두 줄 높이로 튑니다.
+ $('#bookEdit').hidden=true;
+ bar.append(form);
+}
 function renderTree(people){
  const options=treeOptionsHTML();
- if(!people.length){$('#view').innerHTML=options+'<p class="empty">표시할 인물이 없습니다.</p>';bindTreeOptions();return;}
+ if(!people.length){$('#view').innerHTML=options+'<p class="empty">표시할 인물이 없습니다.</p>';placeTreeOptions();bindTreeOptions();return;}
  const layout=treeLayout(people);
  const {lines,pos,placedCards,cardOf,marriedIn,nodeW,nodeH,unitOf}=layout;
  const part=treePartFor(layout);
@@ -4163,6 +4178,7 @@ function renderTree(people){
  // in — a different clan, and no part of the 계대 this book records. Easy to read
  // once said, impossible to guess until then, so it is said beside the drawing.
  $('#view').innerHTML=options+wrapZoom(treeCanvasHTML(layout,whole,part),marriedIn.length?treeLegendHTML():'');
+ placeTreeOptions();
  treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part});
 }
 // 화면 가계도 나누기(2026-12-12 사장님: 30만 명·표시 항목 모두에서 검색한 사람 자리로 가지 못함).
@@ -4298,7 +4314,24 @@ function treeLayout(people){
   unit.x=x;
   cursor=Math.max(cursor,x+unitWidth(unit)+unitGap);
  };
- roots.forEach(place);
+ // [왼쪽 정렬]: 부모는 맏이 바로 위에 두고, 세대 줄마다 앞 카드에 바짝 붙여 왼쪽으로 모읍니다
+ // (2026-12-22 손님 요청·사장님: 하려면 모든 세대를 다). 끄면 위의 가운데 정렬 그대로입니다.
+ const rowRight=new Map();
+ const packLeft=(unit,minX)=>{
+  if(placed.has(unit))return;
+  placed.add(unit);
+  const row=rowOf.get(unit.host.generation);
+  let x=Math.max(minX,(rowRight.get(row)??-Infinity)+unitGap);
+  const own=unit.children.filter(child=>!placed.has(child));
+  let at=x;
+  for(const child of own){packLeft(child,at);at=child.x;}
+  if(own.length)x=Math.max(x,own[0].x);
+  unit.x=x;
+  rowRight.set(row,x+unitWidth(unit));
+  cursor=Math.max(cursor,x+unitWidth(unit)+unitGap);
+ };
+ if(treeAlignLeft)roots.forEach(root=>packLeft(root,padX));
+ else roots.forEach(place);
  const pos=new Map();
  for(const unit of units.values()){
   const y=padY+rowOf.get(unit.host.generation)*(nodeH+rowGap);
@@ -4513,8 +4546,14 @@ function bindTreeOptions(){
   saveTreeOptions();
   treeSizeHold();drawing(render);
  };
+ $('#treeOptions').onpointerdown=event=>{
+  if(event.button!==0||!event.target.closest('#treeAlign'))return;
+  event.preventDefault();flipTreeAlign();
+ };
  $('#treeOptions').onclick=event=>{
   if(event.target.closest('#siblingMode')){turnSiblingMode(event.detail);return;}
+  // 마우스·터치는 누르는 순간(pointerdown) 바꾸고, 여기서는 키보드(Enter·Space)만 받습니다.
+  if(event.target.closest('#treeAlign')){if(!event.detail)flipTreeAlign();return;}
   const button=event.target.closest('[data-tree-size]');if(!button)return;
   const step=Number(button.dataset.treeSize);
   // [모두 함께]의 ↺는 지금 꺼 둔 항목까지 처음 크기로 돌립니다.
@@ -4528,6 +4567,18 @@ function bindTreeOptions(){
  if(treeSizeFocus){const at=$(`#treeOptions ${treeSizeFocus}:not([disabled])`)||$('#treeOptions summary');treeSizeFocus='';at.focus({preventScroll:true});}
  $('#treeOptions details').ontoggle=event=>{treeSizeOpen=event.target.open;};
 }
+// 정렬 스위치는 누르는 순간 알이 옮겨 가고, 가계도는 잠깐 뒤에 한 번만 다시 그립니다. 그리는 동안 단추가 새로
+// 바뀌어 연달아 누른 것이 사라지던 일을 막습니다(2026-12-23 사장님: 연속 누르면 버벅이고 안 바뀜).
+let treeAlignTimer=0;
+function flipTreeAlign(){
+ treeAlignLeft=!treeAlignLeft;
+ try{localStorage.setItem('jocbo.treeAlign',treeAlignLeft?'left':'center');}catch{}
+ $('#treeAlign')?.setAttribute('aria-checked',String(treeAlignLeft));
+ clearTimeout(treeAlignTimer);
+ // 키보드로 누르던 손님은 다시 그린 뒤에도 스위치에 그대로 머뭅니다.
+ const keyed=document.activeElement?.id==='treeAlign';
+ treeAlignTimer=setTimeout(()=>{treeAlignTimer=0;if(keyed)treeSizeFocus='#treeAlign';drawing(render);},250);
+}
 // ── 형제순서 바꾸기 ──────────────────────────────────────────────────
 // [형제순서 바꾸기]를 켠 동안 가계도 카드를 끌어, 또는 한 번 눌러 집고 한 번 더 눌러 놓아, 같은 부모의
 // 형제 사이에 끼웁니다(2026-12-21 손님 요청·사장님: 같은 부모 밑에서 끼우기 식으로). 끄면 카드를 누르거나 끄는 일은
@@ -4536,7 +4587,8 @@ function bindTreeOptions(){
 let siblingMode=false,siblingModeAt=0,siblingHold=null;
 const siblingShared=()=>document.documentElement.classList.contains('share-mode');
 function siblingButtonHTML(){
- return siblingShared()?'':`<button type="button" id="siblingMode" class="sibling-button" aria-pressed="${siblingMode}" title="같은 부모의 형제 카드를 옮겨 순서를 바꿉니다">형제순서 바꾸기</button><small class="sibling-how">(<i></i>점선박스 끌어옮기기)</small>`;
+ // 안내는 켠 동안에만 단추 바로 밑에 띄웁니다. 줄의 자리를 차지하지 않아 한 줄에 들어갑니다(2026-12-23 사장님).
+ return siblingShared()?'':`<span class="sibling-wrap"><button type="button" id="siblingMode" class="sibling-button" aria-pressed="${siblingMode}" title="같은 부모의 형제 카드를 옮겨 순서를 바꿉니다">형제순서 바꾸기</button><small class="sibling-how"><i></i>점선박스 끌어옮기기</small></span>`;
 }
 function turnSiblingMode(clicks=1){
  // 연달아 두 번 눌러도 켜졌다가 바로 꺼지지 않습니다.

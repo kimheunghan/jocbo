@@ -1208,22 +1208,57 @@ body.view-full .zoom-bar .zoom-script {
 }
 
 /* 형제순서 바꾸기: [글자 크기] 오른쪽 단추, 켠 동안의 카드 표시, 들어갈 자리와 아래 안내. */
-.tree-options .sibling-button { position: relative; min-height: 0; height: 30px; margin: -6px 0 -6px 6px; padding: 0 7px; border: 1px solid var(--line-soft); border-radius: 8px; background: #fff; color: var(--ink); font-size: 15px; line-height: 17px; font-weight: 700; white-space: nowrap; }
+.tree-options .sibling-button { position: relative; min-height: 0; height: 30px; margin: -6px 0 -6px 6px; padding: 0 7px; border: 1px solid var(--line-soft); border-radius: 8px; background: #efe4cc; color: var(--ink); font-size: 15px; line-height: 17px; font-weight: 700; white-space: nowrap; }
 .tree-options .sibling-button::before { content: ''; position: absolute; left: -10px; top: 3px; bottom: 3px; width: 1px; background: var(--line); }
-.tree-options .sibling-button:hover { border-color: var(--navy); background: #fff; color: var(--ink); }
+.tree-options .sibling-button:hover { border-color: var(--navy); background: #efe4cc; color: var(--ink); }
 .tree-options .sibling-button[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
-.tree-options .sibling-how { display: flex; align-items: center; color: var(--ink); font-size: 11px; letter-spacing: -.6px; white-space: nowrap; }
-.sibling-how i { width: 13px; height: 10px; margin: 0 3px 0 1px; border: 1.5px dashed var(--navy); border-radius: 2px; }
+.tree-options .sibling-wrap { position: relative; display: flex; }
+/* 점선박스 안내: 켠 동안에만 단추 바로 밑에 남색 말풍선으로 또렷하게 띄웁니다(2026-12-23 사장님: 작고 흐려 눈에 안 띔). */
+.tree-options .sibling-how { display: none; position: absolute; z-index: 20; top: calc(100% + 7px); left: 6px; align-items: center; padding: 2px 9px; border: 1px solid #d0a53c; border-radius: 6px; background: #fff6d6; color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 12px rgba(20, 30, 60, .25); pointer-events: none; }
+.tree-options .sibling-how::before { content: ""; position: absolute; top: -5px; left: 18px; width: 8px; height: 8px; border-top: 1px solid #d0a53c; border-left: 1px solid #d0a53c; background: #fff6d6; transform: rotate(45deg); }
+.tree-options .sibling-button[aria-pressed="true"] + .sibling-how { display: flex; }
+.sibling-how i { width: 14px; height: 10px; margin: 0 5px 0 0; border: 2px dashed #e07b00; border-radius: 2px; }
+/* 정렬 스위치 "정렬 [가운데|왼쪽]": [형제순서 바꾸기] 안내 오른쪽, 구분선 뒤. 남색 알이 고른 쪽 글자 밑으로 미끄러지고,
+   고르지 않은 쪽도 보통 글자색이라 꺼진 것처럼 보이지 않습니다(2026-12-23 사장님: 회색 처리하지 말 것). */
+.tree-options .align-switch { position: relative; display: flex; align-items: center; gap: 5px; min-height: 0; height: 30px; margin: -6px 0 -6px 12px; padding: 0 5px 0 7px; border: 1px solid var(--line-soft); border-radius: 8px; background: #efe4cc; color: var(--ink); font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.tree-options .align-switch::before { content: ''; position: absolute; left: -10px; top: 3px; bottom: 3px; width: 1px; background: var(--line); }
+.tree-options .align-switch:hover { border-color: var(--navy); background: #efe4cc; }
+.align-switch span { margin-right: 1px; font-size: 15px; font-weight: 700; color: var(--ink); }
+.align-switch i { position: relative; display: grid; grid-template-columns: 1fr 1fr; flex: none; box-sizing: border-box; height: 24px; padding: 2px; border: 1px solid #bda97f; border-radius: 99px; background: #fbf3dc; }
+.align-switch i::before { content: ''; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 99px; background: var(--navy); transition: left .15s; }
+.align-switch[aria-checked="true"] i::before { left: 50%; }
+.align-switch b { position: relative; display: flex; align-items: center; justify-content: center; width: 48px; padding: 0 0 2.2px; font-style: normal; font-size: 13px; line-height: 1; font-weight: 700; color: var(--ink); text-align: center; transition: color .15s; }
+.align-switch[aria-checked="false"] b:first-of-type, .align-switch[aria-checked="true"] b:last-of-type { color: #fff; }
 /* 한 줄에 들어가게 칸 사이를 좁힙니다. */
-#treeOptions { column-gap: 5px; padding-inline: 8px; }
+#treeOptions { flex: 1 1 100%; column-gap: 5px; min-height: 38.1px; margin: 0; padding: 5px 8px; border-radius: 8px; }
+/* 족보책 편집 줄처럼 위 보기 줄 안 둘째 줄에, 같은 높이(위아래 5px)로 둡니다(2026-12-23 사장님). */
+#treeOptions .tree-size, #treeOptions .sibling-button, #treeOptions .align-switch { margin-top: 0; margin-bottom: 0; }
+#treeOptions .tree-size summary, #treeOptions .sibling-button, #treeOptions .align-switch { height: 26px; }
+#treeOptions .align-switch i { height: 22px; }
+/* 글자는 족보책 편집 줄과 같게: 13px, 단추·칸 이름 600(2026-12-23 사장님: 족보책 기준으로). */
+#treeOptions > strong { font-size: 13px; line-height: 26px; }
+#treeOptions > label { font-size: 13px; font-weight: 600; }
+#treeOptions .tree-size summary, #treeOptions .sibling-button, #treeOptions .align-switch, #treeOptions .align-switch span { font-size: 13px; font-weight: 600; }
+#treeOptions .align-switch b { font-size: 13px; font-weight: 600; }
+/* 족보책 편집 줄처럼 줄이 1240px보다 넓으면 14px로 키웁니다. */
+#treeOptions { container-type: inline-size; }
+@container (min-width: 1240px) { #treeOptions > strong, #treeOptions > label, #treeOptions .tree-size summary, #treeOptions .sibling-button, #treeOptions .align-switch span { font-size: 14px; } }
 #treeOptions > strong { padding-right: 8px; }
-#treeOptions > label { gap: 2px; }
+#treeOptions > label { gap: 3px; }
+/* 고르는 칸 사이는 조금 띄웁니다(2026-12-23 사장님: 사이사이 약간 공백이 있는 게 나음). */
+#treeOptions > label + label { margin-left: 5px; }
 #treeOptions > label input { margin: 0; }
 #treeOptions .tree-size { padding-left: 8px; }
-#treeOptions .tree-size summary { gap: 4px; padding: 0 7px; }
+#treeOptions .tree-size summary { gap: 4px; padding: 0 7px; background: #efe4cc; }
+#treeOptions .tree-size summary:hover { border-color: var(--navy); background: #efe4cc; }
+#treeOptions .tree-size[open] summary { border-color: var(--navy); background: var(--navy); }
+/* 구분선은 족보책 편집 줄처럼 모두 단추 높이보다 위아래 2px 짧게, 같은 색으로(2026-12-23 사장님). */
+#treeOptions > strong { line-height: 26px; border-right-color: var(--line); }
+#treeOptions .tree-size::before { top: 2px; bottom: 2px; border-left-color: var(--line); }
+.tree-options .sibling-button::before, .tree-options .align-switch::before { top: 1px; bottom: 1px; }
 .sibling-mode .tree-add { display: none; }
 .sibling-mode .tree-node { touch-action: none; user-select: none; }
-.sibling-mode .tree-node.has-siblings .tree-card { cursor: grab; outline: 2.5px dashed var(--navy); outline-offset: 3px; }
+.sibling-mode .tree-node.has-siblings .tree-card { cursor: grab; outline: 3.5px dashed #e07b00; outline-offset: 3px; }
 .sibling-mode .tree-node.has-siblings .tree-card * { cursor: grab; user-select: none; }
 .sibling-mode .tree-node.has-siblings:hover .tree-card { outline-style: solid; }
 .sibling-mode .tree-node.sibling-held .tree-card { transform: translateY(-5px); box-shadow: 0 12px 28px rgba(20, 30, 60, .35); outline: 3px solid #c0392b; outline-offset: 2px; }
