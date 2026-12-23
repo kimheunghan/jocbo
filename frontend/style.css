@@ -784,8 +784,10 @@ nav .active:hover {
   padding: 56px 24px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  background: var(--paper-raised);
-  color: var(--ink-soft);
+  background: #fff;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
   text-align: center;
 }
 
