@@ -1,6 +1,8 @@
 const $ = s => document.querySelector(s);
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let book = null, view = 'people', hanjaIndex = null, hanjaState = null;
+// 새로 고치면 늘 맨 위에서 시작합니다. 크롬이 예전에 있던 자리(맨 아래 등)로 되돌려 화면이 내려가 있었습니다(2026-12-24 사장님).
+history.scrollRestoration='manual';
 $('#newBook').onclick=()=>{paintNewBookFields();$('#bookDialog').showModal();setTimeout(()=>$('#bookForm').elements.title.focus(),0);};
 $('#closeBookDialog').onclick=()=>$('#bookDialog').close();
 // The sidebar width is the reader's to set, and it is remembered per browser.
