@@ -1651,10 +1651,17 @@ function markFound(person,selector){
  // the middle of the part of the frame that the window shows.
  // 탭을 옮겨 찾은 사람을 다시 보일 때도 화면 전체는 두고 칸 안쪽만 넘깁니다(2026-12-24 사장님: 가계도에서 족보책으로 옮기니 화면이 위로 올라감).
  if(document.activeElement===$('#search')||foundStayPage){
+  const fromTab=foundStayPage;
   foundStayPage=false;
   const top=Math.max(within.top,0),bottom=Math.min(within.bottom,window.innerHeight);
   frame.scrollLeft+=spot.left-within.left-(within.width-spot.width)/2;
   if(bottom-top>40)frame.scrollTop+=spot.top-top-(bottom-top-spot.height)/2;
+  // 칸을 끝까지 넘겨도 가려지면(작게 줄인 족보책의 끝 쪽 등) 보일 만큼만 화면을 움직입니다.
+  if(fromTab){
+   const seen=node.getBoundingClientRect(),bar=document.querySelector('.view-bar'),barBottom=bar?Math.max(0,bar.getBoundingClientRect().bottom):0;
+   if(seen.bottom>window.innerHeight)window.scrollBy(0,seen.bottom-window.innerHeight+24);
+   else if(seen.top<barBottom)window.scrollBy(0,seen.top-barBottom-24);
+  }
   return;
  }
  frame.scrollLeft+=spot.left-within.left-(within.width-spot.width)/2;
@@ -4159,6 +4166,9 @@ function bindZoom(key){
  };
  let restoring=false;
  tryGoBack();
+ // 족보책은 세로 글이 오른쪽부터 시작합니다. 칸보다 넓은 장(휴대폰 등)을 처음 열면 오른쪽을 먼저 보입니다.
+ // 왼쪽 끝 빈 칸만 보여 빈 종이 같았습니다(2026-12-24 사장님). 보던 자리가 있으면 그 자리로 갑니다.
+ if(key==='book'&&!wasAt&&scroll.scrollWidth>scroll.clientWidth+1){restoring=true;scroll.scrollLeft=scroll.scrollWidth;}
  // Sheets added to a book being made: the size the zoom scales from grows.
  refitZoom=()=>{
   const shown=body.style.transform;
