@@ -18,7 +18,7 @@
       })
     : Promise.reject(Error('족보 주인에게 받은 공유 링크로 들어와 주십시오.'));
   view.catch(() => {});
-  // 족보 주인이 [공유 화면에서 인쇄·PDF 막기]를 켰으면 인쇄 단추를 감추고, 브라우저 인쇄(Ctrl+P)에는
+  // 족보 주인이 [공유 화면의 인쇄ㆍPDF 출력금지]를 켰으면 인쇄 단추를 감추고, 브라우저 인쇄(Ctrl+P)에는
   // 안내 한 줄만 나오게 합니다(2026-12-23 손님 요청). 화면 캡처는 막을 수 없습니다.
   view.then(book => {
     if (book && book.print_locked) document.documentElement.classList.add('print-locked');

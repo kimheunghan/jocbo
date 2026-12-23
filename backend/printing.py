@@ -94,9 +94,11 @@ def printer_caps(name):
     return caps
 
 
-def print_settings(copies, color, duplex, tray):
-    """SumatraPDF -print-settings: 매수, 원래 크기, 컬러/흑백, 단면/양면, 공급함."""
+def print_settings(copies, color, duplex, tray, paper=''):
+    """SumatraPDF -print-settings: 매수, 원래 크기, 컬러/흑백, 단면/양면, 공급함, 용지(A3를 고르면 A3)."""
     parts = [f'{max(1, int(copies))}x', 'noscale']
+    if paper in ('A3', 'A4'):
+        parts.append(f'paper={paper}')
     if color in ('color', 'monochrome'):
         parts.append(color)
     if duplex in ('simplex', 'duplexlong', 'duplexshort'):
@@ -240,6 +242,11 @@ class Job:
         self.cancelled = False
         self.proc = None
         threading.Thread(target=self.run, daemon=True).start()
+
+    def paper(self):
+        """인쇄 창에서 고른 용지(화면이 넘긴 저장소 값). A3를 고르지 않았으면 프린터 기본 그대로."""
+        key = 'jocbo.treePrintPaper' if self.kind == 'tree' else 'jocbo.bookPrintPaper'
+        return 'A3' if (self.settings or {}).get(key) == 'A3' else ''
 
     def state(self):
         return {'id': self.id, 'stage': self.stage, 'done': self.done, 'total': self.total,
@@ -449,7 +456,7 @@ class Job:
                 tool = sumatra()
                 if not tool:
                     raise RuntimeError('프린터로 보내는 도구가 없습니다. 우리의 족보를 다시 설치해 주십시오.')
-                args = [tool, '-print-to', self.printer, '-print-settings', print_settings(self.copies, self.color, self.duplex, self.tray), '-silent', '-exit-when-done', str(path)]
+                args = [tool, '-print-to', self.printer, '-print-settings', print_settings(self.copies, self.color, self.duplex, self.tray, self.paper()), '-silent', '-exit-when-done', str(path)]
                 done = subprocess.run(args, capture_output=True, timeout=1800, creationflags=NO_WINDOW)
                 if done.returncode != 0:
                     raise RuntimeError('프린터로 보내지 못했습니다. 프린터가 켜져 있는지 확인해 주십시오.')

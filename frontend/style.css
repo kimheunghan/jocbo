@@ -1025,6 +1025,22 @@ footer {
   margin: 0;
 }
 
+/* A3를 고르면(인쇄 창의 용지) 같은 이름의 A3 종이를 씁니다. */
+@page book-sheet-a3 {
+  size: A3;
+  margin: 0;
+}
+
+@page tree-sheet-a3 {
+  size: A3 landscape;
+  margin: 0;
+}
+
+@page tree-sheet-tall-a3 {
+  size: A3 portrait;
+  margin: 0;
+}
+
 @media print {
   .book-facts {
     display: none;

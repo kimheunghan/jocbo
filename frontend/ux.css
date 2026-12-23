@@ -2888,6 +2888,18 @@ body.view-full .zoom-bar .zoom-script {
     height: 297mm;
   }
 
+  .tree-page.a3 {
+    page: tree-sheet-a3;
+    width: 420mm;
+    height: 297mm;
+  }
+
+  .tree-page.tall.a3 {
+    page: tree-sheet-tall-a3;
+    width: 297mm;
+    height: 420mm;
+  }
+
   .tree-print-head {
     display: flex;
     justify-content: space-between;
@@ -4138,6 +4150,12 @@ body.print-preview.print-waiting .tree-print-pages {
   word-break: break-all;
 }
 
+/* 진행 카드가 같은 말을 왼쪽 아래에 보이는 동안은 겹쳐 쓰지 않습니다. 이 줄이 남으면 안내 칸이 세 줄일 때
+   설정 칸에 스크롤 막대가 생겼습니다(2026-12-24). */
+body.print-preview.print-making:not(.print-waiting) .print-status:not(.error):not(.done) {
+  display: none;
+}
+
 .print-status.error {
   color: #a3261b;
   font-weight: 700;
@@ -4385,4 +4403,18 @@ body.print-preview .book-making-bar {
 .view-bar > #treeOptions {
   box-sizing: border-box;
   min-height: 43px;
+}
+
+/* 인쇄 창의 용지가 A3인 족보책: 장 모양은 그대로 두고 1.414배로 키워 A3 종이를 채웁니다.
+   흑백을 고르면(브라우저 인쇄) 장을 흑백으로 바꿔 보냅니다(2026-12-24 사장님). */
+@media print {
+  html.book-a3 .book-sheet {
+    page: book-sheet-a3;
+    zoom: 1.41421;
+  }
+
+  html.print-mono .book-sheet,
+  html.print-mono .tree-page {
+    filter: grayscale(1);
+  }
 }

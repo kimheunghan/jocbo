@@ -979,7 +979,7 @@ async function paintShare(){
  body.innerHTML=`<label>링크<input id="shareLink" readonly value="${esc(state.link)}"></label>`
   +'<div class="share-actions"><button type="button" id="shareCopy">링크 복사</button><button type="button" id="shareOpen" class="secondary">열어 보기</button></div>'+status
   // 공유는 그대로 두고 인쇄·PDF만 막는 설정(2026-12-23 손님 요청). 처음에는 꺼 둠(지금처럼 인쇄 가능).
-  +`<label class="share-lock"><input type="checkbox" id="shareLock"${state.print_locked?' checked':''}>공유 화면에서 인쇄·PDF 막기</label>`
+  +`<label class="share-lock"><input type="checkbox" id="shareLock"${state.print_locked?' checked':''}>공유 화면의 인쇄ㆍPDF 출력금지</label>`
   +(state.print_locked?'<p class="share-lock-note">링크를 받은 가족은 보기만 할 수 있습니다. 화면 캡처는 막을 수 없습니다.</p>':'')
   +'<button type="button" id="shareStop" class="danger share-stop">공유 끝내기</button>';
  $('#shareLock').onchange=run(async event=>{
@@ -1340,7 +1340,7 @@ function renderBook(found){
   if(run===bookRun&&view==='book'&&!shown&&!box.querySelector('.book-sheet'))
    box.innerHTML=`<div style="min-height:${bookBoxHeight||box.offsetHeight}px"><p class="book-progress book-waiting" role="status"><i aria-hidden="true"></i>족보책을 만드는 중입니다.</p></div>`;
  },150);
- const progress=count=>{bookMadeCount=count;return `<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;};
+ const progress=count=>{bookMadeCount=count;return `<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 페이지 생성 중 · ${count}장까지 완료</p>`;};
  const add=(sheets,count)=>{
   // 그사이 다른 보기(가계도 인쇄 등)로 바뀌었거나 새로 만들기 시작했으면 붙이지 않습니다. 전에는 사라진
   // 족보책 자리에 붙이려다 `Cannot read properties of null` 오류가 떴습니다(2026-12-13 사장님 창, 30만 명).
@@ -1375,7 +1375,7 @@ function renderBook(found){
    // 0.7초 안에 다 만들면 카드를 띄우지 않습니다. 작은 족보에서 빨간 카드가 번쩍 나왔다 사라지던 것(2026-12-24 사장님: 웹 공유가 깜빡임).
    if(frame)setTimeout(()=>{
     if(run!==bookRun||!frame.isConnected||!$('.zoom-body .book-progress')||$('#view .book-making-bar'))return;
-    frame.insertAdjacentHTML('afterend','<div class="book-making-bar" role="status"><i aria-hidden="true"></i><div><strong>족보책 장을 만드는 중입니다</strong><span></span></div></div>');
+    frame.insertAdjacentHTML('afterend','<div class="book-making-bar" role="status"><i aria-hidden="true"></i><div><strong>족보책 페이지 생성 중</strong><span></span></div></div>');
     const started=Date.now(),bar=$('#view .book-making-bar');
     const tick=()=>{
      if(run!==bookRun||!bar.isConnected){clearInterval(timer);bar.remove();return;}
@@ -6024,8 +6024,11 @@ async function printLoadPrinters(){
  printDirect=await printersAsked;
  const direct=!!printDirect;
  const none=!direct||!printDirect.printers.length;
- $('#printPrinterBox').hidden=$('#printCopiesBox').hidden=$('#printPagesBox').hidden=none;
- if(none)$('#printDuplexBox').hidden=$('#printTrayBox').hidden=true;
+ // 프린터에 물을 수 없는 곳(웹 공유 등 브라우저)에서도 매수·색·페이지는 이 창에서 고릅니다. 고른 장만, 매수만큼,
+ // 흑백이면 흑백으로 만들어 브라우저 인쇄 창에 넘깁니다(printInBrowser, 2026-12-24 사장님).
+ $('#printPrinterBox').hidden=none;
+ $('#printCopiesBox').hidden=$('#printPagesBox').hidden=false;
+ if(none){$('#printDuplexBox').hidden=$('#printTrayBox').hidden=true;$('#printColorBox').hidden=false;}
  // 프린터를 물을 수 없는 곳(공유 화면 등 브라우저)에서는 빈 칸 대신 어디서 고르는지 알립니다(2026-12-23 사장님).
  $('#printBrowserNote').hidden=!none;
  if(direct){
@@ -6131,7 +6134,7 @@ function printWaitStart(kind){
   const left=(kind==='tree'?(treePrintPaused?treePrintLeft(sec).replace(/ · 약 .*$/,''):treePrintLeft(sec)):((total,done)=>(total&&done/total>=0.02?` · ${Math.floor(done/total*100)}%`:'')+bookLeft(sec))(bookWork.total,bookWork.done)).replace(/\(.*\)/,'');
   const detail=`${made?`${made.toLocaleString('ko-KR')}장까지 완료`:''}${left||passed||''}${!left&&kind==='tree'&&!treePrintPaused&&sec>=2?' · 남은 시간을 재는 중…':''}`.replace(/^ · /,'');
   const text=$('#printWaitText');
-  text.innerHTML=`<strong>${kind==='tree'?'가계도':'족보책'} 장을 만드는 중입니다</strong><span>${esc(detail)}</span>`;
+  text.innerHTML=`<strong>${kind==='tree'?'가계도':'족보책'} 페이지 생성 중</strong><span>${esc(detail)}</span>`;
  };
  clearInterval(printWaitTimer);printWaitTimer=setInterval(tick,1000);tick();
 }
@@ -6145,10 +6148,12 @@ function openPrintLayer(kind){
  $('#printAllCount').textContent='';
  $('#printCurrentNo').textContent='';
  $('#printScaleBox').hidden=$('#printGensBox').hidden=kind!=='tree';
+ // 족보책은 장이 세로로 정해져 있어 방향 칸은 가계도에만 둡니다.
+ $('#printPaper').value=printPaper(kind);$('#printTurn').value=treePrintTurn();$('#printTurnBox').hidden=kind!=='tree';
  treePrintGens=$('#printGens').value='';treeGensCheck();
  $('#printScale').value=String(treePrintScale());
  $('#printShow').hidden=true;
- printStatus('인쇄할 장을 만드는 중입니다…');
+ printStatus('인쇄할 페이지 생성 중…');
  printBusy(true);
  $('#printLayer').hidden=false;
  document.body.classList.add('print-preview');
@@ -6164,7 +6169,7 @@ function printLayerReady(count){
  printMaking=false;
  document.body.classList.remove('print-rescale');
  document.body.classList.remove('print-making');
- $('#printLayerInfo').textContent=`모두 ${count}장 · A4`;
+ $('#printLayerInfo').textContent=`모두 ${count}장 · ${printPaper()}`;
  $('#printAllCount').textContent=`(${count}장)`;
  document.body.classList.remove('print-waiting');
  printShowCurrent();
@@ -6194,11 +6199,61 @@ function closePrintLayer(){
 }
 $('#printLayerClose').onclick=closePrintLayer;
 $('#printRange').addEventListener('focus',()=>{document.querySelector('[name=printPages][value=some]').checked=true;});
+// 고른 페이지 글(`1-5, 8`)을 장 번호 목록으로. 알아볼 수 없으면 null.
+function printPagesFrom(text,nums){
+ const want=new Set();
+ for(const part of String(text).split(/[,，、\s]+/).filter(Boolean)){
+  const m=part.match(/^(\d+)(?:\s*[-~–]\s*(\d+))?$/);
+  if(!m)return null;
+  const a=Number(m[1]),b=Number(m[2]||m[1]);
+  for(let n=Math.min(a,b);n<=Math.max(a,b)&&n<=a+100000;n++)want.add(n);
+ }
+ return nums.filter(n=>want.has(n));
+}
+// 브라우저(웹 공유)로 인쇄: 고른 장만 남기고, 매수만큼 이어 붙이고, 흑백이면 흑백으로 바꿔 브라우저 인쇄 창을
+// 엽니다. 창을 닫으면 미리보기를 그대로 되돌립니다. 프린터·양면·용지 공급은 그 창에서 고릅니다.
+async function printInBrowser(){
+ const kind=printLayerKind,tree=kind==='tree';
+ const all=[...document.querySelectorAll(tree?'.tree-print-pages .tree-page':'#view .book-sheet')];
+ const nums=all.map((one,i)=>tree?Number(one.dataset.sheet)+1||i+1:Number(one.dataset.no)||i+1);
+ const choice=document.querySelector('[name=printPages]:checked').value;
+ let keep=nums;
+ if(choice==='current')keep=[printCurrentSheet()||nums[0]];
+ else if(choice==='odd')keep=nums.filter(n=>n%2===1);
+ else if(choice==='even')keep=nums.filter(n=>n%2===0);
+ else if(choice==='some'){
+  const text=$('#printRange').value.trim();
+  if(!text){printStatus('인쇄할 페이지를 적어 주십시오. 예: 1-5, 8','error');$('#printRange').focus();return;}
+  keep=printPagesFrom(text,nums);
+  if(!keep){printStatus('페이지를 알아볼 수 없습니다. 예: 1-5, 8','error');$('#printRange').focus();return;}
+ }
+ if(!keep.length){printStatus(`고른 페이지가 없습니다. 이 인쇄는 ${nums.length}장입니다.`,'error');return;}
+ printStatus('');
+ const drawn=tree?all.filter(one=>one.dataset.drawn):[];
+ await printKeep(kind,keep);
+ stampSheets();
+ const copies=Math.min(99,Math.max(1,Number($('#printCopies').value)||1)),kept=all.filter(one=>one.style.display!=='none'),clones=[];
+ if(copies>1&&kept.length){
+  kept[kept.length-1].style.breakAfter='';
+  const after=kept[kept.length-1];let at=after;
+  for(let c=1;c<copies;c++)for(const one of kept){const copy=one.cloneNode(true);copy.classList.add('print-copy');at.after(copy);at=copy;clones.push(copy);}
+  clones[clones.length-1].style.breakAfter='auto';
+ }
+ document.documentElement.classList.toggle('print-mono',!$('#printColorBox').hidden&&$('#printColor').value==='monochrome');
+ bookPaperMark();
+ try{window.print();}
+ finally{
+  clones.forEach(one=>one.remove());
+  document.documentElement.classList.remove('print-mono');
+  all.forEach(one=>{one.style.display='';one.style.breakAfter='';});
+  drawn.forEach(treeSheetFill);
+ }
+}
 async function startPrint(target){
  // 세대 칸이 틀렸으면 앞의 장을 그대로 인쇄하지 않고 고치게 합니다.
  if(printLayerKind==='tree'&&!treeGensCheck()){$('#printGens').focus();return;}
  await printLoadPrinters();
- if(!printDirect){document.querySelectorAll('.tree-print-pages .tree-page').forEach(treeSheetFill);stampSheets();window.print();return;}
+ if(!printDirect){printInBrowser();return;}
  const choice=document.querySelector('[name=printPages]:checked').value,some=choice==='some';
  const pages=some?$('#printRange').value.trim():choice==='current'?String(printCurrentSheet()||1):choice==='odd'||choice==='even'?choice:'';
  if(some&&!pages){printStatus('인쇄할 페이지를 적어 주십시오. 예: 1-5, 8','error');$('#printRange').focus();return;}
@@ -6266,6 +6321,7 @@ async function printPrepare(kind,bookId,upto=0,from=1,total=0){
  await document.fonts.ready;
  $('#search').value='';
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
+ bookPaperMark();
  if(kind==='book'){
   view='book';render();
   let finished=false;bookDone().then(()=>{finished=true;});
@@ -6377,6 +6433,16 @@ $('#print').onclick=async()=>{
 // lying down.
 const TREE_SHEET={width:1047,height:660};
 const TREE_SHEET_TALL={width:718,height:990};
+// 용지(A4·A3)와 가계도 방향(자동·가로·세로)은 인쇄 창에서 고르고 다음 인쇄에도 남습니다(2026-12-24 사장님: 웹 공유에서도
+// 보는 사람이 다 설정할 수 있게). 프로그램의 인쇄용 창은 같은 저장소 값을 넘겨받습니다(startPrint의 settings).
+// A3는 A4를 가로세로 1.414배 한 종이: 여백 10mm와 머리 줄은 그대로라 가계도는 한 장에 더 많이 싣고,
+// 족보책은 장 모양이 정해져 있어 같은 장을 1.414배로 키워 찍습니다.
+const printPaperKey=kind=>kind==='tree'?'jocbo.treePrintPaper':'jocbo.bookPrintPaper';
+function printPaper(kind=printLayerKind){try{return localStorage.getItem(printPaperKey(kind))==='A3'?'A3':'A4';}catch{return 'A4';}}
+function treePrintTurn(){try{const v=localStorage.getItem('jocbo.treePrintTurn');return v==='wide'||v==='tall'?v:'auto';}catch{return 'auto';}}
+function treeSheetSizes(){return printPaper('tree')==='A3'?[{width:1511,height:988},{width:1046,height:1454}]:[TREE_SHEET,TREE_SHEET_TALL];}
+function bookPaperMark(){document.documentElement.classList.toggle('book-a3',printPaper('book')==='A3');}
+bookPaperMark();
 const TREE_READABLE=0.75;
 // The strip at a sheet's left that holds the 世 of its rows, clear of the cards.
 const TREE_GUTTER=64;
@@ -6638,8 +6704,9 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
  // 세대 구간을 적으면 형제가 나란히 들어가게 되도록 누운 종이를 씁니다. 여러 대라 너무 작아질 때만 세웁니다.
  // 구간과 배율을 함께 골랐을 때는 누운 종이에 세대가 다 들어가지 않으면 세워, 구간이 위아래로 덜 잘리게 합니다.
  const fixed=treePrintScale();
- const tall=ranged&&fixed?TREE_SHEET.height/H<fixed:TREE_SHEET.height/H<(ranged?TREE_RANGE_LEAST:TREE_READABLE);
- const sheet=tall?TREE_SHEET_TALL:TREE_SHEET;
+ const [WIDE,TALL]=treeSheetSizes(),turn=treePrintTurn(),a3=printPaper('tree')==='A3'?' a3':'';
+ const tall=turn==='wide'?false:turn==='tall'?true:ranged&&fixed?WIDE.height/H<fixed:WIDE.height/H<(ranged?TREE_RANGE_LEAST:TREE_READABLE);
+ const sheet=tall?TALL:WIDE;
  const scale=Math.min(1,sheet.height/H);
  // The whole tree on a standing sheet; a tree wider than it is tall is
  // turned a quarter clockwise to lie along the sheet's length, the eldest
@@ -6660,13 +6727,13 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
  const G=Math.max(TREE_GUTTER,treeSizes.level>0?treeLevelWidth(levelPx,String(people.reduce((most,p)=>Math.max(most,p.generation),1)).length)+6:0);
  const levelStyle=treeSizes.level?`;font-size:${levelPx}px;width:${G-4}px;white-space:nowrap`:'';
  const title=esc(scriptText(book.title))+' 가계도';
- const page=`tree-page${tall?' tall':''}`;
+ const page=`tree-page${tall?' tall':''}${a3}`;
  // 전체 장 수: 다 만들면 그 수, 인쇄용 창이 알려 받은 수(sheets.upto), 모르고 인쇄하면(0) 번호만.
  const head=(number,note='')=>{const of=sheets.total??sheets.upto;return `<div class="tree-print-head"><strong>${title}</strong><span>${note?`<span class="tree-print-cont">${note}</span> · `:''}${number}${of===0?'':` / ${of??'…'}`}<span class="sheet-date-gap"> · </span><span class="sheet-date"></span></span></div>`;};
  const k=best.scale;
  // 쉴 때는 그때까지 만든 장을 미리보기에 먼저 세웁니다.
  if(enough)treePrintEnough=()=>{if(!enough(sheets))return false;if(!treePrintPaused)onMore?.(sheets);return true;};
- if(withOverview)sheets.push({cls:`tree-page${best.paper===TREE_SHEET_TALL?' tall':''}`,inner:()=>head(1)
+ if(withOverview)sheets.push({cls:`tree-page${best.paper===TALL?' tall':''}${a3}`,inner:()=>head(1)
   +(best.turned
    ?`<div class="tree-turned" style="width:${Math.ceil(H*k)}px;height:${Math.ceil(W*k)}px"><div class="tree-turned-inner" style="width:${Math.ceil(W*k)}px;height:${Math.ceil(H*k)}px;transform:translateX(${Math.ceil(H*k)}px) rotate(90deg)"><div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${treeCanvasHTML(all,true)}</div></div></div>`
    :`<div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${treeCanvasHTML(all,true)}</div>`)});
@@ -6693,7 +6760,8 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
   const part=treeLayout(treePeople(ids));
   // Each sheet draws its own share as large as the sheet holds it, up to
   // twice the screen's size: a small branch no longer sits tiny in a corner.
-  if(!fixed)addTile({part,x:0,y:0,w:part.width,h:part.height,zoom:Math.min(TREE_PART_LARGEST,sheet.width/(part.width+G),sheet.height/part.height)});
+  // A3는 종이가 1.414배라 키우는 한계도 1.414배로 둡니다(전에는 A3 종이에 A4 크기로 작게 찍혔음).
+  if(!fixed)addTile({part,x:0,y:0,w:part.width,h:part.height,zoom:Math.min(TREE_PART_LARGEST*(a3?Math.SQRT2:1),sheet.width/(part.width+G),sheet.height/part.height)});
   else if(part.width<=tw+1&&part.height<=th+1)addTile({part,x:0,y:0,w:part.width,h:part.height,zoom:fixed});
   else{
    // 고정 배율도 갈래로 나눕니다(2026-12-13 사장님: 큰 그림을 벽보처럼 자르니 30만 명에서 윗대끼리
@@ -6742,7 +6810,7 @@ function treeSheetEmpty(section){
 }
 // 가계도 인쇄 미리보기도 족보책처럼 Ctrl+휠이면 미리보기의 장만 키우고 줄입니다. 전에는 이 칸에 받는 곳이
 // 없어 창 전체(설정 칸·단추까지)가 커지고 작아졌습니다(2026-12-13 사장님). 마우스가 가리키는 자리는 그대로 둡니다.
-let treePreviewZoom=1;
+let treePreviewZoom=1,treePreviewZoomHand=false;
 document.addEventListener('wheel',event=>{
  if(!(event.ctrlKey||event.metaKey)||!document.body.classList.contains('print-preview'))return;
  const frame=event.target instanceof Element&&event.target.closest('.tree-print-pages');
@@ -6752,7 +6820,7 @@ document.addEventListener('wheel',event=>{
  if(next===treePreviewZoom)return;
  const box=frame.getBoundingClientRect(),x=event.clientX-box.left,y=event.clientY-box.top;
  const ratio=next/treePreviewZoom,left=(frame.scrollLeft+x)*ratio-x,top=(frame.scrollTop+y)*ratio-y;
- treePreviewZoom=next;
+ treePreviewZoom=next;treePreviewZoomHand=true;
  frame.style.setProperty('--tree-preview-zoom',next);
  frame.scrollLeft=left;frame.scrollTop=top;
 },{passive:false});
@@ -6763,9 +6831,20 @@ function treeSheetsPut(sheets,watch=true){
  printStamp=new Date().toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
  $('#view').insertAdjacentHTML('beforeend',`<div class="tree-print-pages">${sheets.map((sheet,i)=>`<section class="${sheet.cls}" data-sheet="${i}"></section>`).join('')}</div>`);
  const frame=document.querySelector('.tree-print-pages');
- frame.style.setProperty('--tree-preview-zoom',treePreviewZoom);
  // The program's own browser draws the sheets it prints itself (printKeep).
  if(!watch)return;
+ // 가로 장이나 A3 장은 미리보기 칸보다 넓어 오른쪽이 가려졌습니다(2026-12-24). Ctrl+휠로 직접 맞춘 적이
+ // 없으면 칸 너비에 맞게 줄여 보여 줍니다(키우지는 않음). 인쇄·PDF 크기는 그대로입니다.
+ const first=frame.querySelector('section');
+ if(!treePreviewZoomHand&&first&&frame.clientWidth>100){
+  frame.style.setProperty('--tree-preview-zoom',1);
+  const wide=first.getBoundingClientRect().width;
+  if(wide)treePreviewZoom=Math.min(1,(frame.clientWidth-48)/wide);
+ }
+ frame.style.setProperty('--tree-preview-zoom',treePreviewZoom);
+ // 보이는 장은 바로 그립니다. 지켜보기(IntersectionObserver)에만 맡기면 한두 화면 동안 빈 종이가 보였습니다.
+ const reach=frame.getBoundingClientRect().bottom+1200;
+ for(const section of frame.children){if(section.getBoundingClientRect().top>reach)break;treeSheetFill(section);}
  treeSheetsWatch=new IntersectionObserver(entries=>{
   for(const entry of entries)(entry.isIntersecting?treeSheetFill:treeSheetEmpty)(entry.target);
  },{root:frame,rootMargin:'1200px 0px'});
@@ -6818,6 +6897,8 @@ function treePreviewMore(seen){
 }
 async function treePrintBuild(){
  const run=++treePrintRun;
+ // 쉬고 있던 앞의 만들기를 바로 깨워 멈추게 합니다(깨우지 않으면 1초 뒤에야 멈춤을 알아챕니다).
+ treePrintWake?.();
  if(treePrintGoing)await treePrintGoing.catch(()=>{});
  if(run!==treePrintRun)return;
  await nextPaint();
@@ -6839,11 +6920,21 @@ async function treePrintBuild(){
 $('#printTree').onclick=async()=>{
  if(!await leaveEdits())return;
  view='tree';$('#search').value='';
+ treePreviewZoomHand=false;
  openPrintLayer('tree');
  await treePrintBuild();
 };
 // A new scale makes the sheets again; the choice stays for the next print, and
 // the program's own browser (backend/printing.py) reads it from the same place.
+$('#printPaper').onchange=async()=>{
+ try{localStorage.setItem(printPaperKey(printLayerKind),$('#printPaper').value);}catch{}
+ if(printLayerKind==='tree')await treePrintRemake();
+ else{bookPaperMark();$('#printLayerInfo').textContent=$('#printLayerInfo').textContent.replace(/A[34]$/,printPaper());}
+};
+$('#printTurn').onchange=async()=>{
+ try{localStorage.setItem('jocbo.treePrintTurn',$('#printTurn').value);}catch{}
+ await treePrintRemake();
+};
 $('#printScale').onchange=async()=>{
  try{localStorage.setItem('jocbo.treePrintScale',$('#printScale').value);}catch{}
  await treePrintRemake();
@@ -6869,7 +6960,7 @@ async function treePrintRemake(){
  if(document.querySelector('.tree-print-pages section'))document.body.classList.add('print-rescale');
  printWaitStart('tree');
  $('#printLayerInfo').textContent='';
- printStatus('인쇄할 장을 만드는 중입니다…');
+ printStatus('인쇄할 페이지 생성 중…');
  await nextPaint();
  await treePrintBuild();
 }
