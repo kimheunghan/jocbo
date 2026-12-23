@@ -1003,6 +1003,7 @@ $('#bookSelect').onchange=run(openBook);
 const SEARCH_AS_TYPED=10000;
 function searchAsTyped(){return !book||book.persons.length<SEARCH_AS_TYPED;}
 $('#search').oninput=()=>{
+ foundStayPage=false;
  clearTimeout(searchTimer);
  if(searchAsTyped()||!$('#search').value.trim()){searchTimer=setTimeout(searchChanged,250);return;}
  searchTimer=setTimeout(()=>{
@@ -1015,6 +1016,7 @@ $('#searchGo').onclick=()=>{clearTimeout(searchTimer);searchNow(1);};
 // 마지막 다음에는 첫 사람으로 돌아갑니다. Shift+Enter는 앞사람에게(2026-12-12 사장님: 김조처럼 찾은 사람이 많을 때, 이전도 두기로).
 let searchStep={q:'',book:null,at:0};
 function searchNow(step=1){
+ foundStayPage=false;
  const q=$('#search').value.toLowerCase().trim();
  if(book&&q&&(view==='tree'||view==='book')&&$('#view .zoom-scroll')&&searchStep.q===q&&searchStep.book===book.id&&searchStep.count)
   searchStep.at=((searchStep.at+step)%searchStep.count+searchStep.count)%searchStep.count;
@@ -1055,7 +1057,7 @@ $('#search').addEventListener('blur',()=>{
 // is read-only until it is taken hold of, and again once it is left empty.
 for(const type of ['pointerdown','focus'])$('#search').addEventListener(type,()=>$('#search').removeAttribute('readonly'));
 $('#search').addEventListener('blur',()=>{if(!$('#search').value)$('#search').setAttribute('readonly','');});
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=run(async()=>{if(b.dataset.view!==view&&!await leaveEdits())return;view=b.dataset.view;await drawing(render);}));
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=run(async()=>{if(b.dataset.view!==view&&!await leaveEdits())return;if(b.dataset.view!==view)foundStayPage=true;view=b.dataset.view;await drawing(render);}));
 function personName(id){return book.persons.find(p=>p.id===id)?.korean_name||'';}
 // Looked up once per book, not by running down the whole list for each relation.
 let personIndex={persons:null,byId:new Map()};
@@ -1609,6 +1611,8 @@ function paintSearchHit(node){
  selection.addRange(range);
  searchHitShown=true;
 }
+// 탭을 옮긴 뒤 첫 찾은 사람 표시는 화면 전체를 움직이지 않습니다. 검색어를 고치거나 Enter를 누르면 풀립니다.
+let foundStayPage=false;
 function markFound(person,selector){
  document.querySelectorAll('.found').forEach(node=>node.classList.remove('found'));
  if(selector==='[data-tree-person]')treeShown.found=person?person.id:null;
@@ -1643,7 +1647,9 @@ function markFound(person,selector){
  // While the search box is typed in, the page stays where it is — moving it took
  // the box out of sight under the reader's hands — and the one found is set in
  // the middle of the part of the frame that the window shows.
- if(document.activeElement===$('#search')){
+ // 탭을 옮겨 찾은 사람을 다시 보일 때도 화면 전체는 두고 칸 안쪽만 넘깁니다(2026-12-24 사장님: 가계도에서 족보책으로 옮기니 화면이 위로 올라감).
+ if(document.activeElement===$('#search')||foundStayPage){
+  foundStayPage=false;
   const top=Math.max(within.top,0),bottom=Math.min(within.bottom,window.innerHeight);
   frame.scrollLeft+=spot.left-within.left-(within.width-spot.width)/2;
   if(bottom-top>40)frame.scrollTop+=spot.top-top-(bottom-top-spot.height)/2;
