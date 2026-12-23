@@ -1140,7 +1140,8 @@ function render(){paintBookEdit();if(view!=='book')warmBookFonts();if(view!=='tr
  }
  paintSearchNotice(q,people);
  placePeopleTools(q?people.length:-1);
- if(!people.length){$('#view').innerHTML=`<p class="empty">${q?'찾은 인물 없음':'등록된 인물 없음'}</p>`;return;}
+ // 검색해서 0명: 네이버처럼 검색어를 넣은 한 줄과 다시 찾는 방법(2026-12-24 사장님: 다른 사이트 디자인도 참조).
+ if(!people.length){$('#view').innerHTML=q?`<div class="empty search-empty" role="status"><p><strong>'${esc($('#search').value.trim())}'</strong>에 대한 검색 결과가 없습니다.</p><ul><li>이름의 철자 확인</li><li>모르는 글자는 ?(한 글자)·*(여러 글자)로 바꿔 검색 (예: 김?웅, 김*)</li><li>한글 이름·한자 이름 모두 검색 가능 (예: 김지대, 金之岱)</li></ul></div>`:'<p class="empty">등록된 인물 없음</p>';return;}
  $('#view').innerHTML='<div class="cards"></div>';
  showInPages($('#view .cards'),peopleSorted(people),personCard,
   nodes=>nodesIn(nodes,'[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person))),'cards','명',book.persons.length);
