@@ -1068,8 +1068,9 @@ function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||
 // A child stands a generation below its parent, and husband and wife in one:
 // someone who married in, entered at 1, takes the generation of the one married.
 function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
-// 족보책 편집 줄은 탭을 누른 그때 바로 그립니다. 0.06초 뒤에 그리면 책이 먼저 나온 뒤 줄이 끼어들어 책이 밀렸습니다(2026-12-24).
-function render(){if(view==='book')paintBookEdit();else paintBookEditSoon();if(view!=='tree'&&view!=='book')document.querySelector('.view-bar > #treeOptions')?.remove();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
+// 족보책 편집 줄은 탭을 누른 그때 바로 그리거나 감춥니다. 0.06초 뒤에 하면 책이 먼저 나온 뒤 줄이 끼어들어 책이 밀렸고,
+// 다른 탭으로 갈 때는 줄이 잠깐 남았다 사라졌습니다(2026-12-24).
+function render(){paintBookEdit();if(view!=='tree'&&view!=='book')document.querySelector('.view-bar > #treeOptions')?.remove();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
  // 자·호로도 찾는 화면(족보책, 기록/생애를 켠 가계도)에서만 자의 예시를 보입니다.
  $('#search').placeholder=searchNamesOnly()?'예: 김지대 또는 金之岱':'예: 김지대, 金之岱, 仁甫(자)';
  const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q,searchNamesOnly()));

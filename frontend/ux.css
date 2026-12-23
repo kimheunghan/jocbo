@@ -4380,3 +4380,9 @@ body.print-preview .book-making-bar {
 .view-bar nav button {
   transition: none;
 }
+
+/* 가계도 표시 항목 줄을 족보책 편집 줄과 같은 높이(43px)로 맞춰, 두 탭을 오갈 때 5px 튀지 않게 합니다. */
+.view-bar > #treeOptions {
+  box-sizing: border-box;
+  min-height: 43px;
+}
