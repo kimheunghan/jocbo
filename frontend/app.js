@@ -936,7 +936,7 @@ async function fetchBook(){setBookInfoEditing(false);const bid=$('#bookSelect').
  book=bid?await api('/books/'+bid):null;keepSavedStyles();
  for(const person of book?.persons||[]){const one=kept.find(([id])=>id===person.id);if(one){person.book_style=one[1];styleDirty.add(person.id);}}
  for(const {home,orders} of turned)for(const person of book?.persons||[])if(person.id in orders){home.set(person.id,person.sibling_order||0);person.sibling_order=orders[person.id];}
- if(book){normalizeBookGenerations();warmSearch();}$('#bookTitle').textContent=book?headScriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
+ if(book){normalizeBookGenerations();warmSearch();rareFontsFor(bookText(book));}$('#bookTitle').textContent=book?headScriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
 $('#authForm').onsubmit=run(async e=>{e.preventDefault();await api('/login','POST',formData(e.target));await enter();});
 $('#register').onclick=run(async()=>{if(!$('#authForm').reportValidity())return;const r=await api('/register','POST',formData($('#authForm')));message(r.message);});
 $('#logout').onclick=run(async()=>{if(!await leaveEdits())return;await api('/logout','POST');location.reload();});
@@ -2263,6 +2263,81 @@ function loadStoredWidths(){
   if(saved&&saved.version===styleVersion())storedWidths=new Map(Object.entries(saved.widths));
  }catch{}
 }
+// 족보책 칸을 재기 전에 그 글자들의 글꼴 조각을 다 받아 둡니다. 한국판(Noto Serif KR)에 없는
+// 한자(吕, 𠮷 등)는 대만판·중국판·Jigmo 조각으로 그려지므로, 그런 글자만 골라 그 글꼴들에도
+// 따로 묻습니다. 다 묻지 않으면 조각이 늦게 와 칸을 다른 글꼴로 재고, 온 뒤 글자가 바뀌어 튑니다.
+// 글자마다 그 글자를 가진 첫 글꼴(한국판→대만판→중국판→Jigmo)에만 묻습니다. 여러 글꼴에 함께
+// 물으면 쓰지도 않을 조각(중국판이 그리는 吕의 Jigmo 조각 등)까지 받습니다.
+const BOOK_FAMILIES=['Noto Serif KR','Noto Serif TC','Noto Serif SC'];
+const fontCover=new Map();
+function fontCoverage(family){
+ const faces=[...document.fonts].filter(face=>face.family.replace(/["']/g,'')===family);
+ const kept=fontCover.get(family);
+ if(kept&&kept.faces===faces.length)return kept.codes;
+ const codes=new Set();
+ for(const face of faces)for(const part of face.unicodeRange.split(',')){
+  const [a,b]=part.trim().replace(/^U\+/i,'').split('-').map(h=>parseInt(h,16));
+  for(let c=a;c<=(b||a);c++)codes.add(c);
+ }
+ fontCover.set(family,{faces:faces.length,codes});
+ return codes;
+}
+// 대만판·중국판·Jigmo 목록(합쳐 약 500KB)은 족보에 한국판에 없는 한자가 있을 때만 받습니다.
+// 모든 족보가 처음에 받으면 같은 때 받는 한글 글꼴이 늦게 와, 한글이 늦게 바뀌어 보였습니다.
+const RARE_FONT_LINKS=[
+ ['rareFonts','https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&family=Noto+Serif+TC:wght@400;600;700;900&family=Noto+Sans+SC:wght@400;500;700;900&family=Noto+Serif+SC:wght@400;600;700;900&display=swap'],
+ ['rareJigmo','https://jocbo.pages.dev/fonts/jigmo.css']];
+const HANJA_RE=/[\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\u{20000}-\u{3ffff}]/u;
+// Jigmo 목록은 대만판·중국판 목록을 받은 뒤에 받습니다. Jigmo 가 먼저 오면 중국판이 그릴 吕까지
+// Jigmo 로 그렸다가 몇 초 뒤 중국판으로 다시 바뀌어, 글자 모양이 두 번 바뀌어 보였습니다.
+function loadRareFonts(at=0){
+ const [id,href]=RARE_FONT_LINKS[at]||[];
+ if(!id||document.getElementById(id))return;
+ const link=Object.assign(document.createElement('link'),{rel:'stylesheet',id,href});
+ const next=()=>loadRareFonts(at+1);
+ link.onload=()=>{link.dataset.ready='1';next();};link.onerror=()=>{link.dataset.failed='1';next();};
+ document.head.append(link);
+}
+function rareFontsFor(text){
+ if(document.getElementById('rareFonts')||!HANJA_RE.test(text))return;
+ const kr=fontCoverage('Noto Serif KR');
+ // 한국판 목록이 없으면(인터넷 없음) 받을 수도 없습니다.
+ if(!kr.size)return;
+ for(const ch of text){const c=ch.codePointAt(0);if(HANJA_RE.test(ch)&&!kr.has(c)){loadRareFonts();return;}}
+}
+function bookText(one){
+ if(!one)return '';
+ return [one.title,one.clan_name,one.bon_gwan,one.branch_name,one.founder,one.lineage,one.description,
+  ...one.persons.flatMap(p=>[p.korean_name,p.hanja_name,p.bon_gwan,p.note])].join('\n');
+}
+// 칸을 재기 전에는 그 목록이 와 있어야 누가 어느 글자를 그리는지 알 수 있으므로 기다리되,
+// 인터넷이 느리거나 끊겨도 족보책이 오래 멈추지 않게 3초까지만 기다립니다.
+function rareFontsListed(){
+ // 받기 시작한 적이 없으면 기다릴 것도 없고, 시작했으면 차례로 받는 목록이 다 올 때까지 기다립니다.
+ if(!document.getElementById(RARE_FONT_LINKS[0][0]))return Promise.resolve();
+ const ready=()=>RARE_FONT_LINKS.every(([id])=>{const link=document.getElementById(id);return link&&(link.dataset.ready||link.dataset.failed);});
+ if(ready())return Promise.resolve();
+ return new Promise(done=>{
+  const start=Date.now(),wait=()=>ready()||Date.now()-start>3000?done():setTimeout(wait,50);
+  wait();
+ });
+}
+async function bookFontsLoad(text){
+ rareFontsFor(text);
+ await rareFontsListed();
+ const covers=BOOK_FAMILIES.map(fontCoverage),others=new Map();
+ // 한국판 조각 목록을 못 받았으면(인터넷 없음) 따로 물을 것도 없습니다.
+ if(covers[0].size)for(const ch of new Set(text)){
+  const c=ch.codePointAt(0);
+  if(c<0x2E80||covers[0].has(c))continue;
+  const at=covers.findIndex(codes=>codes.has(c)),family=at>0?BOOK_FAMILIES[at]:'Jigmo';
+  others.set(family,(others.get(family)||'')+ch);
+ }
+ const asks=['400','700'].flatMap(weight=>[
+  document.fonts.load(`${weight} 11px "Noto Serif KR"`,text),
+  ...[...others].map(([family,chars])=>document.fonts.load(`${weight} 11px "${family}"`,chars))]);
+ return Promise.all(asks.map(ask=>ask.catch(()=>{})));
+}
 function saveStoredWidths(){
  if(!widthsChanged)return;
  widthsChanged=false;
@@ -2314,7 +2389,7 @@ async function measureBookEntries(htmls){
  // need, in both weights the sheet sets; waiting on the page's fonts alone let
  // a piece asked for by the layout slip past.
  const text=probe.textContent;
- await Promise.all(['400','700'].map(weight=>document.fonts.load(`${weight} 11px "Noto Serif KR"`,text).catch(()=>{})));
+ await bookFontsLoad(text);
  await document.fonts.ready;
  document.body.append(probe);
  probe.querySelectorAll('[data-book-person]').forEach((one,index)=>{
@@ -2376,7 +2451,7 @@ async function measureBookCuts(htmls,room){
  probe.style.cssText='position:absolute;left:-20000px;top:0;visibility:hidden';
  const rest=Array.from({length:BOOK_ROWS-1},()=>bookRow('')).join('');
  probe.innerHTML=unknown.map(html=>bookSheet(bookRow(html)+rest)).join('');
- await Promise.all(['400','700'].map(weight=>document.fonts.load(`${weight} 11px "Noto Serif KR"`,probe.textContent).catch(()=>{})));
+ await bookFontsLoad(probe.textContent);
  await document.fonts.ready;
  document.body.append(probe);
  probe.querySelectorAll('[data-book-person]').forEach((one,index)=>{
@@ -5416,6 +5491,8 @@ async function openHanjaPicker(fields,busyButton){
  const queue=fields.filter(field=>field&&field.value.trim());
  if(!queue.length)return '한글로 적은 칸이 없습니다.';
  await busy(busyButton,'사전 여는 중…',loadHanjaIndex);
+ // 고를 한자에는 한국판에 없는 글자도 많아(확장 A 등) 그 글꼴 목록을 받아 둡니다.
+ loadRareFonts();
  hanjaState={queue};
  startHanjaField();
  return '';

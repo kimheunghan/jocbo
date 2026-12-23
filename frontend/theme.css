@@ -19,9 +19,10 @@
   --gold: #b08a45;
   --accent: #b3372a;
   /* Web fonts, so every PC shows the same type; the system's follow if the
-     fonts cannot be fetched. */
-  --serif: "Noto Serif KR", "Batang", "AppleMyungjo", serif;
-  --sans: "Noto Sans KR", system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+     fonts cannot be fetched. 한국판에 없는 한자(吕 등)는 같은 디자인의 대만판·중국판이,
+     그래도 없는 드문 한자(𠮷 등)는 홈페이지에 올린 Jigmo 조각(share/make_fonts.py)이 그립니다. */
+  --serif: "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "Batang", "AppleMyungjo", serif;
+  --sans: "Noto Sans KR", "Noto Sans TC", "Noto Sans SC", "Jigmo", system-ui, "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
 }
 
 body {
