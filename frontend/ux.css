@@ -4400,7 +4400,8 @@ body.print-preview .book-making-bar {
 }
 
 /* 가계도 표시 항목 줄을 족보책 편집 줄과 같은 높이(43px)로 맞춰, 두 탭을 오갈 때 5px 튀지 않게 합니다. */
-.view-bar > #treeOptions {
+.view-bar > #treeOptions,
+.view-bar > #bookEdit {
   box-sizing: border-box;
   min-height: 43px;
 }
@@ -4418,3 +4419,22 @@ body.print-preview .book-making-bar {
     filter: grayscale(1);
   }
 }
+
+/* 인물 목록의 둘째 줄(인물 수·정렬): 가계도 표시 항목 줄과 같은 자리·높이·글자(2026-12-24 사장님). */
+.view-bar > #peopleTools {
+  flex: 1 1 100%;
+  box-sizing: border-box;
+  min-height: 43px;
+  column-gap: 5px;
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  container-type: inline-size;
+}
+#peopleTools > strong { padding-right: 0; border-right: 0; font-size: 13px; line-height: 26px; }
+#peopleTools .people-sort { display: flex; align-items: center; gap: 4px; margin-left: auto; padding-left: 12px; border-left: 1px solid #c9cfc7; }
+#peopleTools .people-sort b { margin-right: 3px; font-size: 13px; font-weight: 600; color: var(--ink); }
+#peopleTools .people-sort button { min-height: 0; height: 26px; padding: 0 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: #efe4cc; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; transition: none; }
+#peopleTools .people-sort button:hover { border-color: var(--navy); background: #efe4cc; color: var(--ink); }
+#peopleTools .people-sort button[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
+@container (min-width: 1240px) { #peopleTools > strong, #peopleTools .people-sort b, #peopleTools .people-sort button { font-size: 14px; } }

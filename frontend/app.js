@@ -1068,9 +1068,63 @@ function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||
 // A child stands a generation below its parent, and husband and wife in one:
 // someone who married in, entered at 1, takes the generation of the one married.
 function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
+// 인물 목록의 둘째 줄: 인물 수와 정렬. 가계도의 표시 항목 줄, 족보책의 편집 줄과 같은 자리·높이라
+// 세 보기를 오갈 때 아래 내용이 같은 높이에서 시작합니다(2026-12-24 사장님: 인물 수와 정렬조건을 넣자).
+const PEOPLE_SORTS=[['book','족보 순서'],['name','이름순'],['birth','출생일순'],['recent','최근 등록순']];
+let peopleSort='book';
+try{const saved=localStorage.getItem('jocbo.peopleSort');if(PEOPLE_SORTS.some(([key])=>key===saved))peopleSort=saved;}catch{}
+function peopleSorted(people){
+ const ordered=inBookOrder(people);
+ if(peopleSort==='book')return ordered;
+ const rank=new Map(ordered.map((p,i)=>[p.id,i])),tie=(a,b)=>rank.get(a.id)-rank.get(b.id);
+ if(peopleSort==='recent')return ordered.sort((a,b)=>b.id-a.id);
+ if(peopleSort==='name'){
+  const name=p=>(p.korean_name||p.hanja_name||'').trim();
+  return ordered.sort((a,b)=>(!name(a))-(!name(b))||name(a).localeCompare(name(b),'ko')||tie(a,b));
+ }
+ // 출생일순: 날짜가 없는 사람은 맨 뒤에(족보 순서대로).
+ const born=p=>(p.birth_date||'').trim();
+ return ordered.sort((a,b)=>(!born(a))-(!born(b))||(born(a)<born(b)?-1:born(a)>born(b)?1:0)||tie(a,b));
+}
+// found: 검색으로 찾은 수(검색하지 않았으면 -1).
+function placePeopleTools(found){
+ const bar=$('.view-bar');
+ if(!bar)return;
+ let form=bar.querySelector(':scope > #peopleTools');
+ if(!form){
+  form=document.createElement('form');
+  form.id='peopleTools';form.className='tree-options';
+  form.onsubmit=event=>event.preventDefault();
+  form.innerHTML='<strong></strong><span class="people-sort" role="group" aria-label="정렬"><b>정렬</b>'
+   +PEOPLE_SORTS.map(([key,label])=>`<button type="button" data-sort="${key}">${label}</button>`).join('')+'</span>';
+  form.querySelectorAll('[data-sort]').forEach(button=>button.onclick=()=>{
+   if(peopleSort===button.dataset.sort)return;
+   peopleSort=button.dataset.sort;
+   try{localStorage.setItem('jocbo.peopleSort',peopleSort);}catch{}
+   render();
+  });
+  bar.append(form);
+ }
+ const total=book.persons.length.toLocaleString('ko-KR');
+ form.querySelector('strong').textContent=found<0?`인물 ${total}명`:`찾은 인물 ${found.toLocaleString('ko-KR')}명 / 전체 ${total}명`;
+ form.querySelectorAll('[data-sort]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.sort===peopleSort)));
+}
+// 인물 목록·가계도를 보는 동안 족보책 첫 장들의 글꼴 조각을 미리 받아 둡니다. 받지 않으면 족보책 탭을
+// 처음 누를 때 책이 나온 뒤 조각이 와서 첫 장 옆 글씨(始祖 首露王)가 4px 움직였습니다(2026-12-24).
+let bookFontsWarmed=null;
+function warmBookFonts(){
+ if(!book||bookFontsWarmed===book)return;
+ bookFontsWarmed=book;
+ const kept=book;
+ setTimeout(()=>{
+  if(book!==kept)return;
+  const people=inBookOrder(book.persons).slice(0,300);
+  bookFontsLoad(people.map(p=>[p.korean_name,p.hanja_name,p.bon_gwan,p.note,p.birth_date,p.death_date].join('')).join('')+'子女配生卒墓').catch(()=>{});
+ },600);
+}
 // 족보책 편집 줄은 탭을 누른 그때 바로 그리거나 감춥니다. 0.06초 뒤에 하면 책이 먼저 나온 뒤 줄이 끼어들어 책이 밀렸고,
 // 다른 탭으로 갈 때는 줄이 잠깐 남았다 사라졌습니다(2026-12-24).
-function render(){paintBookEdit();if(view!=='tree'&&view!=='book')document.querySelector('.view-bar > #treeOptions')?.remove();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
+function render(){paintBookEdit();if(view!=='book')warmBookFonts();if(view!=='tree'&&view!=='book')document.querySelector('.view-bar > #treeOptions')?.remove();if(view!=='people'||!book)document.querySelector('.view-bar > #peopleTools')?.remove();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
  // 자·호로도 찾는 화면(족보책, 기록/생애를 켠 가계도)에서만 자의 예시를 보입니다.
  $('#search').placeholder=searchNamesOnly()?'예: 김지대 또는 金之岱':'예: 김지대, 金之岱, 仁甫(자)';
  const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q,searchNamesOnly()));
@@ -1085,9 +1139,10 @@ function render(){paintBookEdit();if(view!=='tree'&&view!=='book')document.query
   return renderBook(person);
  }
  paintSearchNotice(q,people);
+ placePeopleTools(q?people.length:-1);
  if(!people.length){$('#view').innerHTML='<p class="empty">등록된 인물 없음</p>';return;}
  $('#view').innerHTML='<div class="cards"></div>';
- showInPages($('#view .cards'),inBookOrder(people),personCard,
+ showInPages($('#view .cards'),peopleSorted(people),personCard,
   nodes=>nodesIn(nodes,'[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person))),'cards','명',book.persons.length);
 }
 // A search narrows the list. The tree and the book are drawings of the whole
@@ -2342,6 +2397,9 @@ function rareFontsListed(){
  });
 }
 async function bookFontsLoad(text){
+ // 첫 장 옆의 족보 이름·파·시조·권(始祖 首露王, 卷之一)도 함께 받습니다. 빠지면 책이 나온 뒤
+ // 그 글자의 조각이 늦게 와 옆 글씨가 4px 움직였습니다(2026-12-24 웹 공유).
+ if(book)text+=[book.title,book.clan_name,book.bon_gwan,book.branch_name,book.founder,book.volume,book.page].join('')+'始祖卷之一二三四五六七八九十派世';
  rareFontsFor(text);
  await rareFontsListed();
  const covers=BOOK_FAMILIES.map(fontCoverage),others=new Map();
