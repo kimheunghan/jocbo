@@ -49,6 +49,45 @@
   visibility: hidden;
 }
 
+/* 열 때는 첫 화면(소개 글·로그인 칸)을 아예 내놓지 않고, 족보를 다 그릴 때까지 "족보 여는 중…" 한 줄만
+   같은 자리에 둡니다. 전에는 로그인 첫 화면 → 소개 글 → 빈 바탕 → 족보로 네 번 바뀌어 깜빡였습니다
+   (2026-12-24 사장님). 열 수 없는 공유일 때(share-failed)만 첫 화면 칸에 까닭을 보입니다. */
+.share-opening {
+  display: none;
+}
+
+.share-mode:not(.share-loaded):not(.share-failed) .share-opening {
+  position: fixed;
+  z-index: 5;
+  top: 42%;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.share-opening i {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+}
+
+.share-mode:not(.share-failed) #auth {
+  display: none !important;
+}
+
+.share-mode:not(.share-loaded):not(.share-failed) body > footer {
+  visibility: hidden;
+}
+
 .share-badge {
   margin-left: 14px;
   padding: 3px 10px;

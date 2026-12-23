@@ -1060,6 +1060,8 @@ footer {
 /* 다른 보기에서 족보책으로 넘어올 때, 첫 장이 나오기 전까지 이전 화면 대신 보입니다. */
 .book-progress.book-waiting {
   width: auto;
-  margin: 80px 0;
+  /* 바깥 여백(margin)은 화면 칸 밖으로 새어 칸이 66px 내려갔다 올라왔습니다. 안쪽 여백으로 둡니다. */
+  margin: 0;
+  padding: 80px 0;
   font-size: 15px;
 }

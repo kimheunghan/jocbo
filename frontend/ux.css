@@ -4375,3 +4375,8 @@ body.print-preview .book-making-bar {
 #workspace.side-wait > aside {
   visibility: hidden;
 }
+
+/* 보기 탭은 누르면 바로 바뀝니다. 색이 0.12초 동안 서서히 바뀌어 두 탭이 함께 흐려 보이던 것(2026-12-24 사장님: 웹 공유 깜빡임). */
+.view-bar nav button {
+  transition: none;
+}

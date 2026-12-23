@@ -97,7 +97,9 @@
   // 족보가 다 그려질 때까지는 "족보 여는 중" 만 보이고, 빈 화면 틀은 감춰 둡니다.
   function revealWhenDrawn() {
     const title = document.getElementById('bookTitle');
-    const shown = () => document.documentElement.classList.add('share-loaded');
+    // 글꼴이 다 오기를 1.5초까지 기다렸다가 보입니다. 바로 보이면 한글이 PC 글꼴로 먼저 나왔다가 바뀌어 보였습니다.
+    const shown = () => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))])
+      .then(() => document.documentElement.classList.add('share-loaded'));
     new MutationObserver((_, watcher) => { shown(); watcher.disconnect(); })
       .observe(title, { childList: true, characterData: true, subtree: true });
   }
@@ -113,6 +115,7 @@
     form.classList.add('share-ready');
     form.onsubmit = event => event.preventDefault();
     if (!id) {
+      document.documentElement.classList.add('share-failed');
       form.innerHTML = '<h2>공유 주소가 아닙니다</h2><p class="muted">족보 주인에게 받은 공유 링크로 들어와 주십시오.</p>';
       return;
     }
@@ -122,6 +125,7 @@
       if (title && book.title) title.innerHTML = `<em>${esc(book.title)}</em>`;
       // app.js 는 시작할 때 이미 enter() 를 불러 두었고, 그것이 위에서 받은 족보로 열립니다.
     } catch (err) {
+      document.documentElement.classList.add('share-failed');
       form.innerHTML = `<h2>열 수 없는 공유입니다</h2><p class="muted">${esc(err.message || '공유가 끝났거나 없는 주소입니다.')}</p>`;
     }
   }

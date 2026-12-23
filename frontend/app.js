@@ -1068,7 +1068,8 @@ function hanjaNumber(value){const n=Number(value);if(!Number.isInteger(n)||n<0||
 // A child stands a generation below its parent, and husband and wife in one:
 // someone who married in, entered at 1, takes the generation of the one married.
 function normalizeBookGenerations(){const byId=new Map(book.persons.map(p=>[p.id,p])),parents=book.relations.filter(r=>r.kind==='parent'),spouses=book.relations.filter(r=>r.kind==='spouse');for(let pass=0;pass<Math.min(book.persons.length,1000);pass++){let changed=false;for(const r of parents){const parent=byId.get(r.source_id),child=byId.get(r.target_id);if(parent&&child&&child.generation<parent.generation+1){child.generation=parent.generation+1;changed=true;}}for(const r of spouses){const one=byId.get(r.source_id),other=byId.get(r.target_id);if(one&&other&&one.generation!==other.generation){one.generation=other.generation=Math.max(one.generation,other.generation);changed=true;}}if(!changed)break;}}
-function render(){paintBookEditSoon();if(view!=='tree'&&view!=='book')document.querySelector('.view-bar > #treeOptions')?.remove();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
+// 족보책 편집 줄은 탭을 누른 그때 바로 그립니다. 0.06초 뒤에 그리면 책이 먼저 나온 뒤 줄이 끼어들어 책이 밀렸습니다(2026-12-24).
+function render(){if(view==='book')paintBookEdit();else paintBookEditSoon();if(view!=='tree'&&view!=='book')document.querySelector('.view-bar > #treeOptions')?.remove();document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));$('#viewTools').replaceChildren();searchNotice.hidden=true;if(!book){$('#view').innerHTML='<p class="empty">족보 없음 — 왼쪽에서 새 족보 또는 예제 추가</p>';return;}
  // 자·호로도 찾는 화면(족보책, 기록/생애를 켠 가계도)에서만 자의 예시를 보입니다.
  $('#search').placeholder=searchNamesOnly()?'예: 김지대 또는 金之岱':'예: 김지대, 金之岱, 仁甫(자)';
  const q=$('#search').value.toLowerCase().trim();const people=book.persons.filter(p=>searchMatches(p,q,searchNamesOnly()));
@@ -1370,7 +1371,9 @@ function renderBook(found){
    if(frame)bindBookParts(frame);
    // 만드는 동안 왼쪽 메뉴 맨 아래에 작은 알림 카드를 늘 보입니다(2026-12-13 사장님: 장 끝의 표시는
    // 2만 장째까지 내려가야 보여 끝난 줄 앎. 띠는 장을 가려 작은 카드로, 인쇄 창과 같은 자리에). 다 만들면 사라집니다.
-   if(frame){
+   // 0.7초 안에 다 만들면 카드를 띄우지 않습니다. 작은 족보에서 빨간 카드가 번쩍 나왔다 사라지던 것(2026-12-24 사장님: 웹 공유가 깜빡임).
+   if(frame)setTimeout(()=>{
+    if(run!==bookRun||!frame.isConnected||!$('.zoom-body .book-progress')||$('#view .book-making-bar'))return;
     frame.insertAdjacentHTML('afterend','<div class="book-making-bar" role="status"><i aria-hidden="true"></i><div><strong>족보책 장을 만드는 중입니다</strong><span></span></div></div>');
     const started=Date.now(),bar=$('#view .book-making-bar');
     const tick=()=>{
@@ -1381,7 +1384,7 @@ function renderBook(found){
       +(bookLeft(sec).replace(/\(.*\)/,'')||(sec>=2?` · ${sec>=60?Math.floor(sec/60)+'분 ':''}${sec%60}초 지남`:''));
     };
     const timer=setInterval(tick,1000);tick();
-   }
+   },700);
    shown=true;
    firstShown();
    requestAnimationFrame(()=>{if(run===bookRun&&view==='book')bookBoxHeight=box.offsetHeight;});
