@@ -1319,6 +1319,7 @@ function bookFromKept(found){
  if(found)markFound(found,'[data-book-person]');
  return true;
 }
+let bookBoxHeight=0;
 function renderBook(found){
  if(bookFromKept(found))return Promise.resolve();
  bookKept=null;
@@ -1332,9 +1333,10 @@ function renderBook(found){
  // 다른 보기에서 넘어올 때 족보책이 곧바로 나오지 않으면, 이전 화면(인물 목록·가계도)을 남겨 두지 않고
  // 만드는 중이라고 알립니다(2026-12-23 사장님: 족보책 탭을 누르니 인물 목록이 한참 있다가 족보책이 나옴).
  // 0.15초 안에 나오면 알림 없이 바로 바뀌어, 빠른 PC에서 알림이 깜빡이지 않습니다.
+ // 알림 칸은 족보책이 차지할 높이(처음엔 이전 화면 높이)만큼 잡아, 아래 '가족 관계'가 올라왔다가 밀려나지 않게 합니다.
  setTimeout(()=>{
   if(run===bookRun&&view==='book'&&!shown&&!box.querySelector('.book-sheet'))
-   box.innerHTML='<p class="book-progress book-waiting" role="status"><i aria-hidden="true"></i>족보책을 만드는 중입니다.</p>';
+   box.innerHTML=`<div style="min-height:${bookBoxHeight||box.offsetHeight}px"><p class="book-progress book-waiting" role="status"><i aria-hidden="true"></i>족보책을 만드는 중입니다.</p></div>`;
  },150);
  const progress=count=>{bookMadeCount=count;return `<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;};
  const add=(sheets,count)=>{
@@ -1382,6 +1384,7 @@ function renderBook(found){
    }
    shown=true;
    firstShown();
+   requestAnimationFrame(()=>{if(run===bookRun&&view==='book')bookBoxHeight=box.offsetHeight;});
   }else{
    const line=$('.zoom-body .book-progress');
    if(here)line.insertAdjacentHTML('beforebegin',sheets);
