@@ -34,6 +34,11 @@
   display: none !important;
 }
 
+/* 족보책 편집 줄은 흐리게 두어 누를 수 없는 것을 보입니다(share.js 가 inert 로 막음). */
+.share-mode #bookEdit {
+  opacity: .45;
+}
+
 /* 보기 전용 기록 칸에는 입력 예시를 띄우지 않습니다. */
 .share-mode #personNote::placeholder {
   color: transparent;
