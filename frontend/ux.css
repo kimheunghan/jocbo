@@ -929,6 +929,8 @@ body.view-full.book-editing .zoom-scroll {
   color: var(--ink-soft);
   font-size: 13px;
   text-align: center;
+  /* 숫자 폭을 같게 해, 배율이 100% → 125% 로 바뀔 때 옆 단추가 1px 밀리지 않게(2026-12-23 사장님: 깜빡임). */
+  font-variant-numeric: tabular-nums;
 }
 
 .zoom-bar small {
@@ -1612,7 +1614,9 @@ body.view-full .zoom-bar .zoom-script {
   letter-spacing: 0;
 }
 
+/* 이름 뒤 작은 이름(한자 또는 한글)과 사이를 2px 띄웁니다(2026-12-23 사장님: 딱 붙어 보임). */
 .genealogy-person strong em {
+  margin-inline-start: 2px;
   color: #39443d;
   font-size: 9.5px;
   font-weight: 400;
@@ -4365,4 +4369,9 @@ body.print-preview .book-making-bar {
 
 #message.passing::after {
   content: none;
+}
+
+/* 켤 때 왼쪽 칸을 다 채운 뒤 한꺼번에 보입니다(app.js enter). 채우는 동안 아래 칸이 밀려 튀지 않게. */
+#workspace.side-wait > aside {
+  visibility: hidden;
 }

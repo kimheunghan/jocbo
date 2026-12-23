@@ -809,12 +809,17 @@ function validDate(value,cal){
 async function enter(){await api('/me');$('#search').value='';$('#auth').hidden=true;
  // 로그인 칸이 페이지에 남아 있으면 크롬이 인물 검색 칸을 아이디 칸으로 여겨, 저장된 메일·비밀번호를
  // 띄웁니다(2026-12-12 고객 캡처). 로그아웃은 페이지를 새로 불러오므로 칸을 아예 떼어 냅니다.
- const authForm=$('#authForm');if(authForm)authForm.remove();$('#workspace').hidden=false;$('#logout').hidden=false;// The readings are wanted the moment the workspace opens, not after a click.
+ const authForm=$('#authForm');if(authForm)authForm.remove();// 왼쪽 칸의 웹 공유·무료판 안내는 서버에 물어본 뒤 채워져, 켤 때 그 아래 족보 선택이 두 번 밀려 튀었습니다(2026-12-23 사장님). 처음 한 번은 다 채운 뒤 왼쪽 칸을 한꺼번에 보입니다(fetchBook). 늦어도 4초 뒤에는 보입니다.
+ $('#workspace').classList.add('side-wait');setTimeout(()=>$('#workspace').classList.remove('side-wait'),4000);$('#workspace').hidden=false;$('#logout').hidden=false;// The readings are wanted the moment the workspace opens, not after a click.
  await loadHanjaDict().catch(()=>{});
  // Opened by the program only to print (backend/printing.py): printPrepare opens
  // the one book wanted, so the first book is not opened and drawn for nothing.
  if(new URLSearchParams(location.search).has('printing'))return;
- await loadBooks();}
+ await loadBooks();
+ // 인쇄 창을 열 때 기다리지 않게, 켜고 2초 뒤 프린터 목록과 기본 프린터의 기능을 미리 물어 둡니다(2026-12-23 사장님).
+ // 프린터를 물을 수 없는 곳(공유 화면)에서는 실패로 끝나 아무 일도 없습니다.
+ setTimeout(()=>{printersAsked=printersAsked||api('/print/printers').then(found=>found,()=>false);
+  printersAsked.then(found=>{const one=found&&(found.printers.find(p=>p.default)||found.printers[0]);if(one)printCaps[one.name]=printCaps[one.name]||api('/print/printer?name='+encodeURIComponent(one.name)).catch(()=>null);});},2000);}
 let bookList=[];
 function paintBookOptions(){const select=$('#bookSelect'),at=select.value;select.innerHTML=bookList.map(b=>`<option value="${b.id}">${esc(sideScriptText(b.title))}</option>`).join('');if(at)select.value=at;bookPickLabel();}
 // 족보 선택: 윈도우가 그리는 기본 목록은 항목에 오른쪽 마우스를 받지 못해, 같은 모양의 목록을
@@ -936,7 +941,7 @@ async function fetchBook(){setBookInfoEditing(false);const bid=$('#bookSelect').
  book=bid?await api('/books/'+bid):null;keepSavedStyles();
  for(const person of book?.persons||[]){const one=kept.find(([id])=>id===person.id);if(one){person.book_style=one[1];styleDirty.add(person.id);}}
  for(const {home,orders} of turned)for(const person of book?.persons||[])if(person.id in orders){home.set(person.id,person.sibling_order||0);person.sibling_order=orders[person.id];}
- if(book){normalizeBookGenerations();warmSearch();rareFontsFor(bookText(book));}$('#bookTitle').textContent=book?headScriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();paintShare();paintPlan();}
+ if(book){normalizeBookGenerations();warmSearch();rareFontsFor(bookText(book));}$('#bookTitle').textContent=book?headScriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();Promise.allSettled([paintShare(),paintPlan()]).then(()=>$('#workspace').classList.remove('side-wait'));}
 $('#authForm').onsubmit=run(async e=>{e.preventDefault();await api('/login','POST',formData(e.target));await enter();});
 $('#register').onclick=run(async()=>{if(!$('#authForm').reportValidity())return;const r=await api('/register','POST',formData($('#authForm')));message(r.message);});
 $('#logout').onclick=run(async()=>{if(!await leaveEdits())return;await api('/logout','POST');location.reload();});
@@ -1324,6 +1329,13 @@ function renderBook(found){
  let sheetsSoFar=0,refitAt=0;
  let shown=false,firstShown;
  const showing=new Promise(done=>{firstShown=done;});
+ // 다른 보기에서 넘어올 때 족보책이 곧바로 나오지 않으면, 이전 화면(인물 목록·가계도)을 남겨 두지 않고
+ // 만드는 중이라고 알립니다(2026-12-23 사장님: 족보책 탭을 누르니 인물 목록이 한참 있다가 족보책이 나옴).
+ // 0.15초 안에 나오면 알림 없이 바로 바뀌어, 빠른 PC에서 알림이 깜빡이지 않습니다.
+ setTimeout(()=>{
+  if(run===bookRun&&view==='book'&&!shown&&!box.querySelector('.book-sheet'))
+   box.innerHTML='<p class="book-progress book-waiting" role="status"><i aria-hidden="true"></i>족보책을 만드는 중입니다.</p>';
+ },150);
  const progress=count=>{bookMadeCount=count;return `<p class="book-progress" role="status"><i aria-hidden="true"></i>뒤쪽 장을 만드는 중 · ${count}장까지 완료</p>`;};
  const add=(sheets,count)=>{
   // 그사이 다른 보기(가계도 인쇄 등)로 바뀌었거나 새로 만들기 시작했으면 붙이지 않습니다. 전에는 사라진
@@ -6000,6 +6012,8 @@ let printersAsked=null;
 async function printLoadPrinters(){
  // Asked once; the list takes Windows a second or two.
  printersAsked=printersAsked||api('/print/printers').then(found=>found,()=>false);
+ // 처음 한 번은 윈도우가 프린터 목록을 1~2초 걸려 줍니다. 그동안 빈 칸 대신 찾는 중이라고 적습니다(2026-12-23 사장님: 깜빡임).
+ if(!$('#printPrinter').dataset.filled)$('#printPrinter').innerHTML='<option value="">프린터를 찾는 중…</option>';
  printDirect=await printersAsked;
  const direct=!!printDirect;
  const none=!direct||!printDirect.printers.length;
@@ -6009,7 +6023,8 @@ async function printLoadPrinters(){
  $('#printBrowserNote').hidden=!none;
  if(direct){
   const list=printDirect.printers;
-  if(!$('#printPrinter').options.length){
+  if(!$('#printPrinter').dataset.filled){
+   $('#printPrinter').dataset.filled='1';
    $('#printPrinter').innerHTML=list.map(p=>`<option value="${esc(p.name)}"${p.default?' selected':''}>${esc(p.name)}</option>`).join('');
    printLoadCaps();
   }
@@ -6024,6 +6039,7 @@ async function printLoadCaps(){
  const name=$('#printPrinter').value;
  if(!name)return;
  printCaps[name]=printCaps[name]||api('/print/printer?name='+encodeURIComponent(name)).catch(()=>null);
+ if(!$('#printTray').options.length)$('#printTray').innerHTML='<option value="">찾는 중…</option>';
  const caps=await printCaps[name];
  if($('#printPrinter').value!==name)return;
  $('#printColorBox').hidden=!caps?.color;
