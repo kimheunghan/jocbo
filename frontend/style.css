@@ -779,11 +779,13 @@ nav .active:hover {
   font-weight: 700;
 }
 
+/* 빈 목록 안내: 다른 칸처럼 바탕을 채운 칸. 점선 빈 칸 너머로 뒤 그림이 비쳐 오류처럼 보였습니다(2026-12-24 사장님). */
 .empty {
   padding: 56px 24px;
-  border: 1px dashed var(--line);
+  border: 1px solid var(--line);
   border-radius: var(--radius);
-  color: var(--ink-faint);
+  background: var(--paper-raised);
+  color: var(--ink-soft);
   text-align: center;
 }
 

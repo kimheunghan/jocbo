@@ -1140,7 +1140,7 @@ function render(){paintBookEdit();if(view!=='book')warmBookFonts();if(view!=='tr
  }
  paintSearchNotice(q,people);
  placePeopleTools(q?people.length:-1);
- if(!people.length){$('#view').innerHTML='<p class="empty">등록된 인물 없음</p>';return;}
+ if(!people.length){$('#view').innerHTML=`<p class="empty">${q?'찾은 인물 없음':'등록된 인물 없음'}</p>`;return;}
  $('#view').innerHTML='<div class="cards"></div>';
  showInPages($('#view .cards'),peopleSorted(people),personCard,
   nodes=>nodesIn(nodes,'[data-person]').forEach(b=>b.onclick=()=>editPerson(Number(b.dataset.person))),'cards','명',book.persons.length);
