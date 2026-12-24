@@ -5701,6 +5701,9 @@ function openPersonMenu(event,id){
  personMenu.querySelector('button:not([disabled])')?.focus({preventScroll:true});
 }
 document.addEventListener('contextmenu',event=>{
+ // 터치패드는 오른쪽 클릭 한 번에 0.01~0.03초 뒤 한 번 더 눌림이 붙어 와, 막 뜬 메뉴 위에 떨어져 메뉴가 바로
+ // 닫혔음(2026-12-25 사장님 창 누름 기록). 메뉴 위의 오른쪽 클릭은 메뉴를 그대로 둡니다.
+ if(event.target.closest?.('#personMenu')){event.preventDefault();return;}
  const card=event.target.closest?.('#view [data-tree-person], #view .person-card[data-person]');
  // 직접 드래그해 고른 글자 위, 글 적는 칸에서는 브라우저 메뉴(복사·붙여넣기)를 그대로 둡니다.
  // 찾기·이동이 칠한 이름 표시는 직접 고른 것이 아니므로 우리 메뉴를 띄웁니다.
@@ -5804,7 +5807,7 @@ function paintTreeFocus(){
  if(!ids){if(!$('#search').value.trim())searchNotice.hidden=true;return;}
  const p=book.persons.find(x=>x.id===treeFocus.id);
  searchNotice.hidden=false;
- searchNotice.innerHTML=`<span><strong>${esc(pickName(p))}</strong> ${treeFocus.kind==='desc'?'후손 보기 · 본인·후손·배우자':'관계 인물 보기 · 조상·후손·형제자매'} <strong>${ids.size.toLocaleString('ko-KR')}명</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중</span> <button type="button" class="secondary" data-tree-focus-off>전체 보기</button>`;
+ searchNotice.innerHTML=`<span><strong>${esc(pickName(p))}</strong> ${treeFocus.kind==='desc'?'후손 보기 · 본인·후손·배우자':'관계 인물 보기 · 조상·후손·형제자매'} <strong>${ids.size.toLocaleString('ko-KR')}명</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중</span> <button type="button" class="tree-focus-off" data-tree-focus-off>전체 보기</button>`;
  searchNotice.querySelector('[data-tree-focus-off]').onclick=async()=>{const was=treeFocus?.id;treeFocus=null;searchNotice.hidden=true;await drawing(render);const p=book.persons.find(x=>x.id===was);if(p){markFound(p,'[data-tree-person]');treeNameDragMark(p);}};
 }
 // The banner and both pickers name people, so they are written in the window's
@@ -7385,7 +7388,7 @@ function closePrintLayer(){
  if(printJob){api('/print/'+printJob,'DELETE').catch(()=>{});printJob=null;}
  clearTimeout(printTimer);
  printLayerKind=null;
- treePrintRoot=null;$('#printRootBox').hidden=true;
+ treePrintRoot=null;treePrintFamily=null;$('#printRootBox').hidden=true;
  document.documentElement.classList.remove('book-duplex');
  printWhat='book';coverPagesPut('book');$('#printPagesBox').hidden=false;
  $('#printGensError').hidden=true;
@@ -7498,7 +7501,8 @@ async function startPrint(target,pass=null){
  const settings={};
  for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith('jocbo.'))settings[key]=localStorage.getItem(key);}
  if(printLayerKind==='tree'&&treePrintGens)settings[TREE_GENS_KEY]=treePrintGens;
- if(printLayerKind==='tree'&&treeRootPerson())settings[TREE_ROOT_KEY]=String(treePrintRoot);
+ if(printLayerKind==='tree'&&treeFamilyPerson())settings[TREE_FAMILY_KEY]=String(treePrintFamily);
+ else if(printLayerKind==='tree'&&treeRootPerson())settings[TREE_ROOT_KEY]=String(treePrintRoot);
  // 인쇄용 창은 맡은 장까지만 만들어 뒤쪽 번호를 모르므로, 다 만든 책의 이어지는 쪽 번호를 함께 보냅니다.
  if(cover)settings['jocbo.bookPrintWhat']=printWhat;
  if(printLayerKind==='book')settings['jocbo.bookDuplex']=bookDuplexOn()?'1':'';
@@ -7714,6 +7718,10 @@ let treePrintGens=BOOK_ALL_IN_PAGE?localStorage.getItem(TREE_GENS_KEY)||'':'';
 // 고르고, 인쇄 창을 닫으면 지웁니다. 프로그램 인쇄용 창에는 설정으로 함께 갑니다.
 const TREE_ROOT_KEY='jocbo.treePrintRoot';
 let treePrintRoot=BOOK_ALL_IN_PAGE?Number(localStorage.getItem(TREE_ROOT_KEY))||null:null;
+// 가계도에서 [이 인물 중심 관계 인물 보기] 중에 인쇄하면 보이는 사람(조상·후손·형제자매)만 싣습니다(2026-12-25 사장님).
+const TREE_FAMILY_KEY='jocbo.treePrintFamily';
+let treePrintFamily=BOOK_ALL_IN_PAGE?Number(localStorage.getItem(TREE_FAMILY_KEY))||null:null;
+function treeFamilyPerson(){return treePrintFamily&&book?book.persons.find(p=>p.id===treePrintFamily)||null:null;}
 // 그분, 자녀를 따라 내려간 모든 후손, 그분들의 배우자. 윗대·형제·다른 파는 넣지 않습니다. 양자처럼 두 번 닿는 사람도 한 번만.
 function descendantIds(rootId){
  const kids=new Map(),mates=new Map();
@@ -7729,8 +7737,10 @@ function descendantIds(rootId){
 }
 function treeRootPerson(){return treePrintRoot&&book?book.persons.find(p=>p.id===treePrintRoot)||null:null;}
 function paintPrintRoot(){
- const person=printLayerKind==='tree'?treeRootPerson():null;
+ const family=printLayerKind==='tree'?treeFamilyPerson():null;
+ const person=family||(printLayerKind==='tree'?treeRootPerson():null);
  $('#printRootBox').hidden=!person;
+ $('#printRootBox').firstChild.textContent=family?'관계 인물 중심: ':'시작 인물: ';
  if(person)$('#printRootName').textContent=`${bothNames(person,headScriptMode)}${person.generation?` · ${person.generation}세`:''}`;
 }
 function treeGenerations(text){
@@ -7963,7 +7973,8 @@ async function treePrintHTML(cancelled=()=>false,onMore=null,enough=null){
 async function treePrintPages(onMore=null,enough=null){
  const sheets=[];
  const ranges=treeGenerations(treePrintGens).ranges;
- const root=treeRootPerson(),line=root?descendantIds(root.id):null;
+ const family=treeFamilyPerson(),root=family?null:treeRootPerson();
+ const line=family?treeFamilyIds(family.id):root?descendantIds(root.id):null;
  const base=line?book.persons.filter(p=>line.has(p.id)):book.persons;
  const parts=ranges.length?ranges.map(([from,to])=>base.filter(p=>p.generation>=from&&p.generation<=to)).filter(people=>people.length):[base];
  // 진행: 갈래로 나눈 인원. 장 수는 끝나야 알므로 나눈 인원을 따라갑니다.
@@ -8258,6 +8269,11 @@ async function printBookRescript(){
 }
 $('#printTree').onclick=async()=>{
  if(!await leaveEdits())return;
+ // 가계도에 [이 인물과 후손 보기]·[이 인물 중심 관계 인물 보기]로 몇 사람만 보이면 보이는 그대로 인쇄합니다(2026-12-25 사장님).
+ // 인물 창 [이 분과 후손 인쇄]로 고른 분이 있으면 그쪽을 따릅니다.
+ if(view==='tree'&&!treePrintRoot&&treeFocusIds()){
+  if(treeFocus.kind==='desc')treePrintRoot=treeFocus.id;else treePrintFamily=treeFocus.id;
+ }
  view='tree';$('#search').value='';
  treePreviewZoomHand=false;
  openPrintLayer('tree');
