@@ -158,6 +158,13 @@ def _sync_all():
             contact = {key: (row.get('contact_' + key) or '').strip() for key in ('name', 'phone', 'email')}
             if row.get('contact_on') and any(contact.values()):
                 book['contact'] = contact
+            # 앱에서 정한 보기 설정. 공유 화면은 열 때 이 값으로 시작합니다.
+            try:
+                prefs = json.loads(row.get('view_prefs') or '{}')
+            except ValueError:
+                prefs = {}
+            if prefs:
+                book['view_prefs'] = prefs
             fingerprint = push(row, book)
             values = {'synced': fingerprint, 'error': '', 'synced_at': int(time.time())}
         except ShareError as error:

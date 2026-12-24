@@ -23,6 +23,24 @@
   view.then(book => {
     if (book && book.print_locked) document.documentElement.classList.add('print-locked');
   }, () => {});
+  // 족보 주인이 앱에서 정한 보기 설정(가계도 표시 항목·글자 크기·정렬·확대, 족보책 확대·글자 크기 등)으로 시작해
+  // 앱과 같게 보입니다(2026-12-24 사장님). app.js 가 이미 읽어 둔 값도 다시 넣습니다. 이 then 은 app.js 가 족보를
+  // 그리기 전에 돕니다(app.js 의 족보 요청은 아래 fetch 에서 같은 view 를 나중에 기다림).
+  view.then(book => {
+    const prefs = book && book.view_prefs;
+    if (!prefs) return;
+    try { for (const [key, value] of Object.entries(prefs)) localStorage.setItem(key, value); } catch {}
+    window.shareOwnerPrefs = true;
+    try {
+      if (prefs['jocbo.tree']) Object.assign(treeOptions, JSON.parse(prefs['jocbo.tree']));
+      if (prefs['jocbo.treeSizes']) Object.assign(treeSizes, JSON.parse(prefs['jocbo.treeSizes']));
+      if ('jocbo.treeAlign' in prefs) treeAlignLeft = prefs['jocbo.treeAlign'] === 'left';
+      if ('jocbo.noteBreaks' in prefs) noteBreaks = prefs['jocbo.noteBreaks'] !== '0';
+      if (prefs['jocbo.newLooks']) Object.assign(newLooks, JSON.parse(prefs['jocbo.newLooks']));
+      if (prefs['jocbo.textSteps']) Object.assign(textSteps, JSON.parse(prefs['jocbo.textSteps']));
+      if (PEOPLE_SORTS.some(([key]) => key === prefs['jocbo.peopleSort'])) peopleSort = prefs['jocbo.peopleSort'];
+    } catch {}
+  }, () => {});
   const reply = (data, status = 200) =>
     new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -136,7 +154,8 @@
   document.addEventListener('DOMContentLoaded', () => {
     // 공유 화면은 열 때마다 가계도의 표시 항목(세대·본관·생몰일·나이·사진·기록 등)을
     // 모두 켜고 시작합니다. 보는 사람이 그 자리에서 끌 수 있습니다. treeOptions 는 app.js 것.
-    for (const name of Object.keys(treeOptions)) treeOptions[name] = true;
+    // 족보 주인의 보기 설정이 먼저 왔으면 그것을 따릅니다.
+    if (!window.shareOwnerPrefs) for (const name of Object.keys(treeOptions)) treeOptions[name] = true;
     const header = document.querySelector('header > div');
     if (header) header.insertAdjacentHTML('beforeend', '<span class="share-badge">가족 공유 · 보기 전용</span>');
     // 맨 아래에 이 가계도를 만든 프로그램을 한 줄로 알립니다. 족보 화면을 가리지 않도록

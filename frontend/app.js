@@ -973,6 +973,31 @@ $('#bookForm').onsubmit=run(async e=>{e.preventDefault();const r=await api('/boo
 $('#bookInfoForm').oninput=paintReadings;
 // 웹 공유: 가족이 링크로 가계도를 봅니다. 고친 내용은 서버가 알아서 올립니다.
 let shareTimer=null;
+// 앱에서 정한 보기 설정을 공유에 함께 올립니다. 공유 화면은 열 때마다 이 값으로 시작해 앱과 같게 보입니다
+// (2026-12-24 사장님: 앱에서 설정한 값은 웹 공유도 동일하게). 이 족보 것만 골라 보냅니다.
+const SHARE_PREF_KEYS=['jocbo.tree','jocbo.treeSizes','jocbo.treeAlign','jocbo.zoom.tree','jocbo.zoom.book','jocbo.noteBreaks','jocbo.peopleSort','jocbo.pageSize'];
+function sharePrefs(bid){
+ const prefs={};
+ try{
+  for(const key of SHARE_PREF_KEYS){const value=localStorage.getItem(key);if(value!==null)prefs[key]=value;}
+  if(newLooks[bid])prefs['jocbo.newLooks']=JSON.stringify({[bid]:newLooks[bid]});
+  const steps=Object.fromEntries(Object.entries(textSteps).filter(([key])=>key.split(':')[0]===String(bid)));
+  if(Object.keys(steps).length)prefs['jocbo.textSteps']=JSON.stringify(steps);
+ }catch{}
+ return JSON.stringify(prefs);
+}
+let sharePrefsSent={book:null,prefs:null,busy:false};
+// 공유 중인 족보를 보는 동안 몇 초마다 설정이 바뀌었는지 보고, 바뀌었으면 올립니다(움직임이 멈춘 뒤 한 번).
+async function syncSharePrefs(){
+ const bid=book?.id;
+ if(!bid||sharePrefsSent.busy||sharePrefsSent.book!==bid||sharePrefsSent.prefs===null)return;
+ const prefs=sharePrefs(bid);
+ if(prefs===sharePrefsSent.prefs)return;
+ sharePrefsSent.busy=true;
+ try{await api(`/books/${bid}/share`,'PATCH',{view_prefs:prefs});if(sharePrefsSent.book===bid)sharePrefsSent.prefs=prefs;}catch{}
+ finally{sharePrefsSent.busy=false;}
+}
+setInterval(syncSharePrefs,4000);
 function shareTime(seconds){if(!seconds)return '';const d=new Date(seconds*1000);return `${d.getMonth()+1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;}
 async function paintShare(){
  clearTimeout(shareTimer);
@@ -992,6 +1017,9 @@ async function paintShare(){
  }
  if(!book||book.id!==bid)return;
  body.dataset.book=String(bid);
+ // 공유 중이면 올라간 보기 설정을 기억해 두고, 앱 값과 다르면 곧 올립니다.
+ sharePrefsSent=state.shared?{book:bid,prefs:state.view_prefs||'',busy:sharePrefsSent.busy}:{book:null,prefs:null,busy:sharePrefsSent.busy};
+ if(state.shared)syncSharePrefs();
  if(!state.shared){
   body.innerHTML='<p class="muted">링크로 가족과 가계도 공유</p><button type="button" id="shareStart">공유 시작</button>';
   $('#shareStart').onclick=run(async()=>{if(!await leaveSiblings(false,'저장하지 않은 형제 순서가 있습니다. 저장하고 계속할까요?'))return;await busy($('#shareStart'),'올리는 중…',()=>api(`/books/${bid}/share`,'POST'));await paintShare();message('웹 공유 시작 · 링크를 가족에게 보내 주십시오');});
