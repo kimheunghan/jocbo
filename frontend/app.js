@@ -1002,17 +1002,29 @@ async function paintShare(){
   :`<p class="share-status">자동 반영 · ${esc(shareTime(state.synced_at))}</p>`;
  body.innerHTML=`<label>링크<input id="shareLink" readonly value="${esc(state.link)}"></label>`
   +'<div class="share-actions"><button type="button" id="shareCopy">링크 복사</button><button type="button" id="shareOpen" class="secondary">열어 보기</button></div>'+status
-  // 공유는 그대로 두고 인쇄·PDF만 막는 설정(2026-12-23 손님 요청). 처음에는 꺼 둠(지금처럼 인쇄 가능).
-  +`<label class="share-lock"><input type="checkbox" id="shareLock"${state.print_locked?' checked':''}>공유 화면의 인쇄ㆍPDF 출력금지</label>`
-  +(state.print_locked?'<p class="share-lock-note">링크를 받은 가족은 보기만 할 수 있습니다. 화면 캡처는 막을 수 없습니다.</p>':'')
+  // 설정은 한 줄에 이름, 오른쪽 끝에 켜기/끄기 스위치. 켜고 꺼도 줄이 늘지 않습니다(2026-12-24 사장님: 아래로 펼치는 구조 싫음).
+  // 인쇄·PDF 막기(2026-12-23 손님 요청), 관리자 연락처(2026-12-19 손님 요청, 개인정보라 처음에는 꺼 둠. 입력은 [관리자 연락처] 창).
+  +'<div class="share-options">'
+  +`<div class="share-option"><span id="shareLockLabel">공유 화면의 인쇄ㆍPDF 출력금지</span><button type="button" id="shareLock" class="share-switch" role="switch" aria-checked="${state.print_locked}" aria-labelledby="shareLockLabel"></button></div>`
+  +`<div class="share-option"><span><span id="shareContactLabel">관리자 연락처 표시</span>${state.contact_on?' <button type="button" id="shareContactEdit" class="link-button">수정</button>':''}</span><button type="button" id="shareContact" class="share-switch" role="switch" aria-checked="${state.contact_on}" aria-labelledby="shareContactLabel"></button></div>`
+  +'</div>'
   +'<button type="button" id="shareStop" class="danger share-stop">공유 끝내기</button>';
- $('#shareLock').onchange=run(async event=>{
-  const locked=event.target.checked;
-  event.target.disabled=true;
+ $('#shareLock').onclick=run(async event=>{
+  const locked=!state.print_locked;
+  event.currentTarget.disabled=true;
   try{await api(`/books/${bid}/share`,'PATCH',{print_locked:locked});}
   finally{await paintShare();}
-  message(locked?'인쇄·PDF를 막았습니다 · 곧 공유 화면에 반영됩니다':'인쇄·PDF를 풀었습니다 · 곧 공유 화면에 반영됩니다');
+  hint(locked?'인쇄·PDF 금지 · 링크를 받은 가족은 보기만 가능(화면 캡처는 막을 수 없음)':'인쇄·PDF 허용 · 곧 공유 화면에 반영됩니다');
  });
+ $('#shareContact').onclick=run(async event=>{
+  // 켤 때는 창에서 입력하고 [저장]해야 켜집니다. 끌 때는 적어 둔 값은 남기고 감추기만 합니다.
+  if(!state.contact_on){openContact(bid,state);return;}
+  event.currentTarget.disabled=true;
+  try{await api(`/books/${bid}/share`,'PATCH',{contact_on:false});}
+  finally{await paintShare();}
+  hint('관리자 연락처 숨김 · 곧 공유 화면에 반영됩니다');
+ });
+ if($('#shareContactEdit'))$('#shareContactEdit').onclick=()=>openContact(bid,state);
  $('#shareLink').onclick=e=>e.target.select();
  $('#shareCopy').onclick=run(async()=>{try{await navigator.clipboard.writeText(state.link);}catch{$('#shareLink').select();document.execCommand('copy');}message('공유 링크 복사됨');});
  $('#shareOpen').onclick=()=>window.open(state.link,'_blank');
@@ -1020,6 +1032,34 @@ async function paintShare(){
  // 올리는 중이거나 실패했으면 곧 다시, 아니면 가끔 상태를 새로 봅니다.
  shareTimer=setTimeout(()=>{if(!$('#sharePanel').contains(document.activeElement))paintShare();},state.pending?2000:state.error?5000:30000);
 }
+// [관리자 연락처] 창: 이름·연락처·이메일 중 적은 칸만 공유 화면 하단 오른쪽에 보입니다.
+let contactBook=null;
+async function openContact(bid,state){
+ contactBook=bid;
+ $('#contactError').hidden=true;
+ $('#contactName').value=state.contact_name||'';
+ $('#contactPhone').value=state.contact_phone||'';
+ $('#contactEmail').value=state.contact_email||'';
+ $('#contactDialog').showModal();
+ // 창이 첫 단추(×)에 둔 포커스를 이름 칸으로.
+ setTimeout(()=>$('#contactName').focus(),0);
+ // 이메일 칸이 비었으면 로그인 이메일을 넣어 둡니다.
+ if(!state.contact_email){try{const me=await api('/me');if(!$('#contactEmail').value&&/@/.test(me.email||''))$('#contactEmail').value=me.email;}catch{}}
+}
+const closeContact=()=>$('#contactDialog').close();
+$('#closeContact').onclick=closeContact;
+$('#contactCancel').onclick=closeContact;
+$('#contactForm').onsubmit=run(async e=>{
+ e.preventDefault();
+ const values={contact_name:$('#contactName').value.trim(),contact_phone:$('#contactPhone').value.trim(),contact_email:$('#contactEmail').value.trim()};
+ const fail=text=>{$('#contactError').textContent=text;$('#contactError').hidden=false;};
+ if(!values.contact_name&&!values.contact_phone&&!values.contact_email)return fail('이름·연락처·이메일 중 하나 이상 입력');
+ if(values.contact_email&&!$('#contactEmail').checkValidity()){$('#contactEmail').focus();return fail('이메일 형식 오류 · 예: family@example.com');}
+ await busy($('#contactSave'),'저장 중…',()=>api(`/books/${contactBook}/share`,'PATCH',{...values,contact_on:true}));
+ closeContact();
+ await paintShare();
+ hint('관리자 연락처 저장 · 곧 공유 화면에 반영됩니다');
+});
 $('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();if(!e.target.classList.contains('editing'))return;await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
 $('#bookSelect').onchange=run(openBook);
 // 인물이 1만 명 아래인 족보는 입력이 멈추면 찾고, 그보다 큰 족보는 Enter나 [검색]을 눌러야 찾습니다

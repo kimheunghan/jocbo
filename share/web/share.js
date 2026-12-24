@@ -142,6 +142,16 @@
     // 맨 아래에 이 가계도를 만든 프로그램을 한 줄로 알립니다. 족보 화면을 가리지 않도록
     // 기존 맺음말 줄에만 붙입니다.
     const footer = document.querySelector('body > footer');
+    // 족보 주인이 [공유 화면에 관리자 연락처 표시]를 켰으면 하단 오른쪽에 적은 칸만 한 줄씩(2026-12-19 손님 요청).
+    // 좁은 화면에서는 가운데 글 아래로 내려옵니다(share.css).
+    view.then(book => {
+      const contact = book && book.contact;
+      if (!footer || !contact) return;
+      const email = /^[^\s@]+@[^\s@]+$/.test(contact.email || '') ? contact.email : '';
+      const lines = [contact.name && `족보 관리자 ${esc(contact.name)}`, contact.phone && esc(contact.phone),
+        email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : contact.email && esc(contact.email)].filter(Boolean);
+      if (lines.length) footer.insertAdjacentHTML('beforeend', `<span class="share-contact">${lines.map(line => `<span>${line}</span>`).join('')}</span>`);
+    }, () => {});
     if (footer) footer.insertAdjacentHTML('beforeend', '<span class="share-made">이 가계도는 Windows 족보 프로그램 <a href="/" target="_blank" rel="noopener">우리의 족보(jocbo.pages.dev)</a>로 만들었습니다. 인물 20명까지 무료로 쓸 수 있습니다.</span>');
     // 족보책 편집 줄은 보이되 누를 수 없게 합니다. 공유 서버는 고친 것을 저장하지 않아, 누르면 편집하다가 저장할 때
     // 오류 안내만 받았습니다(2026-12-24 사장님). inert 는 마우스·키보드를 모두 막고, app.js 가 단추를 켜고 꺼도 그대로입니다.

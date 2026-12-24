@@ -154,6 +154,10 @@ def _sync_all():
             # 인쇄 막기는 켰을 때만 실어 보냅니다. 끈 족보는 보내는 내용이 전과 같아 다시 올리지 않습니다.
             if row.get('print_locked'):
                 book['print_locked'] = True
+            # 관리자 연락처도 켰고 적은 칸이 있을 때만 실어 보냅니다.
+            contact = {key: (row.get('contact_' + key) or '').strip() for key in ('name', 'phone', 'email')}
+            if row.get('contact_on') and any(contact.values()):
+                book['contact'] = contact
             fingerprint = push(row, book)
             values = {'synced': fingerprint, 'error': '', 'synced_at': int(time.time())}
         except ShareError as error:

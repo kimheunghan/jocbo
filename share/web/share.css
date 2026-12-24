@@ -113,6 +113,44 @@
   color: #e9d6aa;
 }
 
+/* 관리자 연락처: 하단 오른쪽 끝에 세 줄. 하단 높이는 그대로입니다. */
+.share-mode body > footer {
+  position: relative;
+}
+
+.share-contact {
+  position: absolute;
+  top: 50%;
+  right: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  transform: translateY(-50%);
+  color: #c4cde0;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.share-contact a {
+  color: #e9d6aa;
+}
+
+/* 가운데 글과 겹칠 만큼 좁으면 가운데 글 아래로 내려 한 줄로. */
+@media (max-width: 1240px) {
+  .share-contact {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 10px;
+    margin-top: 6px;
+    transform: none;
+    text-align: center;
+  }
+}
+
 .share-error:empty {
   display: none;
 }

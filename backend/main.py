@@ -50,7 +50,7 @@ scans = Table('scans', meta, Column('id', Integer, primary_key=True), Column('bo
 files = Table('files', meta, Column('id', Integer, primary_key=True), Column('person_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
 # A book shown on the share site: where it went, the key to send to it, and
 # what was last sent.
-shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'), Column('print_locked', Integer, nullable=False, server_default='0'))
+shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'), Column('print_locked', Integer, nullable=False, server_default='0'), Column('contact_on', Integer, nullable=False, server_default='0'), Column('contact_name', String(100), nullable=False, server_default=''), Column('contact_phone', String(100), nullable=False, server_default=''), Column('contact_email', String(200), nullable=False, server_default=''))
 # 지운 족보: 그 족보의 백업을 주인이 계속 볼 수 있게 하고, 새 족보가 같은 번호를
 # 다시 받지 않게 합니다(번호가 같으면 지운 족보의 백업을 물려받습니다).
 deleted_books = Table('deleted_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('deleted_at', Integer, nullable=False))
@@ -73,7 +73,10 @@ async def lifespan(app):
         # 혼인 순서(0: 등록 순서를 따름)와 입양 여부. 지금 있는 관계는 0으로 시작합니다.
         'relations': {'marriage_order': 'INTEGER', 'adopted': 'INTEGER'},
         # 공유 화면에서 인쇄·PDF 막기(2026-12-23 손님 요청). 0은 지금처럼 인쇄할 수 있음.
-        'shares': {'print_locked': 'INTEGER'},
+        'shares': {'print_locked': 'INTEGER',
+                   # 공유 화면 하단 오른쪽 관리자 연락처(2026-12-19 손님 요청). 처음에는 꺼 둠(개인정보).
+                   'contact_on': 'INTEGER', 'contact_name': 'VARCHAR(100)', 'contact_phone': 'VARCHAR(100)',
+                   'contact_email': 'VARCHAR(200)'},
     }
     with engine.begin() as connection:
         for table, columns in additions.items():
@@ -441,7 +444,9 @@ def share_status(row):
     if not row:
         return {'shared': False}
     return {'shared': True, 'link': web_share.link(row), 'synced_at': row['synced_at'],
-            'error': row['error'], 'pending': not row['synced'], 'print_locked': bool(row['print_locked'])}
+            'error': row['error'], 'pending': not row['synced'], 'print_locked': bool(row['print_locked']),
+            'contact_on': bool(row['contact_on']), 'contact_name': row['contact_name'],
+            'contact_phone': row['contact_phone'], 'contact_email': row['contact_email']}
 
 @app.get('/api/books/{bid}/share')
 def get_share(bid: int, uid=Depends(auth)):
@@ -467,7 +472,12 @@ def start_share(bid: int, uid=Depends(auth)):
     return state
 
 class ShareSettings(BaseModel):
-    print_locked: bool
+    # 보낸 것만 바꿉니다.
+    print_locked: bool | None = None
+    contact_on: bool | None = None
+    contact_name: str | None = Field(None, max_length=100)
+    contact_phone: str | None = Field(None, max_length=100)
+    contact_email: str | None = Field(None, max_length=200)
 
 @app.patch('/api/books/{bid}/share')
 def set_share(bid: int, data: ShareSettings, uid=Depends(auth)):
@@ -476,7 +486,9 @@ def set_share(bid: int, data: ShareSettings, uid=Depends(auth)):
         own_book(c, bid, uid)
         if not share_row(c, bid):
             raise HTTPException(404, '공유 중인 족보가 아닙니다.')
-        c.execute(shares.update().where(shares.c.book_id == bid).values(print_locked=int(data.print_locked), synced=''))
+        values = {name: (int(value) if isinstance(value, bool) else value.strip())
+                  for name, value in data.model_dump(exclude_none=True).items()}
+        c.execute(shares.update().where(shares.c.book_id == bid).values(**values, synced=''))
         state = share_status(share_row(c, bid))
     web_share.worker.changed(now=True)
     return state
