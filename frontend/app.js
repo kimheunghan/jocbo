@@ -1030,31 +1030,11 @@ async function paintShare(){
   :`<p class="share-status">자동 반영 · ${esc(shareTime(state.synced_at))}</p>`;
  body.innerHTML=`<label>링크<input id="shareLink" readonly value="${esc(state.link)}"></label>`
   +'<div class="share-actions"><button type="button" id="shareCopy">링크 복사</button><button type="button" id="shareOpen" class="secondary">열어 보기</button></div>'+status
-  // 설정은 한 줄에 이름, 오른쪽 끝에 켜기/끄기 스위치. 켜고 꺼도 줄이 늘지 않습니다(2026-12-24 사장님: 아래로 펼치는 구조 싫음).
-  // 인쇄·PDF 막기(2026-12-23 손님 요청), 관리자 연락처(2026-12-19 손님 요청, 개인정보라 처음에는 꺼 둠. 입력은 [관리자 연락처] 창).
-  +'<div class="share-options">'
-  // 스위치를 켜면 허용·표시, 끄면 금지·미표시. 이름도 지금 상태를 따라 바뀝니다(2026-12-24 사장님: 켬=금지는 엇박자).
-  +`<div class="share-option"><span id="shareLockLabel">공유 화면의 인쇄ㆍPDF ${state.print_locked?'<b class="share-off">출력금지</b>':'<b class="share-on">출력</b>'}</span><button type="button" id="shareLock" class="share-switch" role="switch" aria-checked="${!state.print_locked}" aria-labelledby="shareLockLabel"></button></div>`
-  +`<div class="share-option"><span><span id="shareContactLabel">관리자 연락처 ${state.contact_on?'<b class="share-on">표시</b>':'<b class="share-off">미표시</b>'}</span>${state.contact_on?'<button type="button" id="shareContactEdit" class="secondary share-edit">수정</button>':''}</span><button type="button" id="shareContact" class="share-switch" role="switch" aria-checked="${state.contact_on}" aria-labelledby="shareContactLabel"></button></div>`
-  +'</div>'
+  // 설정은 [공유 설정] 창에서 한꺼번에 정하고, 칸에는 지금 상태만 두 줄로 적습니다. 설정이 늘어도 칸이 길어지지 않습니다
+  // (2026-12-24 사장님: 줄이 아래로 쌓이는 구조 싫음). 켬(출력·표시)은 파랑, 끔(출력금지·미표시)은 빨강.
+  +`<div class="share-summary"><span>${shareSummary(state)}</span><button type="button" id="shareSettings" class="share-edit">공유 설정</button></div>`
   +'<button type="button" id="shareStop" class="danger share-stop">공유 끝내기</button>';
- $('#shareLock').onclick=run(async event=>{
-  const locked=!state.print_locked;
-  event.currentTarget.disabled=true;
-  try{await api(`/books/${bid}/share`,'PATCH',{print_locked:locked});}
-  finally{await paintShare();}
-  hint(locked?'인쇄·PDF 금지 · 링크를 받은 가족은 보기만 가능(화면 캡처는 막을 수 없음)':'인쇄·PDF 허용 · 곧 공유 화면에 반영됩니다');
- });
- $('#shareContact').onclick=run(async event=>{
-  // 적어 둔 연락처가 없을 때만 창을 엽니다(처음 켤 때). 있으면 바로 켜고 끕니다. 고치는 것은 [수정](2026-12-24 사장님).
-  const on=!state.contact_on;
-  if(on&&!state.contact_name&&!state.contact_phone&&!state.contact_email){openContact(bid,state);return;}
-  event.currentTarget.disabled=true;
-  try{await api(`/books/${bid}/share`,'PATCH',{contact_on:on});}
-  finally{await paintShare();}
-  hint(on?'관리자 연락처 표시 · 곧 공유 화면에 반영됩니다':'관리자 연락처 미표시 · 곧 공유 화면에 반영됩니다');
- });
- if($('#shareContactEdit'))$('#shareContactEdit').onclick=()=>openContact(bid,state);
+ $('#shareSettings').onclick=()=>openShareDialog(bid,state);
  $('#shareLink').onclick=e=>e.target.select();
  // [링크 복사]를 누르면 지금 보기 설정을 바로 올려, 받은 사람이 처음 열 때 이 값으로 보게 합니다.
  $('#shareCopy').onclick=run(async()=>{syncSharePrefs();try{await navigator.clipboard.writeText(state.link);}catch{$('#shareLink').select();document.execCommand('copy');}message('공유 링크 복사됨');});
@@ -1063,33 +1043,82 @@ async function paintShare(){
  // 올리는 중이거나 실패했으면 곧 다시, 아니면 가끔 상태를 새로 봅니다.
  shareTimer=setTimeout(()=>{if(!$('#sharePanel').contains(document.activeElement))paintShare();},state.pending?2000:state.error?5000:30000);
 }
-// [관리자 연락처] 창: 이름·연락처·이메일 중 적은 칸만 공유 화면 하단 오른쪽에 보입니다.
-let contactBook=null;
-async function openContact(bid,state){
- contactBook=bid;
- $('#contactError').hidden=true;
+// [공유 설정] 창: 인쇄·생년월일·관리자 연락처를 한 창에서 정하고 [저장]할 때 한꺼번에 올립니다.
+const SHARE_WORDS={print:['공유 화면의 인쇄ㆍPDF','출력','출력금지'],birth:['살아 계신 분 생년월일','표시','미표시'],contact:['관리자 연락처','표시','미표시']};
+const shareWord=(what,on)=>`<b class="${on?'share-on':'share-off'}">${SHARE_WORDS[what][on?1:2]}</b>`;
+function shareSummary(state){
+ return `인쇄 ${shareWord('print',!state.print_locked)} · 연락처 ${shareWord('contact',state.contact_on)}<br>생년월일 ${shareWord('birth',!state.living_hidden)}`;
+}
+let shareDraft=null;
+function paintShareDialog(){
+ for(const what of ['print','birth','contact']){
+  const on=shareDraft[what];
+  $(`#share${what[0].toUpperCase()+what.slice(1)}Label`).innerHTML=`${SHARE_WORDS[what][0]} ${shareWord(what,on)}`;
+  $(`[data-share-switch="${what}"]`).setAttribute('aria-checked',String(on));
+ }
+ // 연락처를 끄면 세 칸은 흐리게 두고 쓰지 못하게 합니다(칸은 늘 그 자리에 있음).
+ for(const id of ['contactName','contactPhone','contactEmail'])$('#'+id).disabled=!shareDraft.contact;
+ if(!shareDraft.contact)clearShareErrors();
+}
+function clearShareErrors(){
+ $('#shareDialog').querySelectorAll('.share-contact-fields input').forEach(input=>{input.classList.remove('invalid');const note=input.nextElementSibling;note.hidden=true;note.textContent='';});
+}
+function shareFieldError(id,text){const input=$('#'+id),note=input.nextElementSibling;input.classList.add('invalid');note.textContent=text;note.hidden=false;}
+// 이름: 한글·한자·영문·띄어쓰기·가운데점, 30자까지(자음·모음만 있는 글자, 숫자, 특수문자는 안 됨).
+const NAME_OK=/^[가-힣\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaffA-Za-z ·]+$/;
+// 연락처: 숫자·하이픈·띄어쓰기·+·괄호, 숫자 9~15자리. 0으로 시작하면 우리나라 국번(01x·02·031~064·070·050·080)이어야 함.
+function phoneProblem(text){
+ if(!/^[0-9+\-() ]+$/.test(text))return true;
+ const digits=text.replace(/\D/g,'');
+ if(digits.length<9||digits.length>15)return true;
+ if(text.trim().startsWith('+'))return false;
+ return !/^(01[016789]|02|0[3-6][1-5]|070|050|080)/.test(digits)||digits.length>11;
+}
+const EMAIL_OK=/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$/;
+let shareDialogBook=null;
+async function openShareDialog(bid,state){
+ shareDialogBook=bid;
+ shareDraft={print:!state.print_locked,birth:!state.living_hidden,contact:!!state.contact_on};
  $('#contactName').value=state.contact_name||'';
  $('#contactPhone').value=state.contact_phone||'';
  $('#contactEmail').value=state.contact_email||'';
- $('#contactDialog').showModal();
- // 창이 첫 단추(×)에 둔 포커스를 이름 칸으로.
- setTimeout(()=>$('#contactName').focus(),0);
+ clearShareErrors();
+ paintShareDialog();
+ $('#shareDialog').showModal();
+ setTimeout(()=>$('#shareDialogSave').focus(),0);
  // 이메일 칸이 비었으면 로그인 이메일을 넣어 둡니다.
- if(!state.contact_email){try{const me=await api('/me');if(!$('#contactEmail').value&&/@/.test(me.email||''))$('#contactEmail').value=me.email;}catch{}}
+ if(!state.contact_email){try{const me=await api('/me');if(!$('#contactEmail').value&&EMAIL_OK.test(me.email||''))$('#contactEmail').value=me.email;}catch{}}
 }
-const closeContact=()=>$('#contactDialog').close();
-$('#closeContact').onclick=closeContact;
-$('#contactCancel').onclick=closeContact;
-$('#contactForm').onsubmit=run(async e=>{
+$('#shareDialog').querySelectorAll('[data-share-switch]').forEach(button=>button.onclick=()=>{
+ const what=button.dataset.shareSwitch;
+ shareDraft[what]=!shareDraft[what];
+ paintShareDialog();
+ if(what==='contact'&&shareDraft.contact)$('#contactName').focus();
+});
+$('#shareDialog').querySelectorAll('.share-contact-fields input').forEach(input=>input.addEventListener('input',()=>{input.classList.remove('invalid');input.nextElementSibling.hidden=true;}));
+const closeShareDialog=()=>$('#shareDialog').close();
+$('#closeShareDialog').onclick=closeShareDialog;
+$('#shareDialogCancel').onclick=closeShareDialog;
+$('#shareForm').onsubmit=run(async e=>{
  e.preventDefault();
- const values={contact_name:$('#contactName').value.trim(),contact_phone:$('#contactPhone').value.trim(),contact_email:$('#contactEmail').value.trim()};
- const fail=text=>{$('#contactError').textContent=text;$('#contactError').hidden=false;};
- if(!values.contact_name&&!values.contact_phone&&!values.contact_email)return fail('이름·연락처·이메일 중 하나 이상 입력');
- if(values.contact_email&&!$('#contactEmail').checkValidity()){$('#contactEmail').focus();return fail('이메일 형식 오류 · 예: family@example.com');}
- await busy($('#contactSave'),'저장 중…',()=>api(`/books/${contactBook}/share`,'PATCH',{...values,contact_on:true}));
- closeContact();
+ clearShareErrors();
+ const name=$('#contactName').value.trim(),phone=$('#contactPhone').value.trim(),email=$('#contactEmail').value.trim();
+ // 연락처를 켰을 때만 확인합니다. 꺼 두면 적어 둔 값은 그대로 남깁니다.
+ if(shareDraft.contact){
+  let bad=null;
+  const fail=(id,text)=>{shareFieldError(id,text);bad=bad||id;};
+  if(!name&&!phone&&!email)fail('contactName','이름·연락처·이메일 중 하나 이상 입력');
+  if(name&&(!NAME_OK.test(name)||name.length>30))fail('contactName','이름 형식 오류 · 예: 김철수');
+  if(phone&&phoneProblem(phone))fail('contactPhone','연락처 형식 오류 · 예: 010-1234-5678');
+  if(email&&!EMAIL_OK.test(email))fail('contactEmail','이메일 형식 오류 · 예: family@example.com');
+  if(bad){$('#'+bad).focus();return;}
+ }
+ await busy($('#shareDialogSave'),'저장 중…',()=>api(`/books/${shareDialogBook}/share`,'PATCH',{
+  print_locked:!shareDraft.print,living_hidden:!shareDraft.birth,contact_on:shareDraft.contact,
+  contact_name:name,contact_phone:phone,contact_email:email}));
+ closeShareDialog();
  await paintShare();
- hint('관리자 연락처 저장 · 곧 공유 화면에 반영됩니다');
+ hint('공유 설정 저장 · 곧 공유 화면에 반영됩니다');
 });
 $('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();if(!e.target.classList.contains('editing'))return;await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
 $('#bookSelect').onchange=run(openBook);
@@ -1808,6 +1837,9 @@ function bookDate(iso,kind,cal){
  const mark=calMark(cal);
  return bookDateText(iso,kind)+(mark?'\u2060'+mark:'');
 }
+// 공유 화면에서 감춘 생년월일([공유 설정] 살아 계신 분 생년월일 미표시): 날짜 자리에 ○를 넣어 칸과 문단이 비지 않게.
+function hiddenBirthText(){return scriptMode==='hangul'?'○○○○년 ○○ ○월 ○일생':'○○○○年○○○月○日生';}
+const bookBirth=person=>person.birth_hidden?hiddenBirthText():bookDate(person.birth_date,'生',person.birth_cal);
 function bookDateText(iso,kind){
  // Set down only as far as the date is known.
  const {y,m,d}=dateParts(iso);
@@ -1887,7 +1919,7 @@ function wifeName(spouse){
 }
 function spousePhrase(spouse,index=0){
  const hanja=spouse.hanja_name||'';
- const born=bookDate(spouse.birth_date,'生',spouse.birth_cal),died=bookDate(spouse.death_date,'卒',spouse.death_cal);
+ const born=bookBirth(spouse),died=bookDate(spouse.death_date,'卒',spouse.death_cal);
  // 족보는 배우자를 이름 → 父 → 생졸 → 墓 순서로 적습니다(청도김씨대동보, 원주원씨·풍천임씨 수단
  // 기재요령). 父는 기록 칸에 함께 들어 있으므로, 父로 시작하는 줄(또는 · 로 나눈 항목)만 생졸
  // 앞으로 옮기고 나머지 기록은 생졸 뒤에 둡니다(2026-12-13 손님 요청).
@@ -2094,7 +2126,7 @@ function personEntry(person,spouses,surname,adopted=adoptedIds()){
   ?(person.gender==='여'?bookWord('養女','양녀'):bookWord('系子','양자'))
   :(person.gender==='여'?bookWord('女','딸'):bookWord('子','아들'));
  const name=lineName(person,surname);
- const lines=[['b',bookDate(person.birth_date,'生',person.birth_cal)],['d',bookDate(person.death_date,'卒',person.death_cal)]].filter(([,line])=>line);
+ const lines=[['b',bookBirth(person)],['d',bookDate(person.death_date,'卒',person.death_cal)]].filter(([,line])=>line);
  const note=noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
  // 기록 줄바꿈: each line of the note opens a column of its own.
  const broken=noteBreaks?' broken':'',step=textStep();
@@ -2394,7 +2426,7 @@ function searchMatches(person,query,namesOnly=false){
 function personCard(person){
  const photo=book.files.find(file=>file.person_id===person.id&&/\.(png|jpe?g)$/i.test(file.name));
  const tone=person.gender==='남'?' male':person.gender==='여'?' female':'';
- const dates=[person.birth_date?shownDate(person.birth_date,person.birth_cal):'출생일 미상',person.death_date?'~ '+shownDate(person.death_date,person.death_cal):''].filter(Boolean).join(' ');
+ const dates=[person.birth_date?shownDate(person.birth_date,person.birth_cal):person.birth_hidden?'출생일 비공개':'출생일 미상',person.death_date?'~ '+shownDate(person.death_date,person.death_cal):''].filter(Boolean).join(' ');
  return `<button type="button" class="person-card${tone}" data-person="${person.id}">`
   +`<span class="person-portrait">${photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:esc(person.korean_name.slice(0,1))}</span>`
   +'<span class="person-body">'
@@ -3265,7 +3297,7 @@ function treeDetails(person,outside){
   rows.push([treeOptions.generation?(outside?'外家':person.generation+'세대'):'',treeOptions.hanja?displayName(person).other:''].filter(Boolean).join(' · '));
  if(treeOptions.bon_gwan)rows.push(person.bon_gwan?'본관 '+scriptText(person.bon_gwan):'');
  if(treeOptions.birth||treeOptions.death)
-  rows.push([treeOptions.birth&&person.birth_date?shownDate(person.birth_date,person.birth_cal):'',treeOptions.death&&person.death_date?'~ '+shownDate(person.death_date,person.death_cal):''].filter(Boolean).join(' '));
+  rows.push([treeOptions.birth&&person.birth_date?shownDate(person.birth_date,person.birth_cal):treeOptions.birth&&person.birth_hidden?'출생일 비공개':'',treeOptions.death&&person.death_date?'~ '+shownDate(person.death_date,person.death_cal):''].filter(Boolean).join(' '));
  if(treeOptions.age)rows.push(ageText(person));
  return rows;
 }

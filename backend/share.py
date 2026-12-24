@@ -139,6 +139,21 @@ def sync_all():
         return _sync_all()
 
 
+def hide_living_births(book):
+    """사망일이 없고 출생이 100년 안인 분의 생년월일(양력·음력 표시 포함)을 뺍니다."""
+    this_year = time.localtime().tm_year
+    for person in book.get('persons', []):
+        born = str(person.get('birth_date') or '')
+        if person.get('death_date') or len(born) < 4 or not born[:4].isdigit():
+            continue
+        if this_year - int(born[:4]) < 100:
+            person['birth_date'] = ''
+            # 공유 화면 인물 목록에 "출생일 미상" 대신 "출생일 비공개"로 적게 합니다.
+            person['birth_hidden'] = True
+            if 'birth_cal' in person:
+                person['birth_cal'] = ''
+
+
 def _sync_all():
     from backend import main
     with main.engine.connect() as c:
@@ -158,6 +173,9 @@ def _sync_all():
             contact = {key: (row.get('contact_' + key) or '').strip() for key in ('name', 'phone', 'email')}
             if row.get('contact_on') and any(contact.values()):
                 book['contact'] = contact
+            # 살아 계신 분의 생년월일 감추기: 사이트로 보내기 전에 빼므로 공유 화면 어디에도 나오지 않습니다.
+            if row.get('living_hidden'):
+                hide_living_births(book)
             # 앱에서 정한 보기 설정. 공유 화면은 열 때 이 값으로 시작합니다.
             try:
                 prefs = json.loads(row.get('view_prefs') or '{}')

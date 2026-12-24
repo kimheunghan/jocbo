@@ -50,7 +50,7 @@ scans = Table('scans', meta, Column('id', Integer, primary_key=True), Column('bo
 files = Table('files', meta, Column('id', Integer, primary_key=True), Column('person_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
 # A book shown on the share site: where it went, the key to send to it, and
 # what was last sent.
-shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'), Column('print_locked', Integer, nullable=False, server_default='0'), Column('contact_on', Integer, nullable=False, server_default='0'), Column('contact_name', String(100), nullable=False, server_default=''), Column('contact_phone', String(100), nullable=False, server_default=''), Column('contact_email', String(200), nullable=False, server_default=''), Column('view_prefs', Text, nullable=False, server_default=''))
+shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'), Column('print_locked', Integer, nullable=False, server_default='0'), Column('contact_on', Integer, nullable=False, server_default='0'), Column('contact_name', String(100), nullable=False, server_default=''), Column('contact_phone', String(100), nullable=False, server_default=''), Column('contact_email', String(200), nullable=False, server_default=''), Column('view_prefs', Text, nullable=False, server_default=''), Column('living_hidden', Integer, nullable=False, server_default='0'))
 # 지운 족보: 그 족보의 백업을 주인이 계속 볼 수 있게 하고, 새 족보가 같은 번호를
 # 다시 받지 않게 합니다(번호가 같으면 지운 족보의 백업을 물려받습니다).
 deleted_books = Table('deleted_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('deleted_at', Integer, nullable=False))
@@ -78,7 +78,9 @@ async def lifespan(app):
                    'contact_on': 'INTEGER', 'contact_name': 'VARCHAR(100)', 'contact_phone': 'VARCHAR(100)',
                    'contact_email': 'VARCHAR(200)',
                    # 앱에서 정한 보기 설정(가계도 글자 크기·확대 등, JSON). 공유 화면이 열 때 그대로 씁니다(2026-12-24 사장님).
-                   'view_prefs': 'TEXT'},
+                   'view_prefs': 'TEXT',
+                   # 1이면 공유 화면에서 살아 계신 분(사망일 없고 출생 100년 안)의 생년월일을 감춤. 0은 지금처럼 보임.
+                   'living_hidden': 'INTEGER'},
     }
     with engine.begin() as connection:
         for table, columns in additions.items():
@@ -448,7 +450,8 @@ def share_status(row):
     return {'shared': True, 'link': web_share.link(row), 'synced_at': row['synced_at'],
             'error': row['error'], 'pending': not row['synced'], 'print_locked': bool(row['print_locked']),
             'contact_on': bool(row['contact_on']), 'contact_name': row['contact_name'],
-            'contact_phone': row['contact_phone'], 'contact_email': row['contact_email'], 'view_prefs': row['view_prefs']}
+            'contact_phone': row['contact_phone'], 'contact_email': row['contact_email'], 'view_prefs': row['view_prefs'],
+            'living_hidden': bool(row['living_hidden'])}
 
 @app.get('/api/books/{bid}/share')
 def get_share(bid: int, uid=Depends(auth)):
@@ -481,6 +484,7 @@ class ShareSettings(BaseModel):
     contact_phone: str | None = Field(None, max_length=100)
     contact_email: str | None = Field(None, max_length=200)
     view_prefs: str | None = Field(None, max_length=50000)
+    living_hidden: bool | None = None
 
 @app.patch('/api/books/{bid}/share')
 def set_share(bid: int, data: ShareSettings, uid=Depends(auth)):

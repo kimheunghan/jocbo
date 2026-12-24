@@ -3483,63 +3483,76 @@ button {
   font-size: 12px;
 }
 
-/* 공유 설정 줄: 왼쪽 이름, 오른쪽 끝 켜기/끄기 스위치. 줄 높이는 늘 같습니다. */
-.share-panel .share-options {
-  margin-top: 10px;
-  border-top: 1px solid var(--line-soft);
-}
-
-.share-panel .share-option {
+/* [웹 공유] 칸의 설정 요약 두 줄과 [공유 설정] 단추. 설정은 #shareDialog 창에서. */
+.share-panel .share-summary {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 40px;
-  border-bottom: 1px solid var(--line-soft);
-  font-size: 13px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px;
   font-weight: 600;
+  line-height: 1.5;
 }
 
-.share-panel .share-option > span { flex: 1; }
-/* 뒤 글자만 색: 켬(출력·표시) 파랑, 끔(출력금지·미표시) 빨강. */
-.share-panel .share-option b { font-weight: inherit; }
-.share-panel .share-option .share-on { color: #1f4fa3; }
-.share-panel .share-option .share-off { color: #b42318; }
+.share-panel .share-summary > span { flex: 1; }
+.share-panel .share-summary b,
+#shareDialog .share-option b { font-weight: inherit; }
+.share-on { color: #1f4fa3; }
+.share-off { color: #b42318; }
 
-/* [수정]: 인물 목록 [보기] 단추처럼 한지색으로 채운 바탕에 진한 글씨(2026-12-24 사장님: 흰 바탕은 안 보임). */
-.share-panel .share-option .share-edit {
+/* [공유 설정]: 인물 목록 [보기] 단추처럼 한지색으로 채운 바탕에 진한 글씨(사장님: 흰 바탕은 안 보임). */
+.share-panel .share-edit {
+  flex: none;
   min-height: 0;
-  height: 24px;
-  margin-left: 10px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 12px;
   border: 1px solid var(--line-soft);
   border-radius: 8px;
   background: #efe4cc;
   color: var(--ink);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1;
-  vertical-align: middle;
   box-shadow: none;
 }
 
-.share-panel .share-option .share-edit:hover {
+.share-panel .share-edit:hover {
   border-color: var(--navy);
   background: #efe4cc;
   color: var(--ink);
 }
 
-.share-panel .share-switch {
+/* [공유 설정] 창: 스위치 세 줄과 연락처 세 칸이 늘 같은 자리에(눌러도 펼쳐지지 않음). */
+#shareDialog { width: min(460px, calc(100vw - 32px)); }
+
+#shareDialog .share-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#shareDialog .share-option > span { flex: 1; }
+
+#shareDialog .share-switch {
   position: relative;
   flex: none;
   width: 40px;
   height: 22px;
+  min-height: 0;
   padding: 0;
   border: 0;
   border-radius: 11px;
   background: #c9c3b6;
+  box-shadow: none;
 }
 
-.share-panel .share-switch::after {
+#shareDialog .share-switch::after {
   content: '';
   position: absolute;
   top: 3px;
@@ -3550,14 +3563,26 @@ button {
   background: #fff;
 }
 
-.share-panel .share-switch[aria-checked="true"] { background: var(--navy); }
-.share-panel .share-switch[aria-checked="true"]::after { left: 21px; }
-.share-panel .share-switch:hover { background: #b5ae9f; }
-.share-panel .share-switch[aria-checked="true"]:hover { background: var(--navy); }
+#shareDialog .share-switch[aria-checked="true"] { background: var(--navy); }
+#shareDialog .share-switch[aria-checked="true"]::after { left: 21px; }
 
-#contactDialog { width: min(420px, calc(100vw - 32px)); }
-#contactDialog .contact-form { display: grid; gap: 12px; }
-#contactDialog .contact-form label { display: grid; gap: 4px; }
+#shareDialog .share-contact-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 10px;
+  align-items: start;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#shareDialog .share-contact-fields label { margin: 0; padding-top: 8px; font-size: 13px; }
+#shareDialog .share-contact-fields input { width: 100%; padding: 7px 10px; font-size: 13px; }
+#shareDialog .share-contact-fields input:disabled { background: #f1ede4; color: #8a8a8a; }
+#shareDialog .share-contact-fields input.invalid { border-color: #b42318; box-shadow: 0 0 0 1px #b42318; }
+#shareDialog .field-error { display: block; margin-top: 4px; color: #b42318; font-size: 12px; font-weight: 600; }
+#shareDialog .field-error[hidden] { display: none; }
 
 /* 무료 인원 안내 (왼쪽, 족보 선택 아래) */
 #workspace > aside .plan-note {
