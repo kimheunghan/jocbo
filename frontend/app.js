@@ -466,9 +466,9 @@ function message(text){
 }
 $('#message').onclick=()=>message('');
 // 편집하는 동안의 안내: 누르지 않아도 곧 사라지고 화면을 막지 않아, 바로 이어서 편집할 수 있습니다(2026-12-17 사장님).
-function hint(text){
+function hint(text,place=null){
  message('');
- const el=$('#message'),r=$('#view .zoom-scroll')?.getBoundingClientRect();
+ const el=$('#message'),r=(place||$('#view .zoom-scroll'))?.getBoundingClientRect();
  el.textContent=text;
  el.classList.add('passing');
  // 인물 창 같은 창이 열려 있어도 그 창 앞에 보이게, 맨 위 층(popover)에 띄웁니다.
@@ -1197,7 +1197,18 @@ $('#search').addEventListener('blur',()=>{
 // is read-only until it is taken hold of, and again once it is left empty.
 for(const type of ['pointerdown','focus'])$('#search').addEventListener(type,()=>$('#search').removeAttribute('readonly'));
 $('#search').addEventListener('blur',()=>{if(!$('#search').value)$('#search').setAttribute('readonly','');});
-document.querySelectorAll('[data-view]').forEach(b=>b.onclick=run(async()=>{if(b.dataset.view!==view&&!await leaveEdits())return;if(b.dataset.view!==view)foundStayPage=true;view=b.dataset.view;await drawing(render);}));
+document.querySelectorAll('[data-view]').forEach(b=>b.onclick=run(async()=>{
+ if(b.dataset.view!==view&&!await leaveEdits())return;
+ // 후손 보기·관계 인물 보기 중 탭을 누를 때(2026-12-25 사장님): 가계도 탭을 다시 누르면 그대로 두고 푸는 방법을 알리고,
+ // 다른 탭으로 가면 풀어 다시 가계도로 오면 전체가 보이게 합니다. 둘 다 잠깐 뜨는 안내로 알립니다.
+ const focusName=treeFocusIds()?treeFocusName():'';
+ let note='';
+ if(focusName&&b.dataset.view==='tree'&&view==='tree')note=`[전체 가계도 보기]를 누르면 ${focusName} 해제`;
+ else if(focusName&&b.dataset.view!=='tree'){treeFocus=null;note=`${focusName} 해제`;}
+ if(b.dataset.view!==view)foundStayPage=true;view=b.dataset.view;await drawing(render);
+ // 탭을 막 바꾼 때는 화면이 아직 다 서지 않아, 보이는 화면 맨 아래 가운데에 띄웁니다.
+ if(note){const r=$('#view').getBoundingClientRect();hint(note,{getBoundingClientRect:()=>({left:r.left,right:r.right,bottom:Infinity})});}
+}));
 function personName(id){return book.persons.find(p=>p.id===id)?.korean_name||'';}
 // Looked up once per book, not by running down the whole list for each relation.
 let personIndex={persons:null,byId:new Map()};
@@ -5780,6 +5791,10 @@ function treeFocusIds(){
  if(!treeFocus||!book||treeFocus.book!==book.id||!book.persons.some(p=>p.id===treeFocus.id)){treeFocus=null;return null;}
  return treeFocus.kind==='desc'?descendantIds(treeFocus.id):treeFamilyIds(treeFocus.id);
 }
+function treeFocusName(){
+ const p=book.persons.find(x=>x.id===treeFocus.id);
+ return `${pickName(p)} ${treeFocus.kind==='desc'?'후손 보기':'관계 인물 보기'}`;
+}
 function treeShownPeople(){const ids=treeFocusIds();return ids?book.persons.filter(p=>ids.has(p.id)):book.persons;}
 async function showTreeFocus(id,kind){
  if(view!=='tree'&&!await leaveEdits())return;
@@ -5807,7 +5822,7 @@ function paintTreeFocus(){
  if(!ids){if(!$('#search').value.trim())searchNotice.hidden=true;return;}
  const p=book.persons.find(x=>x.id===treeFocus.id);
  searchNotice.hidden=false;
- searchNotice.innerHTML=`<span><strong>${esc(pickName(p))}</strong> ${treeFocus.kind==='desc'?'후손 보기 · 본인·후손·배우자':'관계 인물 보기 · 조상·후손·형제자매'} <strong>${ids.size.toLocaleString('ko-KR')}명</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중</span> <button type="button" class="tree-focus-off" data-tree-focus-off>전체 보기</button>`;
+ searchNotice.innerHTML=`<span><strong>${esc(pickName(p))}</strong> ${treeFocus.kind==='desc'?'후손 보기 · 본인·후손·배우자':'관계 인물 보기 · 조상·후손·형제자매'} <strong>${ids.size.toLocaleString('ko-KR')}명</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중</span> <button type="button" class="tree-focus-off" data-tree-focus-off>전체 가계도 보기</button>`;
  searchNotice.querySelector('[data-tree-focus-off]').onclick=async()=>{const was=treeFocus?.id;treeFocus=null;searchNotice.hidden=true;await drawing(render);const p=book.persons.find(x=>x.id===was);if(p){markFound(p,'[data-tree-person]');treeNameDragMark(p);}};
 }
 // The banner and both pickers name people, so they are written in the window's
