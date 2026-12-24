@@ -1515,6 +1515,22 @@ body.view-full .zoom-bar .zoom-script {
   grid-column: 2;
 }
 
+/* 양면 (긴 쪽으로 넘김) 인쇄: 짝수 장(종이 뒷면)은 제목 줄을 오른쪽에 둡니다. 앞면의 왼쪽 끝과 뒷면의
+   오른쪽 끝이 종이의 같은 쪽이라, 두 면 모두 제목 줄이 묶지 않는 바깥쪽에 옵니다(2026-12-24 사장님). */
+html.book-duplex .traditional-book.margin-left.even-sheet {
+  grid-template-columns: minmax(0, 1fr) 46px;
+}
+
+html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-body {
+  grid-column: 1;
+}
+
+html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
+  grid-column: 2;
+  border-right: 0;
+  border-left: 1px solid #77796a;
+}
+
 .genealogy-margin {
   grid-column: 1;
   grid-row: 1;

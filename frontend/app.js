@@ -3002,7 +3002,7 @@ async function makeBook(people,add,cancelled=()=>false){
    // data-no: 몇째 장인지. 인쇄용 창은 맡은 장보다 앞의 장을 버리므로 자리 순서로는 셀 수 없습니다.
    made.push(`<section class="book-sheet" data-no="${count}"><div class="sheet-head">`
     +`<span class="sheet-page">${Number.isFinite(number)?number:''}</span><span class="sheet-date"></span></div>`
-    +`<article class="book-page traditional-book${count>1?' margin-left':''}">${margin}<div class="genealogy-body">${rows.join('')}</div></article>`
+    +`<article class="book-page traditional-book${count>1?' margin-left':''}${count%2===0?' even-sheet':''}">${margin}<div class="genealogy-body">${rows.join('')}</div></article>`
     +`<div class="sheet-foot">${count} / …</div></section>`);
    if(made.length>=100&&!await putMade())return null;
   }
@@ -6841,8 +6841,13 @@ async function printLoadCaps(){
  const trays=caps?.trays||[];
  $('#printTrayBox').hidden=trays.length<2;
  $('#printTray').innerHTML='<option value="">프린터 기본</option>'+trays.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
+ paintBookDuplex();
 }
 $('#printPrinter').onchange=printLoadCaps;
+// 족보책을 양면 (긴 쪽으로 넘김)으로 찍으면 짝수 장의 제목 줄을 오른쪽에(ux.css html.book-duplex). 미리보기에도 바로 보입니다.
+const bookDuplexOn=()=>printLayerKind==='book'&&!$('#printDuplexBox').hidden&&$('#printDuplex').value==='duplexlong';
+function paintBookDuplex(){document.documentElement.classList.toggle('book-duplex',bookDuplexOn());}
+$('#printDuplex').addEventListener('change',paintBookDuplex);
 // The sheet in the middle of the preview: 현재 페이지.
 function printCurrentSheet(){
  const tree=printLayerKind==='tree';
@@ -7036,6 +7041,7 @@ function closePrintLayer(){
  if(printJob){api('/print/'+printJob,'DELETE').catch(()=>{});printJob=null;}
  clearTimeout(printTimer);
  printLayerKind=null;
+ document.documentElement.classList.remove('book-duplex');
  printWhat='book';coverPagesPut('book');$('#printPagesBox').hidden=false;
  $('#printGensError').hidden=true;
  $('#printLayer').hidden=true;
@@ -7127,6 +7133,7 @@ async function startPrint(target){
  if(printLayerKind==='tree'&&treePrintGens)settings[TREE_GENS_KEY]=treePrintGens;
  // 인쇄용 창은 맡은 장까지만 만들어 뒤쪽 번호를 모르므로, 다 만든 책의 이어지는 쪽 번호를 함께 보냅니다.
  if(cover)settings['jocbo.bookPrintWhat']=printWhat;
+ if(printLayerKind==='book')settings['jocbo.bookDuplex']=bookDuplexOn()?'1':'';
  if(printLayerKind==='book'&&!printMaking&&!cover){
   const links=JSON.stringify([[...bookLinks.next],[...bookLinks.prev]]);
   if(links.length<1500000)settings['jocbo.bookLinks']=links;
@@ -7196,6 +7203,7 @@ async function printPrepare(kind,bookId,upto=0,from=1,total=0){
   return 1;
  }
  if(kind==='book'){
+  document.documentElement.classList.toggle('book-duplex',localStorage.getItem('jocbo.bookDuplex')==='1');
   view='book';render();
   let finished=false;bookDone().then(()=>{finished=true;});
   // 맡은 첫 장보다 앞의 장은 앞에서부터 버립니다.
