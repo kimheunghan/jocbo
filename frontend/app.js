@@ -5720,9 +5720,8 @@ function openPersonMenu(event,id){
   const ups=parentsOfPerson(id),inLaw=marriedIn(p)?'혼인으로 들어온 인물':'';
   const bothUp=ups.some(u=>u.gender!=='여')&&ups.some(u=>u.gender==='여');
   items.push('<hr>',item('parent','부모 추가',inLaw||(bothUp?'아버지·어머니 모두 연결됨':'')),item('spouse','배우자 추가',inLaw),
-   item('child','자녀 추가',noChildSide(p)?'자녀는 아버지 쪽에만 둡니다':''),
-   // 형제자매는 부모 아래 자녀로 들어가므로 아버지 카드의 [자녀 추가]로 넣습니다. 메뉴에서는 흐리게 둡니다(2026-12-25 사장님).
-   item('sibling','형제자매 추가',inLaw||(ups.length?'형제자매는 아버지의 [자녀 추가]로 등록':'부모 기록 없음 · 부모 등록 먼저 필요')));
+   item('child','자녀 추가',noChildSide(p)?'자녀는 아버지 쪽에만 둡니다':''));
+   // 형제자매 추가는 넣지 않습니다(2026-12-25 사장님): 형제는 부모 아래 자녀로 들어가므로 아버지의 [자녀 추가]와 같습니다.
  }
  items.push('<hr>');
  // 둘 다 가계도 화면으로 옮겨 그 사람들만 보입니다(2026-12-25 사장님).
