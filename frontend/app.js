@@ -9470,12 +9470,13 @@ $('#marriageNew').onclick=()=>{
 };
 $('#marriageMove').onclick=async()=>{
  const picked=[...document.querySelectorAll('#marriageChildren input:checked')].map(box=>Number(box.value));
- if(!picked.length){message('옮길 자녀 선택 필요','error');return;}
+ if(!picked.length){hint('옮길 자녀 선택 필요');return;}
  const {anchorId,spouseId,mates}=marriageState;
  const names=picked.map(id=>displayName(book.persons.find(p=>p.id===id),dialogScriptMode).primary).join(', ');
  const spouse=displayName(book.persons.find(p=>p.id===spouseId),dialogScriptMode).primary;
- const anchorP=book.persons.find(p=>p.id===anchorId),{mine,theirs}=marriageRoles(anchorP),anchorName=displayName(anchorP,dialogScriptMode).primary;
- if(!await ask(`${names} — ${theirs}: 전 ${theirs} → ${spouse}\n\n${mine} ${anchorName} 그대로`,'옮기기'))return;
+ // 확인 창을 또 띄우지 않습니다. 이 창에서 자녀를 직접 선택하고 안내 글로 무엇이 바뀌는지 보았으므로,
+ // 창 위에 창이 겹치지 않게 바로 옮깁니다(2026-12-25 사장님: 창은 하나씩).
+ const {theirs}=marriageRoles(book.persons.find(p=>p.id===anchorId));
  try{
   await busy($('#marriageMove'),'옮기는 중…',async()=>{
    for(const childId of picked){
@@ -9490,6 +9491,6 @@ $('#marriageMove').onclick=async()=>{
   });
   $('#marriageDialog').close();
   await refresh();
-  message(`${names} — ${theirs}: ${spouse} 변경 완료`);
+  hint(`${names} — ${theirs}: ${spouse} 변경 완료`);
  }catch(err){message(err.message,'error');}
 };
