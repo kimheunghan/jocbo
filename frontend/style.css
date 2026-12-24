@@ -37,13 +37,15 @@
 @supports not selector(::-webkit-scrollbar) {
   * {
     scrollbar-width: thin;
-    scrollbar-color: #26242033 transparent;
+    scrollbar-color: rgba(38, 36, 32, .45) transparent;
   }
 }
 
+/* 2026-12-22 손님 요청(박태열 님: 막대가 없어 마우스로 한참 끌어야 함): 2px 옅은 줄에서 4.5px 진한 회색으로,
+   옅은 홈 위에 둡니다. 더 굵으면 화면을 가려 사장님이 4.5px로 정함. 올리면 6px 남색이 되어 잡기 쉽습니다. */
 ::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-track,
@@ -51,23 +53,26 @@
   background: transparent;
 }
 
+::-webkit-scrollbar-track {
+  border-radius: 99px;
+  background: rgba(38, 36, 32, .05);
+}
+
 ::-webkit-scrollbar-button {
   display: none;
 }
 
-/* 3px of transparent border either side leaves a 2px bar — a line, not a column.
-   Under the pointer it thickens to 4px so it is still easy to take hold of. */
 ::-webkit-scrollbar-thumb {
-  border: 3px solid transparent;
+  border: 2.25px solid transparent;
   border-radius: 99px;
-  background: #26242033;
-  background-clip: content-box;
+  background: rgba(38, 36, 32, .45);
+  background-clip: padding-box;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  border-width: 2px;
-  background: #2624206b;
-  background-clip: content-box;
+  border-width: 1.5px;
+  background: rgba(19, 37, 74, .7);
+  background-clip: padding-box;
 }
 
 body {
@@ -173,6 +178,81 @@ header small {
 /* ── 알림창 ─────────────────────────────────── */
 /* A squared-off box held in the middle of the screen. Stretched along the top
    edge it fell outside a zoomed tree's view, so nobody read it. */
+/* Shown while a large book is drawn again. The circle turns by transform, which
+   the browser keeps animating even while the page itself is busy drawing. */
+.draw-wait {
+  position: fixed;
+  top: 18vh;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 61;
+  display: grid;
+  justify-items: center;
+  gap: 6px;
+  width: min(360px, calc(100vw - 32px));
+  margin: 0;
+  padding: 24px 28px 20px;
+  border: 1px solid #b7c7bc;
+  background: var(--paper-raised);
+  box-shadow: 0 20px 52px #26242033, 0 2px 8px #2624201a;
+  color: var(--green-deep);
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+}
+
+.draw-wait[hidden] {
+  display: none;
+}
+
+.draw-wait small {
+  color: var(--ink-faint);
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+/* Under the sheets of a large book while the later ones are still being made. */
+.book-progress {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  width: 680px;
+  margin: 26px 0 8px;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+.book-progress i {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+}
+
+@media print {
+  .book-progress {
+    display: none;
+  }
+}
+
+.draw-wait i {
+  width: 30px;
+  height: 30px;
+  margin-bottom: 6px;
+  border: 3px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+  will-change: transform;
+}
+
+@keyframes draw-wait-turn {
+  to { transform: rotate(360deg); }
+}
+
 #message {
   position: fixed;
   top: 18vh;
@@ -699,12 +779,40 @@ nav .active:hover {
   font-weight: 700;
 }
 
+/* 빈 목록 안내: 옛 한지 종이 그림 한 장(얼룩·닥섬유, 반복 없음)에 실선 테두리(2026-12-24 사장님). 점선 빈 칸 너머로 뒤 그림이 비쳐 오류처럼 보였습니다(2026-12-24 사장님). */
 .empty {
   padding: 56px 24px;
-  border: 1px dashed var(--line);
+  border: 1px solid #d9ccad;
   border-radius: var(--radius);
-  color: var(--ink-faint);
+  background: #f4eedd url("hanji.jpg") center / cover no-repeat;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 700;
   text-align: center;
+}
+
+/* 검색 결과 없음: 왼쪽 정렬, 검색어는 붉은 굵은 글씨, 아래에 다시 찾는 방법(네이버 검색 결과 없음 화면 참고). */
+.empty.search-empty {
+  padding: 32px 36px;
+  text-align: left;
+  font-weight: 400;
+}
+.search-empty p {
+  margin: 0 0 14px;
+  font-size: 19px;
+  font-weight: 600;
+}
+.search-empty strong {
+  color: var(--accent);
+  font-weight: 800;
+}
+.search-empty ul {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding-left: 20px;
+  color: var(--ink);
+  font-size: 15px;
 }
 
 /* ── 가족 관계 ──────────────────────────────────────── */
@@ -945,6 +1053,22 @@ footer {
   margin: 0;
 }
 
+/* A3를 고르면(인쇄 창의 용지) 같은 이름의 A3 종이를 씁니다. */
+@page book-sheet-a3 {
+  size: A3;
+  margin: 0;
+}
+
+@page tree-sheet-a3 {
+  size: A3 landscape;
+  margin: 0;
+}
+
+@page tree-sheet-tall-a3 {
+  size: A3 portrait;
+  margin: 0;
+}
+
 @media print {
   .book-facts {
     display: none;
@@ -975,4 +1099,13 @@ footer {
     display: block !important;
     padding: 0;
   }
+}
+
+/* 다른 보기에서 족보책으로 넘어올 때, 첫 장이 나오기 전까지 이전 화면 대신 보입니다. */
+.book-progress.book-waiting {
+  width: auto;
+  /* 바깥 여백(margin)은 화면 칸 밖으로 새어 칸이 66px 내려갔다 올라왔습니다. 안쪽 여백으로 둡니다. */
+  margin: 0;
+  padding: 80px 0;
+  font-size: 15px;
 }

@@ -18,6 +18,40 @@
       })
     : Promise.reject(Error('족보 주인에게 받은 공유 링크로 들어와 주십시오.'));
   view.catch(() => {});
+  // 족보 주인이 [공유 화면의 인쇄ㆍPDF 출력금지]를 켰으면 인쇄 단추를 감추고, 브라우저 인쇄(Ctrl+P)에는
+  // 안내 한 줄만 나오게 합니다(2026-12-23 손님 요청). 화면 캡처는 막을 수 없습니다.
+  view.then(book => {
+    if (book && book.print_locked) document.documentElement.classList.add('print-locked');
+  }, () => {});
+  // 이 링크를 처음 열 때만 족보 주인이 앱에서 정한 보기 설정(가계도 표시 항목·글자 크기·정렬·확대, 족보책 확대·
+  // 글자 크기 등)으로 시작해 앱과 같게 보입니다. 그 뒤로는 보는 사람이 바꾼 값을 그대로 둡니다(2026-12-24 사장님).
+  // app.js 가 이미 읽어 둔 값도 다시 넣습니다. 이 then 은 app.js 가 족보를 그리기 전에 돕니다.
+  const seenKey = 'jocbo.shareSeen.' + id;
+  let firstVisit = true;
+  try { firstVisit = !localStorage.getItem(seenKey); } catch {}
+  window.shareFirstVisit = firstVisit;
+  view.then(book => {
+    try { localStorage.setItem(seenKey, '1'); } catch {}
+    const prefs = book && book.view_prefs;
+    if (!firstVisit || !prefs) return;
+    try { for (const [key, value] of Object.entries(prefs)) localStorage.setItem(key, value); } catch {}
+    window.shareOwnerPrefs = true;
+    try {
+      if (prefs['jocbo.tree']) Object.assign(treeOptions, JSON.parse(prefs['jocbo.tree']));
+      if (prefs['jocbo.treeSizes']) Object.assign(treeSizes, JSON.parse(prefs['jocbo.treeSizes']));
+      if ('jocbo.treeAlign' in prefs) treeAlignLeft = prefs['jocbo.treeAlign'] === 'left';
+      if ('jocbo.noteBreaks' in prefs) noteBreaks = prefs['jocbo.noteBreaks'] !== '0';
+      if (prefs['jocbo.newLooks']) Object.assign(newLooks, JSON.parse(prefs['jocbo.newLooks']));
+      if (prefs['jocbo.textSteps']) Object.assign(textSteps, JSON.parse(prefs['jocbo.textSteps']));
+      // 한글·漢字 표기도 앱과 같게(2026-12-24 사장님).
+      const script = key => (prefs[key] === 'hangul' ? 'hangul' : 'hanja');
+      if ('jocbo.script' in prefs) scriptMode = script('jocbo.script');
+      if ('jocbo.headScript' in prefs) headScriptMode = script('jocbo.headScript');
+      if ('jocbo.sideScript' in prefs) sideScriptMode = script('jocbo.sideScript');
+      if ('jocbo.dialogScript' in prefs) dialogScriptMode = script('jocbo.dialogScript');
+      if (PEOPLE_SORTS.some(([key]) => key === prefs['jocbo.peopleSort'])) peopleSort = prefs['jocbo.peopleSort'];
+    } catch {}
+  }, () => {});
   const reply = (data, status = 200) =>
     new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json' } });
 
@@ -66,24 +100,27 @@
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-  // 들어오면 가계도부터 보여 줍니다.
+  // 들어오면 앱처럼 인물 목록부터 보여 줍니다(2026-12-24 사장님. 전에는 가계도부터).
   function treeFirst() {
     const workspace = document.getElementById('workspace');
     let shown = false;
     new MutationObserver(() => {
       if (!workspace.hidden && !shown) {
         shown = true;
-        document.querySelector('[data-view="tree"]')?.click();
-        // 휴대폰처럼 좁은 화면에서는 가계도 전체가 한 화면에 들어오게 맞춰 엽니다.
-        // 족보가 도착해 가계도가 다시 그려진 뒤에 맞춰야 하므로, 인물 카드가 생길 때까지 기다립니다.
-        if (window.innerWidth <= 640) {
-          const started = Date.now();
-          const fit = () => {
-            if (document.querySelector('.zoom-scroll [data-tree-person]')) {
-              setTimeout(() => document.querySelector('[data-zoom="fit"]')?.click(), 150);
-            } else if (Date.now() - started < 15000) setTimeout(fit, 100);
-          };
-          fit();
+        document.querySelector('[data-view="people"]')?.click();
+        // 휴대폰처럼 좁은 화면에서는 [가계도]를 처음 누를 때 가계도 전체가 한 화면에 들어오게 맞춰 엽니다.
+        // 가계도가 다 그려진 뒤에 맞춰야 하므로, 인물 카드가 생길 때까지 기다립니다.
+        const treeTab = document.querySelector('[data-view="tree"]');
+        if (treeTab && window.innerWidth <= 640) {
+          treeTab.addEventListener('click', () => {
+            const started = Date.now();
+            const fit = () => {
+              if (document.querySelector('.zoom-scroll [data-tree-person]')) {
+                setTimeout(() => document.querySelector('[data-zoom="fit"]')?.click(), 150);
+              } else if (Date.now() - started < 15000) setTimeout(fit, 100);
+            };
+            fit();
+          }, { once: true });
         }
       }
     }).observe(workspace, { attributes: true, attributeFilter: ['hidden'] });
@@ -92,7 +129,9 @@
   // 족보가 다 그려질 때까지는 "족보 여는 중" 만 보이고, 빈 화면 틀은 감춰 둡니다.
   function revealWhenDrawn() {
     const title = document.getElementById('bookTitle');
-    const shown = () => document.documentElement.classList.add('share-loaded');
+    // 글꼴이 다 오기를 1.5초까지 기다렸다가 보입니다. 바로 보이면 한글이 PC 글꼴로 먼저 나왔다가 바뀌어 보였습니다.
+    const shown = () => Promise.race([document.fonts.ready, new Promise(done => setTimeout(done, 1500))])
+      .then(() => document.documentElement.classList.add('share-loaded'));
     new MutationObserver((_, watcher) => { shown(); watcher.disconnect(); })
       .observe(title, { childList: true, characterData: true, subtree: true });
   }
@@ -108,6 +147,7 @@
     form.classList.add('share-ready');
     form.onsubmit = event => event.preventDefault();
     if (!id) {
+      document.documentElement.classList.add('share-failed');
       form.innerHTML = '<h2>공유 주소가 아닙니다</h2><p class="muted">족보 주인에게 받은 공유 링크로 들어와 주십시오.</p>';
       return;
     }
@@ -117,6 +157,7 @@
       if (title && book.title) title.innerHTML = `<em>${esc(book.title)}</em>`;
       // app.js 는 시작할 때 이미 enter() 를 불러 두었고, 그것이 위에서 받은 족보로 열립니다.
     } catch (err) {
+      document.documentElement.classList.add('share-failed');
       form.innerHTML = `<h2>열 수 없는 공유입니다</h2><p class="muted">${esc(err.message || '공유가 끝났거나 없는 주소입니다.')}</p>`;
     }
   }
@@ -124,13 +165,28 @@
   document.addEventListener('DOMContentLoaded', () => {
     // 공유 화면은 열 때마다 가계도의 표시 항목(세대·본관·생몰일·나이·사진·기록 등)을
     // 모두 켜고 시작합니다. 보는 사람이 그 자리에서 끌 수 있습니다. treeOptions 는 app.js 것.
-    for (const name of Object.keys(treeOptions)) treeOptions[name] = true;
+    // 족보 주인의 보기 설정이 먼저 왔으면 그것을 따릅니다.
+    // 처음 열 때 족보 주인 설정이 없으면(예전 앱) 표시 항목을 모두 켜고, 다시 열 때는 보는 사람이 고른 그대로.
+    if (window.shareFirstVisit && !window.shareOwnerPrefs) for (const name of Object.keys(treeOptions)) treeOptions[name] = true;
     const header = document.querySelector('header > div');
     if (header) header.insertAdjacentHTML('beforeend', '<span class="share-badge">가족 공유 · 보기 전용</span>');
     // 맨 아래에 이 가계도를 만든 프로그램을 한 줄로 알립니다. 족보 화면을 가리지 않도록
     // 기존 맺음말 줄에만 붙입니다.
     const footer = document.querySelector('body > footer');
-    if (footer) footer.insertAdjacentHTML('beforeend', '<span class="share-made">이 가계도는 Windows 족보 프로그램 <a href="/" target="_blank" rel="noopener">우리의 족보</a>로 만들었습니다. 인물 20명까지 무료로 쓸 수 있습니다.</span>');
+    // 족보 주인이 [공유 화면에 관리자 연락처 표시]를 켰으면 하단 오른쪽에 적은 칸만 한 줄씩(2026-12-19 손님 요청).
+    // 좁은 화면에서는 가운데 글 아래로 내려옵니다(share.css).
+    view.then(book => {
+      const contact = book && book.contact;
+      if (!footer || !contact) return;
+      const email = /^[^\s@]+@[^\s@]+$/.test(contact.email || '') ? contact.email : '';
+      const lines = [contact.name && `족보 관리자 : ${esc(contact.name)}`, contact.phone && esc(contact.phone),
+        email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : contact.email && esc(contact.email)].filter(Boolean);
+      if (lines.length) footer.insertAdjacentHTML('beforeend', `<span class="share-contact">${lines.map(line => `<span>${line}</span>`).join('')}</span>`);
+    }, () => {});
+    if (footer) footer.insertAdjacentHTML('beforeend', '<span class="share-made">이 가계도는 Windows 족보 프로그램 <a href="/" target="_blank" rel="noopener">우리의 족보(jocbo.pages.dev)</a>로 만들었습니다. 인물 20명까지 무료로 쓸 수 있습니다.</span>');
+    // 족보책 편집 줄은 보이되 누를 수 없게 합니다. 공유 서버는 고친 것을 저장하지 않아, 누르면 편집하다가 저장할 때
+    // 오류 안내만 받았습니다(2026-12-24 사장님). inert 는 마우스·키보드를 모두 막고, app.js 가 단추를 켜고 꺼도 그대로입니다.
+    document.getElementById('bookEdit')?.setAttribute('inert', '');
     treeFirst();
     revealWhenDrawn();
     openShare();

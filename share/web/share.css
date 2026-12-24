@@ -30,8 +30,18 @@
 .share-mode #noteHanja,
 .share-mode .note-hint,
 .share-mode #pendingFile,
-.share-mode .person-files-list .field-hint {
+.share-mode .person-files-list .field-hint,
+/* 인물 창 가족 칸의 관계 삭제 [×]와 그 안내·묻는 글: 공유는 보기 전용(2026-12-24 사장님: 공유에서 [×]가 눌려 지워진 표시가 됨). */
+.share-mode .family-cut,
+.share-mode .family-warn,
+.share-mode .family-ask,
+.share-mode .family-none {
   display: none !important;
+}
+
+/* 족보책 편집 줄은 흐리게 두어 누를 수 없는 것을 보입니다(share.js 가 inert 로 막음). */
+.share-mode #bookEdit {
+  opacity: .45;
 }
 
 /* 보기 전용 기록 칸에는 입력 예시를 띄우지 않습니다. */
@@ -46,6 +56,45 @@
 
 /* "여는 중" 으로 바뀌기 전의 로그인 칸은 보이지 않게 둡니다. */
 .share-mode #authForm:not(.share-ready) > * {
+  visibility: hidden;
+}
+
+/* 열 때는 첫 화면(소개 글·로그인 칸)을 아예 내놓지 않고, 족보를 다 그릴 때까지 "족보 여는 중…" 한 줄만
+   같은 자리에 둡니다. 전에는 로그인 첫 화면 → 소개 글 → 빈 바탕 → 족보로 네 번 바뀌어 깜빡였습니다
+   (2026-12-24 사장님). 열 수 없는 공유일 때(share-failed)만 첫 화면 칸에 까닭을 보입니다. */
+.share-opening {
+  display: none;
+}
+
+.share-mode:not(.share-loaded):not(.share-failed) .share-opening {
+  position: fixed;
+  z-index: 5;
+  top: 42%;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 15px;
+}
+
+.share-opening i {
+  width: 18px;
+  height: 18px;
+  border: 2px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+}
+
+.share-mode:not(.share-failed) #auth {
+  display: none !important;
+}
+
+.share-mode:not(.share-loaded):not(.share-failed) body > footer {
   visibility: hidden;
 }
 
@@ -69,6 +118,44 @@
   color: #e9d6aa;
 }
 
+/* 관리자 연락처: 하단 오른쪽 끝에 세 줄. 하단 높이는 그대로입니다. */
+.share-mode body > footer {
+  position: relative;
+}
+
+.share-contact {
+  position: absolute;
+  top: 50%;
+  right: 28px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+  transform: translateY(-50%);
+  color: #c4cde0;
+  font-size: 13px;
+  line-height: 1.5;
+  text-align: right;
+}
+
+.share-contact a {
+  color: #e9d6aa;
+}
+
+/* 가운데 글과 겹칠 만큼 좁으면 가운데 글 아래로 내려 한 줄로. */
+@media (max-width: 1240px) {
+  .share-contact {
+    position: static;
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 10px;
+    margin-top: 6px;
+    transform: none;
+    text-align: center;
+  }
+}
+
 .share-error:empty {
   display: none;
 }
@@ -81,3 +168,55 @@
 .share-mode:not(.share-loaded) #workspace {
   visibility: hidden;
 }
+
+/* 족보 주인이 인쇄·PDF를 막았을 때: 인쇄 단추와 인쇄 창을 감추고, 브라우저 인쇄에는 안내 한 줄만 찍습니다. */
+.print-locked #print,
+.print-locked #printTree,
+.print-locked [data-family-print],
+.print-locked [data-zoom-print],
+.print-locked #printLayer {
+  display: none !important;
+}
+
+@media print {
+  .print-locked,
+  .print-locked body {
+    background: #fff !important;
+  }
+
+  .print-locked body > *,
+  .print-locked body::after {
+    display: none !important;
+  }
+
+  .print-locked body::before {
+    content: "이 족보는 관리자가 인쇄를 막아 두었습니다.";
+    position: static;
+    background: none;
+    display: block !important;
+    margin: 40mm 0 0;
+    font: 600 16pt sans-serif;
+    text-align: center;
+  }
+}
+
+/* 휴대폰 공유 화면: 탭 아래 한 줄에 손가락으로 하기 어려운 보기 기능만(왼쪽)과 [한글로 보기](오른쪽 끝)를 둡니다.
+   확대·축소는 휴대폰의 두 손가락으로 하므로 [−][+]는 뺍니다. 가계도·족보책은 [맞추기],
+   인물 목록은 정렬 고르는 칸. 누를 수 없는 족보책 편집 줄, 가계도 표시 항목, 100%·전체 화면·인쇄 단추는 숨깁니다(2026-12-24 사장님).
+   컴퓨터 화면은 그대로입니다. */
+@media (max-width: 700px) {
+  .share-mode .view-bar { position: relative; flex-wrap: wrap; align-items: center; row-gap: 8px; }
+  .share-mode .view-bar > nav { flex: 1 1 100%; }
+  .share-mode .view-bar > #bookEdit { display: none !important; }
+  .share-mode .view-bar > #viewTools { display: flex !important; order: 1; flex: 0 0 auto; width: auto !important; min-width: 0 !important; max-width: none; margin: 0; }
+  .share-mode #viewTools .zoom-bar { display: flex; width: auto !important; gap: 6px; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+  .share-mode #viewTools .zoom-bar > :not([data-zoom="fit"]) { display: none !important; }
+  .share-mode .view-bar button.secondary { height: 34px; padding: 0 12px; font-size: 14px; }
+  .share-mode .view-bar > button.secondary { order: 3; margin-left: auto; }
+  .share-mode .view-bar > #treeOptions { display: none !important; }
+  .share-mode .view-bar > #peopleTools { order: 1; flex: 0 1 auto; min-height: 0; margin: 0; padding: 0; border: 0; background: none; box-shadow: none; }
+  .share-mode #peopleTools > strong,
+  .share-mode #peopleTools .people-sort { display: none; }
+  .share-mode #peopleTools .people-sort-pick { display: block; width: auto; height: 34px; margin: 0; padding: 0 30px 0 12px; font-size: 15px; line-height: 32px; }
+}
+

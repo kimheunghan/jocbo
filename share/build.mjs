@@ -31,6 +31,13 @@ page = page
   .replace(app, `<script src="/share.js?v=${stamp('share.js')}" defer></script>${app}`);
 // 공유 화면은 검색에 싣지 않습니다(robots.txt 로도 막지만, 링크가 밖에 걸려도 색인되지 않게).
 page = page.replace('<head>', '<head><meta name="robots" content="noindex, nofollow">');
+// 공유 화면 표시(share-mode)는 첫 그림부터 붙어 있어야 합니다. share.js 가 붙이면 그 전에 로그인 첫 화면이
+// 잠깐 보였습니다. 족보를 다 그릴 때까지는 "족보 여는 중…" 한 줄만 같은 자리에 보입니다(2026-12-24 사장님: 열 때 깜빡임).
+if (!page.includes('<html lang="ko"')) throw new Error('index.html 의 <html> 자리를 찾지 못했습니다.');
+page = page
+  .replace('<html lang="ko"', '<html lang="ko" class="share-mode"')
+  .replace('<body>', '<body><p class="share-opening" role="status"><i aria-hidden="true"></i>족보 여는 중…</p>');
+if (!page.includes('class="share-opening"')) throw new Error('index.html 의 <body> 자리를 찾지 못했습니다.');
 writeFileSync(join(dist, 'app.html'), page);
 renameSync(join(dist, 'landing.html'), join(dist, 'index.html'));
 // Cloudflare Pages 는 netlify.toml 을 읽지 않으므로 같은 규칙을 _redirects 로도 둡니다.

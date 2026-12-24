@@ -371,6 +371,17 @@ button.busy {
   font-size: 12px;
 }
 
+/* 이 인물 중심 보기의 [전체 보기]: 흐린 작은 단추라 잘 안 보였음(2026-12-25 사장님). 채운 단추로. */
+.search-notice button.tree-focus-off {
+  padding: 7px 18px;
+  font-size: 14px;
+  font-weight: 700;
+  color: #fff;
+  background: var(--navy, #13254a);
+  border: 1px solid var(--navy, #13254a);
+}
+.search-notice button.tree-focus-off:hover { background: #0c1a38; }
+
 .tree-options {
   display: flex;
   flex-wrap: wrap;
@@ -383,13 +394,318 @@ button.busy {
   background: #fff;
 }
 
+/* 긴 목록의 쪽 넘기기: 몇 개 중 몇째부터인지, 이전 · 쪽 번호 · 다음, 한 쪽에 보일 수. */
+.pager {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px 18px;
+  margin: 16px 0;
+  /* 뒤 배경 그림 위에서도 읽히게 진한 글자로. */
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.pager-pages { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+
+.pager-pages button {
+  min-width: 36px;
+  padding: 6px 10px;
+}
+
+.pager-pages .pager-now {
+  /* 앱의 기본 단추색(저장 단추와 같음)으로, 눌리지 않는 지금 쪽. */
+  opacity: 1;
+  cursor: default;
+}
+
+.pager-gap { padding: 0 2px; }
+
+.pager-size {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.pager-size select { width: auto; margin: 0; padding: 5px 28px 5px 9px; }
+
+/* 가린 글 칸(API 키): 눈 단추로 보이기 전까지 점으로. */
+.secret-field:not(.secret-shown) { -webkit-text-security: disc; }
+
+/* 이름으로 찾아 고르는 칸: 후보는 칸 바로 아래에 펼쳐집니다(창을 새로 띄우지 않음). */
+.person-picker { position: relative; margin-top: 6px; }
+.person-picker .picker-input { width: 100%; margin: 0; }
+
+.picker-list {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 320px;
+  margin: 0;
+  padding: 4px;
+  overflow: auto;
+  list-style: none;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper-raised);
+  box-shadow: var(--shadow-lift);
+}
+
+.picker-list li[data-id] {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.picker-list li[data-id] small { color: var(--ink-soft); font-size: 12px; }
+.picker-list li[data-id]:hover,
+.picker-list li[aria-selected="true"] { background: var(--green-wash); }
+.picker-list .picker-more { padding: 7px 10px; color: var(--ink-soft); font-size: 12px; }
+
+/* 족보 선택: 기본 목록 칸과 같은 모양으로 앱이 그리는 목록(app.js openBookPick). */
+.book-pick { position: relative; }
+#bookPick {
+  position: relative;
+  display: block;
+  width: 100%;
+  margin-top: 6px;
+  padding: 10px 34px 10px 12px;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font: 15px/1.5 var(--sans);
+  text-align: left;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#bookPick span { display: block; overflow: hidden; text-overflow: ellipsis; }
+#bookPick::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  right: 14px;
+  width: 7px;
+  height: 7px;
+  margin-top: -6px;
+  border-right: 2px solid var(--ink);
+  border-bottom: 2px solid var(--ink);
+  transform: rotate(45deg);
+}
+#bookPick:hover { border-color: var(--line); background: #fff; }
+#bookPick:focus-visible,
+#bookPick[aria-expanded="true"] {
+  border-color: var(--green);
+  outline: 0;
+  box-shadow: 0 0 0 3px #2f5d4a22;
+}
+#bookPickList { color: var(--ink); font-size: 15px; font-weight: 400; }
+/* 오른쪽 마우스로 여는 작은 메뉴. */
+.book-menu {
+  position: fixed;
+  z-index: 60;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 8px 24px #1b223333;
+}
+#bookMenuDelete {
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--accent);
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+}
+#bookMenuDelete:hover,
+#bookMenuDelete:focus-visible { background: var(--accent-wash); color: var(--accent); outline: 0; }
+/* 인물 오른쪽 단추 메뉴(가계도·인물 목록). 족보 메뉴와 같은 모양. */
+.person-menu { z-index: 70; min-width: 180px; }
+.person-menu button {
+  display: block;
+  width: 100%;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  white-space: nowrap;
+  box-shadow: none;
+}
+.person-menu button:hover:not(:disabled),
+.person-menu button:focus-visible { background: var(--accent-wash); color: var(--accent); outline: 0; }
+.person-menu button:disabled { color: #9a948a; cursor: default; }
+.person-menu button[data-person-act="delete"] { color: var(--accent); }
+.person-menu hr { margin: 4px 6px; border: 0; border-top: 1px solid var(--line); }
+/* 선택한 족보 정보: [수정]을 누르기 전에는 읽기만(app.js setBookInfoEditing). */
+#bookInfoForm:not(.editing) input,
+#bookInfoForm:not(.editing) textarea { background: #f7f5ef; }
+#bookInfoForm:not(.editing) ::placeholder { color: transparent; }
+#bookInfoForm:not(.editing) [data-hanja-field] { display: none; }
+/* 제목은 왼쪽, [한글로 보기]와 [수정]은 오른쪽에 나란히. */
+#workspace > aside #bookInfoForm .form-head h3 { margin-right: auto; }
+#workspace > aside #bookInfoForm .form-head #bookInfoEdit { margin-left: -4px; }
+/* [기본정보 저장] [취소] [이 족보 지우기]를 한 줄에. */
+.book-info-actions { display: flex; flex-wrap: nowrap; gap: 5px; }
+.book-info-actions button { flex: 0 1 auto; min-width: 0; width: auto; padding-left: 8px; padding-right: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.book-info-actions button:first-child { flex: 1; }
+
+/* 인물 검색 제목 옆 괄호: ?와 *의 뜻과 예. */
+.search-hint { margin-left: 4px; color: var(--ink-soft); font-weight: 400; }
+/* 인물 검색 칸 오른쪽 [검색]. */
+.search-control { display: flex; gap: 7px; margin-top: 6px; }
+.search-control input { flex: 1; min-width: 0; margin: 0; }
+.toolbar .search-control button { flex: none; }
+
+/* 제목과 고르는 항목 사이, [글자 크기] 앞에 세로 구분선(2026-12-21 사장님: 글자가 작고 구분선도 없음). */
 .tree-options strong {
+  padding-right: 16px;
+  border-right: 1px solid #c9cfc7;
   color: var(--green);
-  font-size: 11px;
-  letter-spacing: 2px;
+  font-size: 15px;
+  line-height: 24px;
 }
 
 .tree-options label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+/* 글자 크기: 표시 항목의 체크 칸과 헷갈리지 않게 오른쪽 끝에 떼어 놓은 단추. 누르면 항목마다 [−][+]가 나옵니다. */
+.tree-size { position: relative; margin: -6px 0 -6px auto; padding-left: 16px; }
+.tree-size::before { content: ""; position: absolute; top: 3px; bottom: 3px; left: 0; border-left: 1px solid #c9cfc7; }
+.tree-size summary { display: flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid #d5d9d3; border-radius: 6px; background: #fff; font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; list-style: none; }
+.tree-size summary::-webkit-details-marker { display: none; }
+.tree-size summary::after { content: "▾"; color: #6d776f; }
+.tree-size summary:hover { background: #f0f3ef; }
+/* 열려 있는 동안은 [가계도 보기] 단추와 같은 남색(2026-12-20 사장님: 누르고 또 누를 때 색으로 알아보게). */
+.tree-size[open] summary { border-color: var(--navy, #13254a); background: var(--navy, #13254a); color: #fff; }
+.tree-size[open] summary::after { content: "▴"; color: #fff; }
+.tree-size-list { position: absolute; z-index: 30; top: 34px; right: 0; display: grid; gap: 4px; padding: 10px 12px; border: 1px solid #c9cfc7; border-radius: 8px; background: #fff; box-shadow: 0 14px 36px #26242033; white-space: nowrap; }
+.tree-size-head { padding-bottom: 5px; border-bottom: 1px solid #e3e6e1; color: var(--green); font-size: 14px; font-weight: 700; }
+.tree-size-row + .tree-size-head { margin-top: 8px; padding-top: 10px; border-top: 1px solid #c9cfc7; }
+.tree-size-row { display: flex; align-items: center; gap: 5px; }
+.tree-size-row b { flex: 1; min-width: 108px; font-size: 15px; font-weight: 600; }
+.tree-size-row i { width: 34px; font-size: 14px; font-style: normal; font-weight: 700; text-align: center; }
+.tree-size-row.off b, .tree-size-row.off i { opacity: .45; }
+.tree-size-row.all { margin: 6px -12px -10px; padding: 10px 12px; border-top: 1px solid #b9c7df; border-radius: 0 0 7px 7px; background: var(--green-wash, #e6edf9); }
+.tree-size-row.all b { color: var(--green); font-size: 16px; font-weight: 800; }
+.tree-size button { width: 30px; height: 30px; padding: 0; border: 1px solid #d5d9d3; border-radius: 6px; background: #fff; color: var(--ink); font-size: 15px; line-height: 1; }
+.tree-size button:hover:not([disabled]) { background: #f0f3ef; }
+.tree-size button[disabled], .tree-size button[disabled]:hover { background: #fff; color: var(--ink); opacity: .35; cursor: default; }
+
+.tree-options input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+  accent-color: var(--green);
+}
+
+/* 글자 편집 줄: 탭 줄 바로 아래에 붙어 있어 족보책을 내려도 늘 손이 닿습니다. 한 줄에 모두 놓습니다. */
+.book-edit {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 6px;
+  padding: 5px 8px;
+  container-type: inline-size;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.book-edit[hidden],
+.book-edit [hidden] {
+  display: none;
+}
+
+.book-edit button {
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+  font-size: 13px;
+  /* 켜고 끌 때 색이 서서히 바뀌며 어른거리지 않게 합니다. */
+  transition: none;
+}
+
+.book-edit button:hover:not(:disabled):not([aria-pressed="true"]) {
+  background: #f3efe4;
+  color: inherit;
+}
+
+.book-edit button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.book-edit.locked label,
+.book-edit.locked input {
+  cursor: default;
+}
+
+/* 잠긴 단추는 마우스를 올려도 색이 바뀌지 않습니다. */
+.book-edit button:disabled:not([aria-pressed="true"]):hover {
+  background: #fff;
+  color: inherit;
+}
+
+.book-edit button[aria-pressed="true"] {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+}
+
+/* [− 크기 +]: 이름을 가운데 둔 한 덩어리. */
+.edit-step {
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.book-edit .edit-step button {
+  min-width: 27px;
+  padding: 4px 6px;
+  border: 0;
+}
+
+.edit-bar {
+  align-self: stretch;
+  width: 1px;
+  margin: 2px 3px;
+  background: var(--line);
+}
+
+.book-edit label {
   display: flex;
   align-items: center;
   gap: 5px;
@@ -398,11 +714,219 @@ button.busy {
   cursor: pointer;
 }
 
-.tree-options input {
+.book-edit input {
   width: auto;
   margin: 0;
   padding: 0;
   accent-color: var(--green);
+}
+
+/* 글자 크기를 숫자로 적는 칸. 높이는 옆 단추와 같습니다. */
+.edit-size {
+  display: flex;
+  gap: 4px;
+}
+
+.book-edit #styleSize {
+  align-self: stretch;
+  width: 50px;
+  min-height: 0;
+  padding: 0 4px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+  text-align: center;
+}
+
+.book-edit #styleSize:disabled {
+  opacity: 0.45;
+}
+
+/* 자리가 넉넉하면 단추와 글자를 키워 오른쪽까지 고르게 씁니다(2026-12-17 사장님: 오른쪽이 많이 빔). */
+@container (min-width: 1240px) {
+  .book-edit button,
+  .book-edit label,
+  .edit-size,
+  .edit-step {
+    font-size: 14px;
+  }
+
+  .book-edit button {
+    padding: 6px 11px;
+  }
+
+  .book-edit .edit-step button {
+    min-width: 30px;
+    padding: 6px 8px;
+  }
+}
+
+/* [편집하기]와 [저장] [취소]는 같은 자리, 같은 너비라 눌러도 다른 단추가 움직이지 않습니다. */
+.edit-slot,
+.edit-save {
+  display: flex;
+  gap: 5px;
+}
+
+.edit-slot {
+  width: 106px;
+}
+
+.edit-save,
+.book-edit .edit-slot button {
+  flex: 1;
+  padding-right: 0;
+  padding-left: 0;
+}
+
+/* [편집하기]를 누르기 전: 편집 단추는 흐리게 잠겨 있습니다. */
+.book-edit.locked .edit-step,
+.book-edit.locked #noteBreaks:not(:checked) {
+  opacity: 0.45;
+}
+
+/* 잠겨 있어도 체크가 켜져 있는 것은 뚜렷이 보입니다(흐리면 꺼진 것처럼 보임, 2026-12-18 사장님). */
+.book-edit.locked label {
+  color: rgb(84 91 86 / 60%);
+}
+
+.book-edit.locked #noteBreaks:checked {
+  appearance: none;
+  width: 13px;
+  height: 13px;
+  border-radius: 2px;
+  background: var(--green) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 13 13'%3E%3Cpath d='M2.8 6.8l2.6 2.6 4.9-5.4' fill='none' stroke='%23fff' stroke-width='1.9'/%3E%3C/svg%3E") center / 100% no-repeat;
+}
+
+.book-edit.locked .edit-step button:disabled {
+  opacity: 1;
+}
+
+.book-edit #styleEdit,
+.book-edit #styleSave,
+.book-edit #bookStyleReset {
+  border-color: var(--green);
+  background: var(--green);
+  color: #fff;
+}
+
+/* 괄호 설명까지 한 줄에 들지 않으면 설명은 마우스를 올렸을 때 보입니다. */
+@container (max-width: 820px) {
+  .edit-hint {
+    display: none;
+  }
+}
+
+/* 창이 좁거나 왼쪽 칸을 넓혀 두면 글자와 여백을 줄여 한 줄을 지킵니다. */
+@container (max-width: 1080px) {
+  .book-edit button,
+  .book-edit label,
+  .edit-size,
+  .edit-step {
+    font-size: 12px;
+  }
+
+  .book-edit #styleSize {
+    width: 42px;
+    padding: 0 2px;
+  }
+
+  .book-edit button {
+    padding: 4px 5px;
+  }
+
+  .book-edit .edit-step button {
+    min-width: 20px;
+    padding: 4px 3px;
+  }
+
+  .book-edit .edit-bar {
+    margin: 2px -2px;
+  }
+
+  .book-edit label {
+    gap: 3px;
+  }
+}
+
+@container (max-width: 810px) {
+  .book-edit button,
+  .book-edit label,
+  .edit-size,
+  .edit-step {
+    font-size: 11px;
+  }
+
+  .edit-size {
+    gap: 2px;
+  }
+
+  .book-edit #styleSize {
+    width: 36px;
+    padding: 0 1px;
+  }
+
+  .book-edit button {
+    padding: 4px 4px;
+  }
+
+  .book-edit .edit-step button {
+    min-width: 16px;
+    padding: 4px 1px;
+  }
+
+  .edit-slot {
+    width: 80px;
+  }
+}
+
+/* 세로쓰기의 커서: 글자 줄 너비만 한 가로 막대가 글자 사이에서 깜박입니다. */
+.book-caret {
+  position: fixed;
+  z-index: 42;
+  height: 2px;
+  background: #111;
+  pointer-events: none;
+  animation: book-caret 1.06s steps(1) infinite;
+}
+
+.book-caret[hidden] {
+  display: none;
+}
+
+@keyframes book-caret {
+  0% { opacity: 1; }
+  55% { opacity: 0; }
+}
+
+@media print {
+  .book-caret {
+    display: none;
+  }
+}
+
+body.view-full > .book-edit {
+  container-type: normal;
+  position: fixed;
+  z-index: 41;
+  top: 60px;
+  left: 50%;
+  flex-wrap: nowrap;
+  transform: translateX(-50%);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 12%);
+  white-space: nowrap;
+}
+
+body.view-full.book-editing .zoom-scroll {
+  padding-top: 112px;
+}
+
+@media print {
+  .book-edit {
+    display: none;
+  }
 }
 
 /* The sizer is the scrollable box; the body inside it is what gets scaled. */
@@ -437,6 +961,8 @@ button.busy {
   color: var(--ink-soft);
   font-size: 13px;
   text-align: center;
+  /* 숫자 폭을 같게 해, 배율이 100% → 125% 로 바뀔 때 옆 단추가 1px 밀리지 않게(2026-12-23 사장님: 깜빡임). */
+  font-variant-numeric: tabular-nums;
 }
 
 .zoom-bar small {
@@ -471,10 +997,10 @@ button.busy {
   -webkit-user-drag: none;
 }
 
+/* 끄는 동안은 포인터를 이 틀이 잡고 있어 글자 위에서도 이 커서가 보입니다. 커서나 user-select를 책의 글자마다 바꾸면
+   큰 족보에서 끌 때마다 멈칫합니다(2026-12-18 사장님). 글자 선택은 app.js가 막습니다. */
 .zoom-scroll.panning {
   cursor: grabbing;
-  /* Only while a drag is actually under way. */
-  user-select: none;
 }
 
 /* The hairline under the view; the grab area is wider than what is drawn, as
@@ -577,7 +1103,7 @@ body.view-full .zoom-bar .zoom-script {
 
 .level-label {
   fill: #6d776f;
-  font-size: 12px;
+  font-size: calc(12px + var(--tree-level, 0px));
   font-weight: 700;
 }
 
@@ -626,7 +1152,7 @@ body.view-full .zoom-bar .zoom-script {
 }
 
 .tree-card strong {
-  font-size: 16px;
+  font-size: calc(16px + var(--tree-name, 0px));
   line-height: 1.3;
 }
 
@@ -644,11 +1170,11 @@ body.view-full .zoom-bar .zoom-script {
 .tree-card small {
   display: -webkit-box;
   -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  -webkit-line-clamp: var(--tree-note-lines, 2);
   overflow: hidden;
   margin-top: 2px;
   color: #6d776f;
-  font-size: 11px;
+  font-size: calc(11px + var(--tree-note, 0px));
   line-height: 1.35;
   text-align: left;
 }
@@ -686,6 +1212,20 @@ body.view-full .zoom-bar .zoom-script {
   opacity: 1;
 }
 
+.move-ghost { position: absolute; z-index: 26; box-sizing: border-box; border: 3.5px dashed #e07b00; border-radius: 12px; background: rgba(224, 123, 0, .08); pointer-events: none; transition: left 1.2s ease-in-out, top 1.2s ease-in-out; }
+.move-trail { position: absolute; z-index: 25; overflow: visible; pointer-events: none; }
+.move-trail line { stroke: #e07b00; stroke-width: 3; stroke-dasharray: 9 7; }
+.tree-node.move-arriving { opacity: .25; }
+.tree-node.moved-mark .tree-card, .tree-node.pick-ready .tree-card { outline: 3.5px dashed #e07b00; outline-offset: 4px; }
+.sibling-picking .tree-node .tree-card { cursor: pointer; }
+.pick-line { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 27; overflow: visible; pointer-events: none; }
+.pick-line line { stroke: #e07b00; stroke-width: 3.5; stroke-dasharray: 10 7; }
+/* 점선이 나오는 [+]에만 붉은 테두리: 마우스를 올릴 때와 점선이 나온 동안(2026-12-24 사장님). */
+.tree-node.pick-ready .tree-add:hover, .tree-add.pick-from { opacity: 1; border-color: var(--green); border-style: solid; background: var(--green); color: #fff; box-shadow: 0 0 0 3px #fff, 0 0 0 7px #d32f2f; z-index: 28; }
+.tree-node.pick-hover .tree-card, .tree-node.pick-parent .tree-card { outline: 3.5px solid #e07b00; outline-offset: 3px; }
+.pick-slot { position: absolute; z-index: 28; box-sizing: border-box; min-height: 0; padding: 0; border: 3px dashed #e07b00; border-radius: 10px; background: rgba(255, 244, 228, .92); color: #b35c00; font-size: 18px; font-weight: 800; cursor: pointer; }
+.pick-slot:hover { border-style: solid; background: #ffe2b8; }
+
 .tree-add.off {
   border-style: dashed;
   color: var(--ink-faint);
@@ -714,6 +1254,78 @@ body.view-full .zoom-bar .zoom-script {
   left: -13px;
   translate: 0 -50%;
 }
+
+/* 형제순서 바꾸기: [글자 크기] 오른쪽 단추, 켠 동안의 카드 표시, 들어갈 자리와 아래 안내. */
+.tree-options .sibling-button { position: relative; min-height: 0; height: 30px; margin: -6px 0 -6px 6px; padding: 0 7px; border: 1px solid var(--line-soft); border-radius: 8px; background: #efe4cc; color: var(--ink); font-size: 15px; line-height: 17px; font-weight: 700; white-space: nowrap; }
+.tree-options .sibling-button::before { content: ''; position: absolute; left: -10px; top: 3px; bottom: 3px; width: 1px; background: var(--line); }
+.tree-options .sibling-button:hover { border-color: var(--navy); background: #efe4cc; color: var(--ink); }
+.tree-options .sibling-button[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
+.tree-options .sibling-wrap { position: relative; display: flex; }
+/* 점선박스 안내: 켠 동안에만 단추 바로 밑에 남색 말풍선으로 또렷하게 띄웁니다(2026-12-23 사장님: 작고 흐려 눈에 안 띔). */
+.tree-options .sibling-how { display: none; position: absolute; z-index: 20; top: calc(100% + 7px); left: 6px; align-items: center; padding: 2px 9px; border: 1px solid #d0a53c; border-radius: 6px; background: #fff6d6; color: var(--ink); font-size: 13px; font-weight: 700; white-space: nowrap; box-shadow: 0 4px 12px rgba(20, 30, 60, .25); pointer-events: none; }
+.tree-options .sibling-how::before { content: ""; position: absolute; top: -5px; left: 18px; width: 8px; height: 8px; border-top: 1px solid #d0a53c; border-left: 1px solid #d0a53c; background: #fff6d6; transform: rotate(45deg); }
+.tree-options .sibling-button[aria-pressed="true"] + .sibling-how { display: flex; }
+.sibling-how i { width: 14px; height: 10px; margin: 0 5px 0 0; border: 2px dashed #e07b00; border-radius: 2px; }
+/* 정렬 스위치 "정렬 [가운데|왼쪽]": [형제순서 바꾸기] 안내 오른쪽, 구분선 뒤. 남색 알이 고른 쪽 글자 밑으로 미끄러지고,
+   고르지 않은 쪽도 보통 글자색이라 꺼진 것처럼 보이지 않습니다(2026-12-23 사장님: 회색 처리하지 말 것). */
+.tree-options .align-switch { position: relative; display: flex; align-items: center; gap: 5px; min-height: 0; height: 30px; margin: -6px 0 -6px 12px; padding: 0 5px 0 7px; border: 1px solid var(--line-soft); border-radius: 8px; background: #efe4cc; color: var(--ink); font-size: 15px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.tree-options .align-switch::before { content: ''; position: absolute; left: -10px; top: 3px; bottom: 3px; width: 1px; background: var(--line); }
+.tree-options .align-switch:hover { border-color: var(--navy); background: #efe4cc; }
+.align-switch span { margin-right: 1px; font-size: 15px; font-weight: 700; color: var(--ink); }
+.align-switch i { position: relative; display: grid; grid-template-columns: 1fr 1fr; flex: none; box-sizing: border-box; height: 24px; padding: 2px; border: 1px solid #bda97f; border-radius: 99px; background: #fbf3dc; }
+.align-switch i::before { content: ''; position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 99px; background: var(--navy); transition: left .15s; }
+.align-switch[aria-checked="true"] i::before { left: 50%; }
+.align-switch b { position: relative; display: flex; align-items: center; justify-content: center; width: 48px; padding: 0 0 2.2px; font-style: normal; font-size: 13px; line-height: 1; font-weight: 700; color: var(--ink); text-align: center; transition: color .15s; }
+.align-switch[aria-checked="false"] b:first-of-type, .align-switch[aria-checked="true"] b:last-of-type { color: #fff; }
+/* 한 줄에 들어가게 칸 사이를 좁힙니다. */
+#treeOptions { flex: 1 1 100%; column-gap: 5px; min-height: 38.1px; margin: 0; padding: 5px 8px; border-radius: 8px; }
+/* 족보책 편집 줄처럼 위 보기 줄 안 둘째 줄에, 같은 높이(위아래 5px)로 둡니다(2026-12-23 사장님). */
+#treeOptions .tree-size, #treeOptions .sibling-button, #treeOptions .align-switch { margin-top: 0; margin-bottom: 0; }
+#treeOptions .tree-size summary, #treeOptions .sibling-button, #treeOptions .align-switch { height: 26px; }
+#treeOptions .align-switch i { height: 22px; }
+/* 글자는 족보책 편집 줄과 같게: 13px, 단추·칸 이름 600(2026-12-23 사장님: 족보책 기준으로). */
+#treeOptions > strong { font-size: 13px; line-height: 26px; }
+#treeOptions > label { font-size: 13px; font-weight: 600; }
+#treeOptions .tree-size summary, #treeOptions .sibling-button, #treeOptions .align-switch, #treeOptions .align-switch span { font-size: 13px; font-weight: 600; }
+#treeOptions .align-switch b { font-size: 13px; font-weight: 600; }
+/* 족보책 편집 줄처럼 줄이 1240px보다 넓으면 14px로 키웁니다. */
+#treeOptions { container-type: inline-size; }
+@container (min-width: 1240px) { #treeOptions > strong, #treeOptions > label, #treeOptions .tree-size summary, #treeOptions .sibling-button, #treeOptions .align-switch span { font-size: 14px; } }
+#treeOptions > strong { padding-right: 8px; }
+#treeOptions > label { gap: 3px; }
+/* 고르는 칸 사이는 조금 띄웁니다(2026-12-23 사장님: 사이사이 약간 공백이 있는 게 나음). */
+#treeOptions > label + label { margin-left: 5px; }
+#treeOptions > label input { margin: 0; }
+#treeOptions .tree-size { padding-left: 8px; }
+#treeOptions .tree-size summary { gap: 4px; padding: 0 7px; background: #efe4cc; }
+#treeOptions .tree-size summary:hover { border-color: var(--navy); background: #efe4cc; }
+#treeOptions .tree-size[open] summary { border-color: var(--navy); background: var(--navy); }
+/* 구분선은 족보책 편집 줄처럼 모두 단추 높이보다 위아래 2px 짧게, 같은 색으로(2026-12-23 사장님). */
+#treeOptions > strong { line-height: 26px; border-right-color: var(--line); }
+#treeOptions .tree-size::before { top: 2px; bottom: 2px; border-left-color: var(--line); }
+.tree-options .sibling-button::before, .tree-options .align-switch::before { top: 1px; bottom: 1px; }
+.sibling-mode .tree-add { display: none; }
+.sibling-mode .tree-node { touch-action: none; user-select: none; }
+.sibling-mode .tree-node.has-siblings .tree-card { cursor: grab; outline: 3.5px dashed #e07b00; outline-offset: 3px; }
+.sibling-mode .tree-node.has-siblings .tree-card * { cursor: grab; user-select: none; }
+.sibling-mode .tree-node.has-siblings:hover .tree-card { outline-style: solid; }
+.sibling-mode .tree-node.sibling-held .tree-card { transform: translateY(-5px); box-shadow: 0 12px 28px rgba(20, 30, 60, .35); outline: 3px solid #c0392b; outline-offset: 2px; }
+.sibling-moving .tree-node { transition: transform .15s; }
+.sibling-moving .tree-node.sibling-lifted { z-index: 30; opacity: .92; pointer-events: none; transition: none; }
+.sibling-moving .tree-node.sibling-lifted .tree-card { box-shadow: 0 12px 28px rgba(20, 30, 60, .35); }
+.sibling-moving, .sibling-moving * { cursor: grabbing !important; user-select: none !important; }
+.sibling-moving .tree-lines { opacity: .15; }
+.sibling-slot { position: absolute; z-index: 1; box-sizing: border-box; border: 3px dashed #c0392b; border-radius: 14px; background: rgba(192, 57, 43, .08); pointer-events: none; transition: left .15s; }
+.sibling-slot::before { content: attr(data-text); position: absolute; bottom: 100%; left: 50%; translate: -50% 0; margin-bottom: 6px; padding: .3em .75em; border-radius: 6px; background: #c0392b; color: #fff; font-size: calc(14px / var(--zoom, 1)); font-weight: 700; white-space: nowrap; }
+#siblingNote { position: fixed; z-index: 1200; left: 50%; bottom: 28px; translate: -50% 0; display: flex; align-items: center; gap: 14px; max-width: calc(100vw - 32px); padding: 12px 18px 12px 20px; border-radius: 10px; background: #14264a; color: #fff; font-size: 16px; box-shadow: 0 8px 24px rgba(0, 0, 0, .3); }
+#siblingNote button { min-height: 36px; padding: 0 14px; border: 0; background: #fff; color: #14264a; font-weight: 700; white-space: nowrap; }
+#siblingNote button:not(:last-child) { border: 1px solid #8fa0c4; background: transparent; color: #fff; }
+#siblingNote button:not(:last-child):hover { background: #2a3f6b; }
+#siblingNote button:last-child:hover { background: #dfe7f7; }
+/* 고를 것(본처·후처)은 점선 박스와 같은 주황으로 칠해, 흰 [취소]·[저장]과 구별합니다(2026-12-24 사장님). */
+#siblingNote button.pick-choice, .family-ask button.pick-choice { border: 2px solid #e07b00; background: #fff4e4; color: #b35c00; }
+#siblingNote button.pick-choice:hover, .family-ask button.pick-choice:hover { background: #ffe2b8; }
+@media print { #siblingNote { display: none; } }
 
 .relative-banner {
   margin: 0 0 16px;
@@ -818,6 +1430,45 @@ body.view-full .zoom-bar .zoom-script {
   margin-top: 26px;
 }
 
+/* On screen the browser lays out only the sheets near the view and keeps a
+   sheet's room for the rest (680 × 968: head, page, foot), so a book of
+   thousands of sheets opens without laying out every one of them. */
+@media screen {
+  .book-sheet {
+    content-visibility: auto;
+    contain-intrinsic-size: auto 680px auto 968px;
+  }
+
+  /* A batch of sheets is set aside whole while far from the view (its size is
+     given where it is made), so the browser does not ask each of thousands of
+     sheets at every frame whether it has come into view. */
+  .book-group {
+    content-visibility: auto;
+  }
+
+  .book-group + .book-group {
+    margin-top: 26px;
+  }
+}
+
+/* 긴 족보책: 화면에는 지금 부분(1만 장)만. 인쇄에는 영향 없음. */
+@media screen {
+  .book-group.book-off {
+    display: none;
+  }
+}
+
+/* On paper the batches are not there: the sheets follow one another as before. */
+@media print {
+  .book-group {
+    display: contents;
+  }
+
+  .book-group:not(:last-child) > .book-sheet:last-child {
+    break-after: page;
+  }
+}
+
 /* On screen too each sheet shows the printed book's page above it and its place
    among the sheets below; the time of printing is filled in only for paper. */
 .sheet-head,
@@ -854,7 +1505,7 @@ body.view-full .zoom-bar .zoom-script {
   grid-column: 3;
   grid-row: 1;
   gap: 16px;
-  font-family: "Noto Serif KR", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
+  font-family: "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
 }
 
 /* Batang has no bold face; asking it for one makes the browser overprint the
@@ -862,7 +1513,7 @@ body.view-full .zoom-bar .zoom-script {
    names come from a Myeongjo that ships a real bold, and synthesis stays off so a
    machine with none of them shows clean regular type rather than the smear. */
 .genealogy-side strong {
-  font-family: "Noto Serif KR", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
+  font-family: "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
   font-size: 21px;
   font-weight: 700;
   font-synthesis: none;
@@ -878,10 +1529,15 @@ body.view-full .zoom-bar .zoom-script {
   letter-spacing: 1px;
 }
 
+/* 첫 장 제목 줄의 卷之一·始祖는 제목 가운데에 맞춥니다(2026-12-24 사장님: 오른쪽으로 쏠림). 2장부터의 줄과 같게. */
+.genealogy-side {
+  align-items: center;
+}
+
 .genealogy-branch {
   grid-column: 2;
   grid-row: 1;
-  font: 700 18px/1 "Noto Serif KR", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
+  font: 700 18px/1 "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
   font-synthesis: none;
 }
 
@@ -896,6 +1552,22 @@ body.view-full .zoom-bar .zoom-script {
   grid-column: 2;
 }
 
+/* 양면 (긴 쪽으로 넘김) 인쇄: 짝수 장(종이 뒷면)은 제목 줄을 오른쪽에 둡니다. 앞면의 왼쪽 끝과 뒷면의
+   오른쪽 끝이 종이의 같은 쪽이라, 두 면 모두 제목 줄이 묶지 않는 바깥쪽에 옵니다(2026-12-24 사장님). */
+html.book-duplex .traditional-book.margin-left.even-sheet {
+  grid-template-columns: minmax(0, 1fr) 46px;
+}
+
+html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-body {
+  grid-column: 1;
+}
+
+html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
+  grid-column: 2;
+  border-right: 0;
+  border-left: 1px solid #77796a;
+}
+
 .genealogy-margin {
   grid-column: 1;
   grid-row: 1;
@@ -906,7 +1578,7 @@ body.view-full .zoom-bar .zoom-script {
   padding: 18px 0;
   border-right: 1px solid #77796a;
   letter-spacing: 2px;
-  font-family: "Noto Serif KR", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
+  font-family: "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
 }
 
 .genealogy-margin strong {
@@ -963,7 +1635,7 @@ body.view-full .zoom-bar .zoom-script {
   margin: 0;
   padding: 8px 5px;
   border-left: 1px solid #77796a;
-  font: 400 14px/1.3 "Noto Serif KR", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
+  font: 400 14px/1.3 "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
   letter-spacing: 1px;
 }
 
@@ -988,11 +1660,11 @@ body.view-full .zoom-bar .zoom-script {
   flex: 0 0 auto;
   height: 100%;
   padding: 8px 4px 8px 7px;
-  font: 11px/1.28 "Noto Serif KR", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
+  font: 11px/1.28 "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
 }
 
 .genealogy-person strong {
-  font-family: "Noto Serif KR", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
+  font-family: "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "KoPubWorld바탕체", "KoPub바탕체", "Nanum Myeongjo", "Batang", serif;
   font-size: 18px;
   font-weight: 700;
   font-synthesis: none;
@@ -1012,7 +1684,9 @@ body.view-full .zoom-bar .zoom-script {
   letter-spacing: 0;
 }
 
+/* 이름 뒤 작은 이름(한자 또는 한글)과 사이를 2px 띄웁니다(2026-12-23 사장님: 딱 붙어 보임). */
 .genealogy-person strong em {
+  margin-inline-start: 2px;
   color: #39443d;
   font-size: 9.5px;
   font-weight: 400;
@@ -1020,8 +1694,33 @@ body.view-full .zoom-bar .zoom-script {
   letter-spacing: 0;
 }
 
+.genealogy-person strong u {
+  text-decoration: none;
+}
+
 .genealogy-person span {
   display: block;
+}
+
+/* 이어지는 쪽 번호: 이름 밑 빈자리에 가로로 작게. 칸의 폭과 장 나눔에는 들지 않습니다. */
+.genealogy-person .book-link {
+  position: absolute;
+  right: 4px;
+  bottom: 5px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 24px;
+  writing-mode: horizontal-tb;
+  color: #39443d;
+  font-size: 8px;
+  line-height: 1.15;
+  white-space: nowrap;
+}
+
+.genealogy-person .book-link b {
+  display: block;
+  font-weight: inherit;
 }
 
 /* A column set in its place under its parent: the row is the ground it stands
@@ -1037,15 +1736,114 @@ body.view-full .zoom-bar .zoom-script {
 
 /* Trim the empty space around 一 (top, then bottom in vertical text) to about
    the gap between other characters; trimmed any further, 一 would touch them. */
+/* 세로쓰기 속 숫자: 두 자리까지는 한 칸에 가로로, 세 자리부터는 한 글자씩 세워 씁니다. */
+/* 세(世) 칸과 권 표시도 같은 규칙(2026-12-13 사장님: 한글로 보기의 9세가 누워 있음). */
+.genealogy-person b.num-across,
+.genealogy-generation h3 b.num-across,
+.genealogy-margin b.num-across,
+.genealogy-side b.num-across {
+  font-weight: inherit;
+  text-combine-upright: all;
+}
+
+.genealogy-person b.num-upright,
+.genealogy-generation h3 b.num-upright,
+.genealogy-margin b.num-upright,
+.genealogy-side b.num-upright {
+  font-weight: inherit;
+  text-orientation: upright;
+  letter-spacing: 0;
+}
+
 .genealogy-person b.thin-one {
   margin-inline: -0.3em -0.37em;
   font-weight: inherit;
 }
 
+/* 기록 글자: 12.5 버전 크기가 기본이고, 12.6 버전 크기는 족보책 위의 [글자 크기]에서 선택합니다. */
 .genealogy-person .genealogy-note {
   color: #47504a;
   font-size: 10px;
   line-height: 1.35;
+}
+
+.genealogy-person .genealogy-note.large {
+  color: inherit;
+  font-size: 11px;
+  line-height: 1.28;
+}
+
+/* [− 전체 글자 크기 +]: 이름·읽는 소리·생졸·기록·배우자가 같은 만큼 함께 바뀝니다. */
+.genealogy-person[data-step] {
+  font-size: calc(11px + var(--step));
+}
+
+.genealogy-person[data-step] strong {
+  font-size: calc(18px + var(--step));
+}
+
+.genealogy-person[data-step] strong i {
+  font-size: calc(12px + var(--step));
+}
+
+.genealogy-person[data-step] strong em {
+  font-size: calc(9.5px + var(--step));
+}
+
+.genealogy-person[data-step] .genealogy-note {
+  font-size: calc(10px + var(--step));
+}
+
+.genealogy-person[data-step] .genealogy-note.large {
+  font-size: calc(11px + var(--step));
+}
+
+.genealogy-person[data-step="-3"] { --step: -3px; }
+.genealogy-person[data-step="-2.5"] { --step: -2.5px; }
+.genealogy-person[data-step="-2"] { --step: -2px; }
+.genealogy-person[data-step="-1.5"] { --step: -1.5px; }
+.genealogy-person[data-step="-1"] { --step: -1px; }
+.genealogy-person[data-step="-0.5"] { --step: -0.5px; }
+.genealogy-person[data-step="0.5"] { --step: 0.5px; }
+.genealogy-person[data-step="1"] { --step: 1px; }
+.genealogy-person[data-step="1.5"] { --step: 1.5px; }
+.genealogy-person[data-step="2"] { --step: 2px; }
+.genealogy-person[data-step="2.5"] { --step: 2.5px; }
+.genealogy-person[data-step="3"] { --step: 3px; }
+.genealogy-person[data-step="3.5"] { --step: 3.5px; }
+.genealogy-person[data-step="4"] { --step: 4px; }
+.genealogy-person[data-step="4.5"] { --step: 4.5px; }
+.genealogy-person[data-step="5"] { --step: 5px; }
+.genealogy-person[data-step="5.5"] { --step: 5.5px; }
+.genealogy-person[data-step="6"] { --step: 6px; }
+
+/* 아버지와 첫 자녀를 나란히 세울 자리가 모자란 장(app.js의 tightHTML): 줄간격부터, 그다음 기록 글자를 조금씩 좁힙니다. */
+.genealogy-person[data-tight] {
+  font-size: calc(11px + var(--step, 0px) - var(--fit, 0px));
+  line-height: var(--row);
+}
+.genealogy-person[data-tight] .genealogy-note {
+  font-size: calc(10px + var(--step, 0px) - var(--fit, 0px));
+  line-height: var(--note-row);
+}
+.genealogy-person[data-tight] .genealogy-note.large {
+  font-size: calc(11px + var(--step, 0px) - var(--fit, 0px));
+  line-height: var(--row);
+}
+.genealogy-person[data-tight="1"] { --row: 1.2; --note-row: 1.25; }
+.genealogy-person[data-tight="2"] { --row: 1.13; --note-row: 1.18; }
+.genealogy-person[data-tight="3"] { --row: 1.13; --note-row: 1.18; --fit: 0.5px; }
+.genealogy-person[data-tight="4"] { --row: 1.13; --note-row: 1.18; --fit: 1px; }
+.genealogy-person[data-tight="5"] { --row: 1.13; --note-row: 1.18; --fit: 1.33px; }
+
+/* 드래그해서 자간을 바꾼 구간에서는 세워 쓴 숫자의 자간도 함께 바뀝니다. */
+.genealogy-person [style*="letter-spacing"] b.num-upright {
+  letter-spacing: inherit;
+}
+
+/* 기록 줄바꿈: a line of the note (one GEDCOM NOTE) starts a column of its own. */
+.genealogy-person .broken {
+  white-space: pre-line;
 }
 
 .genealogy-empty {
@@ -1370,6 +2168,86 @@ body.view-full .zoom-bar .zoom-script {
 
 #confirmDialog {
   width: min(420px, 94vw);
+}
+
+/* 업데이트 진행 창: 끝날 때까지 화면을 덮고 단계와 진행률을 보여 줍니다. */
+#updateDialog {
+  width: min(440px, 94vw);
+}
+#updateDialog::backdrop {
+  background: rgba(20, 28, 48, .55);
+}
+.update-stage {
+  margin: 4px 0 14px;
+  font-size: 15px;
+  font-weight: 700;
+}
+#updateBar {
+  width: 100%;
+  height: 12px;
+  accent-color: #1f3a68;
+}
+.update-percent {
+  margin: 6px 0 0;
+  text-align: right;
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+  min-height: 1.2em;
+}
+/* 설치 파일판 업데이트: ① 다운로드 ② 설치 두 줄, 줄마다 막대·%·상태. */
+.update-steps {
+  display: grid;
+  gap: 12px;
+  margin: 2px 0 4px;
+}
+
+.update-steps[hidden] {
+  display: none;
+}
+
+.update-step {
+  display: grid;
+  grid-template-columns: 6.2em 1fr 3.2em 5.6em;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+}
+
+.update-step span {
+  font-weight: 700;
+}
+
+.update-step progress {
+  width: 100%;
+  height: 12px;
+  accent-color: #1f3a68;
+}
+
+.update-step b {
+  text-align: right;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.update-step em {
+  color: var(--ink-faint);
+  font-style: normal;
+  font-size: 13px;
+}
+
+.update-step.active em {
+  color: #1f3a68;
+  font-weight: 700;
+}
+
+.update-step.done em {
+  color: #2f6b45;
+}
+
+.update-note {
+  margin: 12px 0 4px;
+  font-size: 13px;
+  line-height: 1.7;
 }
 
 #confirmText {
@@ -1734,11 +2612,21 @@ body.view-full .zoom-bar .zoom-script {
   background: #fff5f3;
 }
 
-/* The person a search found, ringed where they stand in the whole drawing. */
-.tree-card.found,
-.genealogy-person.found {
-  outline: 3px solid var(--gold);
-  outline-offset: 3px;
+/* The person a search found is shown by the words searched for, selected where
+   they stand as if swept with the mouse (app.js paintSearchHit) — no ring round
+   the card or the column (2026-12-12). The search box keeps the typing, and the
+   browser greys a selection made while it does; in the drawing a selection
+   keeps the system's own colours, the blue of a drag. */
+.zoom-scroll ::selection {
+  background-color: Highlight;
+  color: HighlightText;
+}
+/* While the cursor stays in the search box, the words found are painted in the
+   same colours, so they look selected exactly as after a drag. */
+::highlight(book-held),
+::highlight(search-hit) {
+  background-color: Highlight;
+  color: HighlightText;
 }
 
 #relationHint {
@@ -1830,6 +2718,8 @@ body.view-full .zoom-bar .zoom-script {
 
 .marriage-child input {
   flex: none;
+  /* 창 안의 칸 모양(너비 100%)이 체크 상자에도 들어가 이름 칸이 0이 되어 잘려 보였습니다. */
+  width: auto;
   margin: 0;
 }
 
@@ -1880,6 +2770,20 @@ body.view-full .zoom-bar .zoom-script {
 }
 
 .date-control .date-box { margin: 0; }
+
+/* 양력·음력: 날짜 옆에 둡니다. 날짜가 없을 때는 흐리게 막힙니다. */
+/* 칸이 좁아 날짜·지우기 밑 줄에 둡니다. */
+.date-control:has(.date-cal) { flex-wrap: wrap; }
+
+.date-control .date-cal {
+  order: 3;
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+}
+
+.date-control .date-cal:disabled { opacity: .55; cursor: not-allowed; }
+.scan-row .date-control { margin-top: 0; gap: 5px; }
 
 .date-box:focus-within {
   border-color: var(--green);
@@ -2017,7 +2921,11 @@ body.view-full .zoom-bar .zoom-script {
   body.print-tree .tree-print-pages {
     display: block;
   }
+}
 
+/* The sheets below are laid out alike on paper and in the print preview
+   (elsewhere on screen they are not shown at all). */
+@media all {
   /* A sheet sets its own margin, as the book's do, which leaves the browser
      no room to print its own head and foot (the date, the app's title). */
   .tree-page {
@@ -2050,6 +2958,18 @@ body.view-full .zoom-bar .zoom-script {
     page: tree-sheet-tall;
     width: 210mm;
     height: 297mm;
+  }
+
+  .tree-page.a3 {
+    page: tree-sheet-a3;
+    width: 420mm;
+    height: 297mm;
+  }
+
+  .tree-page.tall.a3 {
+    page: tree-sheet-tall-a3;
+    width: 297mm;
+    height: 420mm;
   }
 
   .tree-print-head {
@@ -2103,6 +3023,7 @@ body.view-full .zoom-bar .zoom-script {
   }
 
   .tree-tile-part {
+    margin: 0 auto;
     background: #fffdf4;
   }
 }
@@ -2153,17 +3074,17 @@ body.view-full .zoom-bar .zoom-script {
   display: inline;
 }
 
-/* In the book a drag moves the sheets; the text is selected with Shift held. */
+/* In the book, as on the tree, a drag over the writing selects it; anywhere
+   else it moves the sheets. */
 .zoom-scroll .traditional-book .genealogy-person,
 .zoom-scroll .traditional-book .genealogy-side,
 .zoom-scroll .traditional-book .genealogy-branch,
-.zoom-scroll .traditional-book .genealogy-margin,
 .zoom-scroll .traditional-book .genealogy-generation h3 {
-  cursor: grab;
+  cursor: text;
 }
 
-.zoom-scroll.panning .traditional-book * {
-  cursor: grabbing;
+.zoom-scroll .traditional-book .genealogy-margin {
+  cursor: grab;
 }
 
 /* A window's title, with its 한글/한자 switch just after it, stays in view
@@ -2193,6 +3114,9 @@ dialog .dialog-head [data-script-toggle] {
 dialog .dialog-close {
   position: sticky;
   top: -18px;
+  /* 오른쪽 거리는 아래 바깥 여백으로만 정함: 남은 right 값은 안쪽 여백부터
+     재어져서 ×가 위쪽보다 오른쪽 끝에서 세 배쯤 떨어져 보였음. */
+  right: auto;
   float: right;
   z-index: 21;
   margin: -18px -18px 0 0;
@@ -2307,7 +3231,7 @@ button {
 
 /* The tab row, at its narrowest: smaller still, the level shown only while
    there is room for it. */
-@container (max-width: 700px) {
+@container (max-width: 810px) {
   .view-bar nav button {
     padding: 5px 7px;
     font-size: 11.5px;
@@ -2416,6 +3340,38 @@ button {
 
 .page-actions .title-script:hover span.on {
   background: #8f2a1f;
+}
+
+.print-layer-head .title-script {
+  display: inline-flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 2px;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: #fff;
+}
+
+.print-layer-head .title-script span {
+  padding: 4px 11px;
+  border-radius: 999px;
+  color: var(--accent);
+  font: 800 13px/1.2 var(--sans);
+}
+
+.print-layer-head .title-script span:last-child {
+  font-family: var(--serif);
+}
+
+.print-layer-head .title-script span.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.print-layer-head .title-script:hover {
+  border-color: #8f2a1f;
+  background: #fff5f2;
 }
 
 @container content (max-width: 1060px) {
@@ -2569,6 +3525,130 @@ button {
 .share-status.error {
   color: #b42318;
 }
+
+/* 공유 화면에서 인쇄·PDF 막기: 공유는 그대로 두고 인쇄만 막는 칸(처음에는 꺼 둠). */
+.share-panel .share-lock {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.share-panel .share-lock input {
+  width: auto;
+  margin: 0;
+  padding: 0;
+}
+
+.share-lock-note {
+  margin: 4px 0 0;
+  color: #8f2d24;
+  font-size: 12px;
+}
+
+/* [웹 공유] 칸의 설정 요약 두 줄과 [공유 설정] 단추. 설정은 #shareDialog 창에서. */
+.share-panel .share-summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line-soft);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.share-panel .share-summary > span { flex: 1; }
+.share-panel .share-summary b,
+#shareDialog .share-option b { font-weight: inherit; }
+.share-on { color: #1f4fa3; }
+.share-off { color: #b42318; }
+
+/* [공유 설정]: 인물 목록 [보기] 단추처럼 한지색으로 채운 바탕에 진한 글씨(사장님: 흰 바탕은 안 보임). */
+.share-panel .share-edit {
+  flex: none;
+  min-height: 0;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: #efe4cc;
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: none;
+}
+
+.share-panel .share-edit:hover {
+  border-color: var(--navy);
+  background: #efe4cc;
+  color: var(--ink);
+}
+
+/* [공유 설정] 창: 스위치 세 줄과 연락처 세 칸이 늘 같은 자리에(눌러도 펼쳐지지 않음). */
+#shareDialog { width: min(460px, calc(100vw - 32px)); }
+
+#shareDialog .share-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+#shareDialog .share-option > span { flex: 1; }
+
+#shareDialog .share-switch {
+  position: relative;
+  flex: none;
+  width: 40px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 11px;
+  background: #c9c3b6;
+  box-shadow: none;
+}
+
+#shareDialog .share-switch::after {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+}
+
+#shareDialog .share-switch[aria-checked="true"] { background: var(--navy); }
+#shareDialog .share-switch[aria-checked="true"]::after { left: 21px; }
+
+#shareDialog .share-contact-fields {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px 10px;
+  align-items: start;
+  padding: 10px 0 12px;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#shareDialog .share-contact-fields label { margin: 0; padding-top: 8px; font-size: 13px; }
+#shareDialog .share-contact-fields input { width: 100%; padding: 7px 10px; font-size: 13px; }
+#shareDialog .share-contact-fields input:disabled { background: #f1ede4; color: #8a8a8a; }
+#shareDialog .share-contact-fields input.invalid { border-color: #b42318; box-shadow: 0 0 0 1px #b42318; }
+#shareDialog .field-error { display: block; margin-top: 4px; color: #b42318; font-size: 12px; font-weight: 600; }
+#shareDialog .field-error[hidden] { display: none; }
 
 /* 무료 인원 안내 (왼쪽, 족보 선택 아래) */
 #workspace > aside .plan-note {
@@ -2805,6 +3885,16 @@ button {
 .link-button:hover { background: none; color: var(--green, #2f6b4f); }
 .dialog-foot { justify-content: flex-end; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--line-soft); }
 .export-note { margin: 0; }
+.export-note.export-working { display: flex; align-items: center; gap: 10px; color: var(--green-deep); font-weight: 600; }
+.export-note.export-working i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+}
 .tree-role { margin-left: 4px; padding: 0 4px; border-radius: 4px; background: var(--paper-sunk); color: var(--ink-soft); font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 2px; }
 .relation-detail { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px; font-size: 13px; white-space: nowrap; }
 .relation-detail select { width: auto; min-height: 0; padding: 2px 6px; }
@@ -2842,3 +3932,839 @@ button {
 .import-notes { max-height: 160px; margin: 0; padding-left: 20px; overflow: auto; color: var(--ink-soft); font-size: 13px; }
 .import-notes li.error { color: #8f2d24; font-weight: 600; }
 .import-tree { max-height: 240px; margin: 0; padding: 10px 12px; overflow: auto; border: 1px solid var(--line-soft); border-radius: 8px; background: var(--paper-sunk); font: 13px/1.6 "Noto Sans KR", "Malgun Gothic", sans-serif; white-space: pre; }
+
+/* ── 인쇄 미리보기 레이어 ─────────────────────────────── */
+/* The pages to be printed, shown in a framed layer over the dimmed app before
+   the browser's own print window is opened: a border, a head with the count
+   and the print button, and a close × at its top right (2026-12-12). */
+.print-layer {
+  position: fixed;
+  z-index: 70;
+  inset: 0;
+  background: rgba(16, 24, 40, 0.55);
+}
+
+.print-layer-head {
+  position: fixed;
+  z-index: 72;
+  top: 20px;
+  left: 20px;
+  right: 20px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  box-sizing: border-box;
+  height: 64px;
+  padding: 0 14px 0 24px;
+  border: 1px solid var(--line);
+  border-bottom-color: #d8d2c2;
+  border-radius: 12px 12px 0 0;
+  background: var(--paper-raised);
+}
+
+.print-layer-head h2 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.print-layer-info {
+  flex: 1 1 auto;
+  color: var(--ink-soft);
+  font-size: 13px;
+}
+
+/* 가계도 인쇄의 시작 인물(이 분과 후손 인쇄): 한지색 칸, 진한 글씨. 족보 전체는 본 화면 [가계도 인쇄 / PDF]로(2026-12-25 사장님: × 필요 없음). */
+.print-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 4px 10px;
+  border: 1px solid #c9b48a;
+  border-radius: 6px;
+  background: #efe4cc;
+  color: #3b2a12;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* 가계도 배율: 머리줄 오른쪽, × 앞. */
+.print-scale {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-weight: 700;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.print-date input { width: 18px; height: 18px; margin: 0; accent-color: var(--green); }
+/* 날짜를 빼면 앞의 · 도 뺍니다. 족보책 장은 자리를 비워 두어 모양이 그대로이고, 가계도 장은 오른쪽 끝이라 비워도 그대로입니다. */
+.print-no-date .sheet-date { visibility: hidden; }
+.print-no-date .sheet-date-gap { display: none; }
+
+.print-scale[hidden] {
+  display: none;
+}
+
+.print-scale select {
+  width: auto;
+  margin: 0;
+  height: 38px;
+  padding: 6px 10px;
+}
+
+/* 세대 구간: 배율 왼쪽. 잘못 적은 까닭은 칸 바로 아래에 뜹니다(미리보기에 가리지 않게 인쇄 창 밖에 둠). */
+.print-gens input {
+  width: 190px;
+  height: 38px;
+  margin: 0;
+  padding: 6px 10px;
+}
+
+.print-gens input[aria-invalid="true"] {
+  border-color: #b3261e;
+}
+
+.print-gens-error {
+  position: fixed;
+  z-index: 75;
+  top: 78px;
+  margin: 0;
+  padding: 8px 12px;
+  border: 1px solid #b3261e;
+  border-radius: 8px;
+  background: #fff;
+  color: #b3261e;
+  font-weight: 600;
+  font-size: 13px;
+}
+
+.print-gens-error[hidden] {
+  display: none;
+}
+
+/* 장을 만드는 동안 미리보기 자리: 종이색 바탕에 돌아가는 표시와 글. 뒤 화면이 비치지 않습니다. */
+.print-wait {
+  display: none;
+}
+
+body.print-preview.print-waiting .print-wait {
+  position: fixed;
+  z-index: 73;
+  top: 84px;
+  left: 320px;
+  right: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-radius: 0 0 12px 12px;
+  background: #e7e3d7;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+/* 배율을 바꾼 때만: 대기 표시의 바탕은 투명하고 글씨만 보이며, 뒤에는 바꾸기 전의 미리보기가 그대로
+   보입니다(2026-12-13 사장님: 레이어 팝업처럼. 처음 열 때는 위의 바탕 그대로). */
+body.print-preview.print-waiting.print-rescale .print-wait {
+  border: 0;
+  background: transparent;
+  color: #fff;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
+}
+
+body.print-preview.print-waiting.print-rescale .print-wait i {
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+}
+
+/* 보던 장은 인쇄 창의 어두운 바탕 아래로 내려 흐리게 비치고, 그 위에 글씨가 뜹니다. */
+body.print-preview.print-waiting.print-rescale .tree-print-pages {
+  visibility: visible;
+  z-index: 69;
+}
+
+/* 족보책: 첫 장이 생기면 대기 화면을 걷고 미리보기를 보이며, 같은 진행 표시는 미리보기 아래쪽 띠로 둡니다. */
+/* 다 만들기 전에 장이 보이기 시작하면, 진행은 왼쪽 설정 칸 맨 아래의 작은 카드로 보입니다(2026-12-13
+   사장님: 아래 띠는 미리보기를 가림). */
+body.print-preview.print-making:not(.print-waiting) .print-wait {
+  position: fixed;
+  z-index: 73;
+  left: 32px;
+  bottom: 32px;
+  width: 276px;
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  /* 족보책 미리보기의 진행 카드와 같은 모양(2026-12-13 사장님: 통일성 있게). */
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-left: 5px solid #d9b45a;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.45;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+#printWaitText strong,
+#printWaitText span {
+  display: block;
+}
+
+body.print-preview.print-waiting #printWaitText {
+  text-align: center;
+}
+
+body.print-preview.print-making:not(.print-waiting) #printWaitText strong {
+  font-size: 13px;
+}
+
+body.print-preview.print-making:not(.print-waiting) #printWaitText span {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+body.print-preview.print-making:not(.print-waiting) .print-layer-side {
+  padding-bottom: 120px;
+}
+
+body.print-preview.print-making:not(.print-waiting) .print-wait i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border-width: 2px;
+  border-color: rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+}
+
+/* 표시는 인쇄 창 안에 있어 미리보기 칸보다 아래에 깔리므로, 만드는 동안은 칸을 감춥니다. */
+body.print-preview.print-waiting .zoom-scroll,
+body.print-preview.print-waiting .tree-print-pages {
+  visibility: hidden;
+}
+
+.print-wait i {
+  width: 34px;
+  height: 34px;
+  border: 3px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+  will-change: transform;
+}
+
+.tree-print-cont {
+  color: #8a5a00;
+  font-weight: 700;
+}
+
+.print-layer-close {
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 24px;
+  line-height: 1;
+}
+
+.print-layer-close:hover {
+  background: #f1ede2;
+}
+
+@media screen {
+  body.print-preview {
+    overflow: hidden;
+  }
+
+  /* The book's own frame becomes the layer's body: the sheets as they print,
+     zoom and drag as before. */
+  body.print-preview .zoom-scroll {
+    position: fixed;
+    z-index: 71;
+    top: 84px;
+    left: 320px;
+    right: 20px;
+    bottom: 20px;
+    height: auto !important;
+    max-height: none !important;
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    padding: 24px;
+    background: #e7e3d7;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+    overscroll-behavior: contain;
+  }
+
+  /* The sheets stand in the middle of the layer, as on a desk. */
+  body.print-preview .zoom-sizer {
+    margin: 0 auto;
+  }
+
+  body.print-preview .frame-resizer {
+    display: none;
+  }
+
+  body.print-preview.print-tree .zoom-scroll {
+    display: none;
+  }
+
+  body.print-preview .tree-print-pages {
+    position: fixed;
+    z-index: 71;
+    top: 84px;
+    left: 320px;
+    right: 20px;
+    bottom: 20px;
+    display: block;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 24px;
+    border: 1px solid var(--line);
+    border-top: 0;
+    border-radius: 0 0 12px 12px;
+    background: #e7e3d7;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35);
+  }
+
+  /* Ctrl+휠로 미리보기 장만 키우고 줄입니다(화면에서만, 인쇄·PDF 크기는 그대로). */
+  body.print-preview .tree-print-pages .tree-page {
+    zoom: var(--tree-preview-zoom, 1);
+    margin: 0 auto 24px;
+    background: #fff;
+    box-shadow: 0 2px 10px rgba(0, 0, 0, 0.2);
+  }
+}
+
+/* The left of the window: printer, copies, pages, and the two ways out. */
+.print-layer-side {
+  position: fixed;
+  z-index: 72;
+  top: 84px;
+  left: 20px;
+  bottom: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-sizing: border-box;
+  width: 300px;
+  padding: 22px 20px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-top: 0;
+  border-right-color: #d8d2c2;
+  border-radius: 0 0 0 12px;
+  background: var(--paper-raised);
+}
+
+.print-layer-side label,
+.print-layer-side fieldset {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-weight: 700;
+  font-size: 14px;
+}
+
+.print-layer-side legend {
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.print-layer-side .print-choice {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 400;
+}
+
+.print-layer-side .print-choice input[type="radio"] {
+  width: auto;
+  margin: 0;
+}
+
+/* 매수와 색, 페이지 고르기는 두 칸씩 나란히: 왼쪽 칸 하나에 모두 들어갑니다. */
+.print-row,
+.print-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+}
+
+/* 모두, 현재 페이지는 한 줄씩, 홀수·짝수는 한 줄에 나란히. */
+.print-choices > :nth-child(-n + 2) {
+  grid-column: 1 / -1;
+}
+
+.print-layer-side .print-choice {
+  white-space: nowrap;
+}
+
+.print-layer-side select,
+.print-layer-side input:not([type="radio"]) {
+  height: 38px;
+  padding: 6px 10px;
+  box-sizing: border-box;
+}
+
+.print-row[hidden],
+.print-layer-side label[hidden] {
+  display: none;
+}
+
+#printCopies {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#printRange {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+/* 프린터를 고를 수 없는 브라우저(공유 화면)에서 빈 칸 대신 보이는 안내. */
+.print-browser-note {
+  margin: 0;
+  padding: 10px 12px;
+  border: 1px solid #e3c98f;
+  border-radius: 8px;
+  background: #fff8e8;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.print-side-actions {
+  display: grid;
+  gap: 8px;
+  margin-top: auto;
+}
+
+.print-side-actions button {
+  padding: 12px;
+  font-size: 15px;
+}
+
+/* 칸이 좁아도 줄어들지 않게: 저장한 파일 경로가 두세 줄일 때 [저장한 파일 보기] 단추 밑에 깔려 가려졌습니다
+   (2026-12-24 사장님). 넘치면 설정 칸이 스크롤됩니다. */
+.print-status,
+#printShow {
+  flex: none;
+}
+
+.print-status {
+  min-height: 1.4em;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 13px;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+/* 진행 카드가 같은 말을 왼쪽 아래에 보이는 동안은 겹쳐 쓰지 않습니다. 이 줄이 남으면 안내 칸이 세 줄일 때
+   설정 칸에 스크롤 막대가 생겼습니다(2026-12-24). */
+body.print-preview.print-making:not(.print-waiting) .print-status:not(.error):not(.done) {
+  display: none;
+}
+
+.print-status.error {
+  color: #a3261b;
+  font-weight: 700;
+}
+
+.print-status.done {
+  color: #1d5a33;
+  font-weight: 700;
+}
+
+@media screen {
+  /* While the tree's sheets are made, nothing of the view behind shows in the
+     window; the status at the left says what is happening. */
+  body.print-preview.print-tree .zoom-scroll {
+    display: none;
+  }
+}
+
+@media print {
+  .print-layer {
+    display: none !important;
+  }
+}
+
+/* 불러오기 창 아래, 읽거나 저장하는 동안의 표시 */
+.work-note { display: flex; align-items: center; gap: 10px; margin: 12px 0 0; color: var(--green-deep); font-weight: 600; }
+.work-note[hidden] { display: none; }
+.work-note i {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border: 3px solid #b7c7bc;
+  border-top-color: var(--green-deep);
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+}
+
+/* 날짜 달력: 연대 → 연도 → 월 → 일을 격자로 좁혀 고릅니다. 날짜 칸 바로 아래(자리가 없으면 위)에 뜹니다. */
+.date-pop {
+  position: fixed;
+  z-index: 80;
+  width: 320px;
+  padding: 10px 12px 12px;
+  border: 1px solid #c9cfc7;
+  border-radius: 8px;
+  background: #fff;
+  box-shadow: 0 14px 36px #26242033, 0 2px 6px #2624201a;
+  color: var(--ink);
+}
+.date-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.date-head .date-title {
+  flex: 1;
+  min-height: 34px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 700;
+}
+.date-head .date-title small { color: #8a9089; font-size: 10px; }
+.date-head .date-title:not([disabled]):hover { background: #f0f3ef; }
+.date-head .date-title[disabled] { cursor: default; color: var(--ink); opacity: 1; }
+.date-step {
+  display: grid;
+  place-items: center;
+  padding: 0 0 3px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #d5d9d3;
+  border-radius: 6px;
+  background: #fff;
+  color: var(--ink);
+  font-size: 20px;
+  line-height: 1;
+}
+.date-step:not([disabled]):hover { background: #f0f3ef; }
+.date-step[disabled] { opacity: 0.35; }
+dialog .date-pop .date-close, .date-pop .date-close {
+  position: static;
+  float: none;
+  flex: none;
+  margin: 0 0 0 4px;
+  width: 30px;
+  height: 30px;
+}
+.date-kinds { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 8px; }
+.date-kind { min-width: 0; min-height: 32px; padding: 0; border: 1px solid #d5d9d3; border-radius: 6px; background: #fff; color: var(--ink); font-size: 13px; }
+.date-kind:hover { background: #f0f3ef; }
+.date-kind[aria-pressed="true"] { border-color: var(--green-deep); background: var(--green-deep); color: #fff; font-weight: 700; }
+.date-grid { display: grid; gap: 6px; }
+.date-grid.g3 { grid-template-columns: repeat(3, 1fr); }
+.date-grid.g7 { grid-template-columns: repeat(7, 1fr); gap: 3px; }
+.date-week { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; margin-bottom: 3px; color: #8a9089; font-size: 12px; text-align: center; }
+.date-week span:first-child { color: #b5483b; }
+.date-cell {
+  min-width: 0;
+  min-height: 44px;
+  padding: 0;
+  border: 1px solid #e3e6e1;
+  border-radius: 6px;
+  background: #fbfbf9;
+  color: var(--ink);
+  font-size: 15px;
+}
+.date-grid.g7 .date-cell { min-height: 34px; font-size: 14px; }
+.date-cell:not([disabled]):hover { border-color: var(--green-deep); background: #eef4ef; }
+.date-cell.edge { color: #9aa09a; }
+.date-cell.today { border-color: var(--green-deep); font-weight: 700; }
+.date-cell.chosen { border-color: var(--green-deep); background: var(--green-deep); color: #fff; font-weight: 700; }
+.date-cell[disabled] { opacity: 0.3; cursor: default; }
+
+/* 빨간 안내 앞의 노란 세모 경고 표지(2026-12-20 사장님). 초록 완료 안내에는 붙지 않음. */
+.form-error:not(.success)::before { content: "\26A0\FE0F"; content: "\26A0\FE0F" / ""; margin-right: 8px; font-size: 1.15em; }
+
+/* 창 안 빨간 안내 줄의 × 닫기 */
+dialog .form-error { position: relative; padding-right: 44px; }
+.form-error .note-close {
+  position: absolute;
+  top: 50%;
+  right: 8px;
+  width: 28px;
+  height: 28px;
+  margin: 0;
+  padding: 0 0 2px;
+  transform: translateY(-50%);
+  border: 1px solid #dfaaa4;
+  border-radius: 4px;
+  background: #fff;
+  color: #8f2d24;
+  font-size: 18px;
+  line-height: 1;
+}
+.form-error.success .note-close { border-color: #9db9a8; color: #285b45; }
+.form-error .note-close:hover { background: #fbe4e0; }
+
+/* 인물 창 한글/한자 버튼 옆: 버튼이 바꾸는 칸을 알려 줍니다(기록/생애는 원문 그대로). */
+.script-scope { color: #7a6f5c; font-size: 13px; line-height: 1.4; }
+
+/* 기록/생애 아래의 한글 읽기(한글로 보기일 때만, 고칠 수 없음) */
+.note-reading {
+  display: block;
+  height: 140px;
+  box-sizing: border-box;
+  overflow: auto;
+  margin-top: 6px;
+  padding: 10px 12px;
+  border: 1px dashed #c9cfc7;
+  border-radius: 6px;
+  background: #f6f7f3;
+  color: #3d4a42;
+  /* 위 기록 칸과 같은 글자 크기·줄 간격 */
+  font-size: 15px;
+  font-weight: 400;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  user-select: text;
+}
+.note-reading[hidden] { display: none; }
+.note-reading b { display: block; margin-bottom: 2px; color: #7a6f5c; font-size: 12px; }
+
+
+/* 족보책 미리보기를 만드는 동안 왼쪽 메뉴 맨 아래에 떠 있는 작은 알림 카드(인쇄 창과 같은 자리·모양). */
+.book-making-bar {
+  position: fixed;
+  z-index: 40;
+  left: 16px;
+  bottom: 16px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  box-sizing: border-box;
+  width: calc(var(--side-width, 286px) - 32px);
+  padding: 10px 14px;
+  /* 붉은 바탕에 흰 글씨, 금색 왼쪽 줄과 흰 테두리(2026-12-13 사장님이 세 색 견본 중 고름). */
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  border-left: 5px solid #d9b45a;
+  border-radius: 10px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.45;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.3);
+}
+
+.book-making-bar strong {
+  display: block;
+  font-size: 13px;
+}
+
+.book-making-bar span {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+.book-making-bar i {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: draw-wait-turn 0.9s linear infinite;
+}
+
+body.print-preview .book-making-bar {
+  display: none;
+}
+
+@media print {
+  .book-making-bar {
+    display: none !important;
+  }
+}
+
+/* 맨 위 층(popover)에 띄워도 자리·모양은 그대로 둡니다. */
+#message[popover] { right: auto; bottom: auto; height: auto; overflow: visible; width: max-content; max-width: min(560px, calc(100vw - 32px)); }
+
+/* 편집하는 동안의 안내는 잠깐 보였다가 사라지고, 글자를 누르는 것을 막지 않습니다. */
+#message.passing {
+  width: max-content;
+  max-width: calc(100vw - 32px);
+  padding: 18px 28px;
+  border: 0;
+  border-radius: 10px;
+  background: #14274e;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 700;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+}
+
+#message.passing::after {
+  content: none;
+}
+
+/* 켤 때 왼쪽 칸을 다 채운 뒤 한꺼번에 보입니다(app.js enter). 채우는 동안 아래 칸이 밀려 튀지 않게. */
+#workspace.side-wait > aside {
+  visibility: hidden;
+}
+
+/* 보기 탭은 누르면 바로 바뀝니다. 색이 0.12초 동안 서서히 바뀌어 두 탭이 함께 흐려 보이던 것(2026-12-24 사장님: 웹 공유 깜빡임). */
+.view-bar nav button {
+  transition: none;
+}
+
+/* 가계도 표시 항목 줄을 족보책 편집 줄과 같은 높이(43px)로 맞춰, 두 탭을 오갈 때 5px 튀지 않게 합니다. */
+.view-bar > #treeOptions,
+.view-bar > #bookEdit {
+  box-sizing: border-box;
+  min-height: 43px;
+}
+
+/* 인쇄 창의 용지가 A3인 족보책: 장 모양은 그대로 두고 1.414배로 키워 A3 종이를 채웁니다.
+   흑백을 고르면(브라우저 인쇄) 장을 흑백으로 바꿔 보냅니다(2026-12-24 사장님). */
+@media print {
+  html.book-a3 .book-sheet {
+    page: book-sheet-a3;
+    zoom: 1.41421;
+  }
+
+  html.print-mono .book-sheet,
+  html.print-mono .tree-page {
+    filter: grayscale(1);
+  }
+}
+
+/* 인물 목록의 둘째 줄(인물 수·정렬): 가계도 표시 항목 줄과 같은 자리·높이·글자(2026-12-24 사장님). */
+.view-bar > #peopleTools {
+  flex: 1 1 100%;
+  box-sizing: border-box;
+  min-height: 43px;
+  column-gap: 5px;
+  margin: 0;
+  padding: 5px 8px;
+  border-radius: 8px;
+  container-type: inline-size;
+}
+#peopleTools > strong { padding-right: 0; border-right: 0; font-size: 13px; line-height: 26px; }
+#peopleTools .people-sort { display: flex; align-items: center; gap: 4px; margin-left: auto; padding-left: 12px; border-left: 1px solid #c9cfc7; }
+#peopleTools .people-show + .people-sort { margin-left: 12px; }
+#peopleTools .people-sort b { margin-right: 3px; font-size: 13px; font-weight: 600; color: var(--ink); }
+#peopleTools .people-sort button { min-height: 0; height: 26px; padding: 0 10px; border: 1px solid var(--line-soft); border-radius: 8px; background: #efe4cc; color: var(--ink); font-size: 13px; font-weight: 600; line-height: 1; white-space: nowrap; transition: none; }
+#peopleTools .people-sort button:hover { border-color: var(--navy); background: #efe4cc; color: var(--ink); }
+#peopleTools .people-sort button[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
+@container (min-width: 1240px) { #peopleTools > strong, #peopleTools .people-sort b, #peopleTools .people-sort button { font-size: 14px; } }
+#peopleTools .people-sort-pick { display: none; }
+
+/* 인물 창의 가족 칸(2026-12-24 사장님, 손님 요청 ⑥): 사진·자료 칸과 같은 종이 바탕. 이름을 누르면 그 사람 창으로,
+   ×는 관계만 지움. 다시 묻는 줄은 칸 안에 나옴(창을 하나 더 띄우지 않음). */
+/* 가족 칸: 흰 한지(닥섬유 결이 보이는 밝은 종이)라 단추·글자가 선명하게(2026-12-24 사장님) */
+.person-family { position: relative; margin: 0 0 40px; padding: 0 14px 10px; border: 2.5px solid #d32f2f; border-radius: var(--radius); background: #fbf7ed url("hanji-white.jpg") left top / 1600px auto repeat; }
+.person-family .family-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 -14px 8px; padding: 6px 8px 6px 14px; border-bottom: 1px solid #d3c29b; border-radius: calc(var(--radius) - 2px) calc(var(--radius) - 2px) 0 0; background: #efe5cf; color: #1b2233; font-size: 16px; font-weight: 700; }
+.person-family .family-head button { min-height: 0; height: 30px; padding: 0 16px; border: 0; border-radius: 7px; background: #7a5a2e; color: #fff; font-weight: 700; box-shadow: 0 2px 4px rgba(60,40,10,.3); }
+.person-family .family-head-actions { display: flex; gap: 8px; }
+.person-family .family-head button:hover { border: 0; background: #634820; color: #fff; }
+.person-family .family-head button::before { content: ""; display: inline-block; width: 14px; height: 14px; margin: 0 6px -2px 0; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 1h4v4H9v2h4v3h1v4h-4v-4h1V9H5v1h1v4H2v-4h1V7h4V5H6z'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M6 1h4v4H9v2h4v3h1v4h-4v-4h1V9H5v1h1v4H2v-4h1V7h4V5H6z'/%3E%3C/svg%3E") center / contain no-repeat; }
+/* [이 분과 후손 인쇄]는 [가계도에서 보기]와 구분되게 남색·프린터 아이콘(2026-12-24 사장님: 아이콘·색이 같아 헷갈림). */
+.person-family .family-head [data-family-print] { background: #1f3a66; }
+.person-family .family-head [data-family-print]:hover { background: #162b4d; }
+.person-family .family-head [data-family-print]::before { -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 1h8v4H4z M1 6h14v6h-3v3H4v-3H1z M5 10v4h6v-4z M12 7.5a1 1 0 1 0 0 .01z' fill-rule='evenodd'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M4 1h8v4H4z M1 6h14v6h-3v3H4v-3H1z M5 10v4h6v-4z M12 7.5a1 1 0 1 0 0 .01z' fill-rule='evenodd'/%3E%3C/svg%3E") center / contain no-repeat; }
+.person-family .family-row { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
+.person-family .family-label { flex: none; width: 44px; padding-top: 5px; color: #1b2233; font-size: 14px; font-weight: 600; }
+.person-family .family-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.person-family .family-chip { display: inline-flex; align-items: stretch; border: 1px solid #b9a982; border-radius: 8px; background: #fff; overflow: hidden; box-shadow: 0 1px 2px rgba(60,40,10,.12); }
+.person-family .family-name { min-height: 0; padding: 5px 10px; border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 12.5px; font-weight: 600; }
+.person-family .family-name small { margin-left: 4px; color: var(--ink-soft); font-size: 11.5px; font-weight: 500; }
+.person-family .family-name:hover { background: #f3ecdc; }
+.person-family .family-cut { min-height: 0; padding: 0 9px; border: 0; border-left: 1px solid var(--line-soft); border-radius: 0; background: none; color: #9a3b2f; font-size: 16px; line-height: 1; }
+.person-family .family-cut:hover { background: #fbe9e5; }
+.person-family .family-chip.cut { border-style: dashed; background: #f6f1ea; }
+.person-family .family-chip.cut .family-name { text-decoration: line-through; color: var(--ink-faint); }
+.person-family .family-chip.cut .family-cut { color: var(--ink); }
+/* × 경고: 공사장 표지 + 끊어진 인물 찾는 곳(2026-12-24 사장님) */
+/* 칸 밖 아래 한 줄: 왼쪽 경고 표지, 오른쪽 ※ 안내(2026-12-24 사장님) */
+.person-family .family-warn { position: absolute; top: 100%; left: 2px; right: 2px; display: flex; justify-content: space-between; gap: 16px; margin-top: 8px; color: #1f2a44; font-size: 13px; font-weight: 400; white-space: nowrap; }
+.person-family .family-warn p { display: flex; align-items: center; gap: 6px; margin: 0; }
+.person-family .family-warn svg { flex: none; width: 15px; height: 13px; }
+.person-family .family-none { margin: 2px 0; color: var(--ink); font-size: 14px; }
+.person-family .family-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; padding: 10px 12px; border: 1px solid #e2b9b0; border-radius: 8px; background: #fdf3f0; scroll-margin-bottom: 96px; }
+.person-family .family-ask[hidden] { display: none; }
+.person-family .family-ask p { flex: 1 1 260px; margin: 0; color: var(--ink); font-size: 14px; font-weight: 600; }
+
+/* ── 족보책 표지·속지·뒷지(2026-12-24 사장님, 손님 요청 6-나) ─────────────
+   인쇄 창 [인쇄할 것]에서 고른 한 장만 따로 미리보고 인쇄합니다. 족보책의 장은 건드리지 않습니다. */
+/* 양면 칸 아래 넘기는 모양 그림(2026-12-24 사장님: 아래한글처럼). */
+.print-duplex-pic { display: flex; align-items: center; gap: 10px; margin-top: -4px; padding: 6px 10px; border-radius: 7px; background: #f6efe0; color: #1b2233; font-size: 13px; font-weight: 600; }
+.print-duplex-pic[hidden] { display: none; }
+.print-duplex-pic svg { flex: none; }
+.print-what { display: flex; flex-direction: column; gap: 6px; }
+.print-what > span { color: var(--ink); font-size: 13px; font-weight: 600; }
+.print-what > span:nth-of-type(2) { margin-top: 4px; }
+.print-what > div { display: flex; gap: 4px; }
+.print-what button { flex: 1; min-height: 0; height: 32px; padding: 0 6px; border: 0; border-radius: 7px; background: #efe4cc; color: #1b2233; font-size: 13.5px; font-weight: 600; }
+.print-what button:hover { background: #e4d3ae; }
+.print-what button[aria-pressed="true"] { background: #7a5a2e; color: #fff; box-shadow: 0 2px 4px rgba(60,40,10,.3); }
+.cover-print-pages { display: none; }
+.cover-page { position: relative; box-sizing: border-box; width: 210mm; height: 297mm; overflow: hidden; background: #fff; color: #1a1208; font-family: "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "Nanum Myeongjo", "Batang", serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.cover-old { background: #c9a96b url("hanji.jpg") center / cover no-repeat; }
+.cover-old::before { content: ""; position: absolute; inset: 0; background: rgba(150, 105, 40, .45); }
+.cover-old::after { content: ""; position: absolute; inset: 0; opacity: .10; background: url("data:image/svg+xml,%3Csvg%20xmlns%3D%27http%3A//www.w3.org/2000/svg%27%20width%3D%2744%27%20height%3D%2744%27%20viewBox%3D%270%200%2044%2044%27%3E%3Cg%20fill%3D%27none%27%20stroke%3D%27%234a2f0a%27%20stroke-width%3D%27.8%27%3E%3Cpath%20d%3D%27M22%202%2042%2022%2022%2042%202%2022Z%27/%3E%3Cpath%20d%3D%27M22%208%2036%2022%2022%2036%208%2022Z%27%20stroke-width%3D%27.5%27/%3E%3C/g%3E%3Cg%20fill%3D%27%234a2f0a%27%3E%3Cellipse%20cx%3D%2722%27%20cy%3D%2717.5%27%20rx%3D%272%27%20ry%3D%273.6%27/%3E%3Cellipse%20cx%3D%2722%27%20cy%3D%2726.5%27%20rx%3D%272%27%20ry%3D%273.6%27/%3E%3Cellipse%20cx%3D%2717.5%27%20cy%3D%2722%27%20rx%3D%273.6%27%20ry%3D%272%27/%3E%3Cellipse%20cx%3D%2726.5%27%20cy%3D%2722%27%20rx%3D%273.6%27%20ry%3D%272%27/%3E%3Ccircle%20cx%3D%2722%27%20cy%3D%2722%27%20r%3D%271.3%27%20fill%3D%27%23c9a96b%27/%3E%3C/g%3E%3C/svg%3E") 0 0 / 11.6mm 11.6mm; }
+.cover-page b, .cover-page .cover-vol, .cover-slip span { display: block; writing-mode: vertical-rl; text-orientation: upright; font-weight: 700; letter-spacing: .06em; line-height: 1; }
+.cover-slip { position: absolute; z-index: 1; left: 16mm; top: 16mm; width: 34mm; height: 205mm; box-sizing: border-box; padding: 12mm 0 10mm; display: flex; flex-direction: column; align-items: center; justify-content: space-between; border: 2px solid #3b2507; background: #fbf6ea; box-shadow: inset 0 0 0 2mm #fbf6ea, inset 0 0 0 calc(2mm + 1px) #3b2507; }
+.cover-slip span { font-size: 7.5mm; font-weight: 400; }
+.cover-frame { position: absolute; inset: 13mm; border: 3px solid #111; }
+.cover-frame::after { content: ""; position: absolute; inset: 1.6mm; border: 1px solid #111; }
+/* 속지: 제목을 종이 가운데에 세로로, 권(卷一)은 그 아래 같은 줄에(2026-12-24 사장님: 제목이 오른쪽으로 밀리고 권이 따로 떠 있었음). */
+.cover-main { position: absolute; left: 0; right: 0; top: 36mm; height: 190mm; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14mm; color: #111; }
+.cover-main .cover-vol { font-size: 8mm; font-weight: 400; }
+.cover-foot { position: absolute; left: 0; right: 0; bottom: 28mm; text-align: center; color: #111; font-size: 6mm; line-height: 1.9; }
+.cover-foot p { margin: 0; }
+@media print {
+  body.print-cover #view > :not(.cover-print-pages),
+  body.print-cover .view-bar { display: none !important; }
+  body.print-cover .cover-print-pages { display: block; }
+  .cover-page { page: book-sheet; break-after: page; zoom: 1 !important; }
+  .cover-page:last-child { break-after: auto; }
+  html.book-a3 .cover-page { page: book-sheet-a3; zoom: 1.41421 !important; }
+  html.print-mono .cover-page { filter: grayscale(1); }
+}
+@media all {
+  body.print-preview.print-cover .zoom-scroll { display: none; }
+  body.print-preview .cover-print-pages { position: fixed; z-index: 71; top: 84px; left: 320px; right: 20px; bottom: 20px; display: block; overflow: auto; overscroll-behavior: contain; padding: 24px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; background: #e7e3d7; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
+  body.print-preview .cover-print-pages .cover-page { margin: 0 auto 24px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+}
+/* 브라우저 인쇄(웹 공유)에서는 미리보기 틀(고정 자리·여백·그림자)을 빼고 종이 한 장을 그대로 찍습니다
+   (2026-12-24 사장님: 표지·속지·뒷지가 미리보기 모양으로 작게 찍히고 오른쪽이 잘림). */
+@media print {
+  body.print-preview .cover-print-pages { position: static !important; overflow: visible !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+  body.print-preview .cover-print-pages .cover-page { margin: 0 !important; box-shadow: none !important; }
+}
+
+/* [내보내기] 동의 안내(2026-12-20 정리, 12-25 사장님 넣음): 살아 계신 분의 정보가 든 파일이므로 올리기 전 가족 동의. 채운 바탕·진한 글씨. */
+#exportDialog .export-consent {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border: 1px solid #cdb98a;
+  border-radius: 8px;
+  background: #fbf5e6;
+  color: var(--ink, #26241f);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: keep-all;
+}
