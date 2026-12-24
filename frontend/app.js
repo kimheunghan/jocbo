@@ -1127,6 +1127,7 @@ function placePeopleTools(found){
    +'<span class="people-sort" role="group" aria-label="정렬"><b>정렬</b>'
    +PEOPLE_SORTS.map(([key,label])=>`<button type="button" data-sort="${key}">${label}</button>`).join('')+'</span>'
    // 휴대폰 공유 화면은 단추 넷 대신 고르는 칸 하나(2026-12-24 사장님: 휴대폰은 기본 보기 기능만).
+   +'<select class="people-sort-pick people-show-pick" aria-label="보기">'+PEOPLE_SHOWS.map(([key,label])=>`<option value="${key}">${label}</option>`).join('')+'</select>'
    +'<select class="people-sort-pick" aria-label="정렬">'+PEOPLE_SORTS.map(([key,label])=>`<option value="${key}">${label}</option>`).join('')+'</select>';
   form.querySelectorAll('[data-sort]').forEach(button=>button.onclick=()=>{
    if(peopleSort===button.dataset.sort)return;
@@ -1135,7 +1136,8 @@ function placePeopleTools(found){
    render();
   });
   form.querySelectorAll('[data-show]').forEach(button=>button.onclick=()=>{if(peopleShow===button.dataset.show)return;peopleShow=button.dataset.show;render();});
-  form.querySelector('.people-sort-pick').onchange=event=>{
+  form.querySelector('.people-show-pick').onchange=event=>{peopleShow=event.target.value;render();};
+  form.querySelector('.people-sort-pick:not(.people-show-pick)').onchange=event=>{
    peopleSort=event.target.value;
    try{localStorage.setItem('jocbo.peopleSort',peopleSort);}catch{}
    render();
@@ -1145,7 +1147,8 @@ function placePeopleTools(found){
  const [scopeName,scopeCount]=peopleScope(),total=scopeCount.toLocaleString('ko-KR');
  form.querySelector('strong').textContent=found<0?`${scopeName==='전체'?'인물':scopeName} ${total}명`:`찾은 인물 ${found.toLocaleString('ko-KR')}명 / ${scopeName} ${total}명`;
  form.querySelectorAll('[data-sort]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.sort===peopleSort)));
- form.querySelector('.people-sort-pick').value=peopleSort;
+ form.querySelector('.people-sort-pick:not(.people-show-pick)').value=peopleSort;
+ form.querySelector('.people-show-pick').value=peopleShow;
  form.querySelectorAll('[data-show]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.show===peopleShow)));
 }
 const PEOPLE_SHOWS=[['all','전체'],['linked','관계선 인물'],['loose','관계선 없는 인물']];
