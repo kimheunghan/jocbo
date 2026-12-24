@@ -30,7 +30,12 @@
 .share-mode #noteHanja,
 .share-mode .note-hint,
 .share-mode #pendingFile,
-.share-mode .person-files-list .field-hint {
+.share-mode .person-files-list .field-hint,
+/* 인물 창 가족 칸의 관계 삭제 [×]와 그 안내·묻는 글: 공유는 보기 전용(2026-12-24 사장님: 공유에서 [×]가 눌려 지워진 표시가 됨). */
+.share-mode .family-cut,
+.share-mode .family-warn,
+.share-mode .family-ask,
+.share-mode .family-none {
   display: none !important;
 }
 
