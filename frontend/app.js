@@ -4219,6 +4219,8 @@ function bindZoom(key){
  if(key==='book'&&!wasAt&&scroll.scrollWidth>scroll.clientWidth+1){restoring=true;scroll.scrollLeft=scroll.scrollWidth;}
  // Sheets added to a book being made: the size the zoom scales from grows.
  refitZoom=()=>{
+  // 숨어 있는 동안(인쇄 창에서 표지를 볼 때)은 크기가 0으로 읽혀 스크롤 넓이가 0이 됩니다. 재지 않습니다.
+  if(!body.offsetParent)return;
   const shown=body.style.transform;
   body.style.transform='none';
   base={w:body.scrollWidth,h:body.scrollHeight};
@@ -7003,6 +7005,7 @@ function setPrintWhat(what){
  const scroll=document.querySelector('#view .zoom-scroll');
  if(was==='book'&&scroll)printBookSpot={left:scroll.scrollLeft,top:scroll.scrollTop};
  coverPagesPut(what);
+ if(what==='book')refitZoom();
  if(what==='book'&&scroll&&printBookSpot){const spot=printBookSpot;scroll.scrollLeft=spot.left;scroll.scrollTop=spot.top;requestAnimationFrame(()=>{scroll.scrollLeft=spot.left;scroll.scrollTop=spot.top;});}
  if(what!=='book'){if(!printJob)printBusy(false);}
  else if(printBookBusy!==null&&!printJob)printBusy(printBookBusy);
@@ -7020,7 +7023,7 @@ function openPrintLayer(kind){
  $('#printScaleBox').hidden=$('#printGensBox').hidden=kind!=='tree';
  printWhat='book';printBookBusy=null;printBookCount=0;coverPagesPut('book');$('#printWhatBox').hidden=kind!=='book';paintPrintWhat();
  // 족보책은 장이 세로로 정해져 있어 방향 칸은 가계도에만 둡니다.
- $('#printPaper').value=printPaper(kind);$('#printTurn').value=treePrintTurn();$('#printTurnBox').hidden=kind!=='tree';
+ $('#printPaper').value=printPaper(kind);$('#printTurn').value=treePrintTurn();$('#printTurnBox').hidden=kind!=='tree';$('#printPaperRow').hidden=kind!=='tree';
  treePrintGens=$('#printGens').value='';treeGensCheck();
  $('#printScale').value=String(treePrintScale());
  $('#printShow').hidden=true;
@@ -7154,6 +7157,7 @@ async function startPrint(target){
  // 인쇄용 창은 맡은 장까지만 만들어 뒤쪽 번호를 모르므로, 다 만든 책의 이어지는 쪽 번호를 함께 보냅니다.
  if(cover)settings['jocbo.bookPrintWhat']=printWhat;
  if(printLayerKind==='book')settings['jocbo.bookDuplex']=bookDuplexOn()?'1':'';
+ if(printLayerKind==='book')settings['jocbo.bookPrintPaper']='A4';
  if(printLayerKind==='book'&&!printMaking&&!cover){
   const links=JSON.stringify([[...bookLinks.next],[...bookLinks.prev]]);
   if(links.length<1500000)settings['jocbo.bookLinks']=links;
@@ -7339,7 +7343,8 @@ const TREE_SHEET_TALL={width:718,height:990};
 // A3는 A4를 가로세로 1.414배 한 종이: 여백 10mm와 머리 줄은 그대로라 가계도는 한 장에 더 많이 싣고,
 // 족보책은 장 모양이 정해져 있어 같은 장을 1.414배로 키워 찍습니다.
 const printPaperKey=kind=>kind==='tree'?'jocbo.treePrintPaper':'jocbo.bookPrintPaper';
-function printPaper(kind=printLayerKind){try{return localStorage.getItem(printPaperKey(kind))==='A3'?'A3':'A4';}catch{return 'A4';}}
+// 족보책은 늘 A4, A3는 가계도만(2026-12-24 사장님). 예전에 족보책을 A3로 골라 둔 값은 쓰지 않습니다.
+function printPaper(kind=printLayerKind){if(kind!=='tree')return 'A4';try{return localStorage.getItem(printPaperKey(kind))==='A3'?'A3':'A4';}catch{return 'A4';}}
 function treePrintTurn(){try{const v=localStorage.getItem('jocbo.treePrintTurn');return v==='wide'||v==='tall'?v:'auto';}catch{return 'auto';}}
 function treeSheetSizes(){return printPaper('tree')==='A3'?[{width:1511,height:988},{width:1046,height:1454}]:[TREE_SHEET,TREE_SHEET_TALL];}
 function bookPaperMark(){document.documentElement.classList.toggle('book-a3',printPaper('book')==='A3');}

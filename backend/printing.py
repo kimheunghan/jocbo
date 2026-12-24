@@ -245,8 +245,10 @@ class Job:
 
     def paper(self):
         """인쇄 창에서 고른 용지(화면이 넘긴 저장소 값). A3를 고르지 않았으면 프린터 기본 그대로."""
-        key = 'jocbo.treePrintPaper' if self.kind == 'tree' else 'jocbo.bookPrintPaper'
-        return 'A3' if (self.settings or {}).get(key) == 'A3' else ''
+        # 족보책은 늘 A4(2026-12-24 사장님). A3는 가계도만.
+        if self.kind != 'tree':
+            return ''
+        return 'A3' if (self.settings or {}).get('jocbo.treePrintPaper') == 'A3' else ''
 
     def state(self):
         return {'id': self.id, 'stage': self.stage, 'done': self.done, 'total': self.total,
