@@ -7818,7 +7818,8 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
  const k=best.scale;
  // 쉴 때는 그때까지 만든 장을 미리보기에 먼저 세웁니다.
  if(enough)treePrintEnough=()=>{if(!enough(sheets))return false;if(!treePrintPaused)onMore?.(sheets);return true;};
- if(withOverview)sheets.push({cls:`tree-page${best.paper===TALL?' tall':''}${a3}`,inner:()=>head(1)
+ const start=sheets.length;
+ if(withOverview)sheets.push({cls:`tree-page${best.paper===TALL?' tall':''}${a3}`,inner:()=>head(start+1)
   +(best.turned
    ?`<div class="tree-turned" style="width:${Math.ceil(H*k)}px;height:${Math.ceil(W*k)}px"><div class="tree-turned-inner" style="width:${Math.ceil(W*k)}px;height:${Math.ceil(H*k)}px;transform:translateX(${Math.ceil(H*k)}px) rotate(90deg)"><div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${treeCanvasHTML(all,true)}</div></div></div>`
    :`<div class="tree-tile" style="zoom:${k};width:${W}px;height:${H}px">${treeCanvasHTML(all,true)}</div>`)});
@@ -7826,8 +7827,9 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
  // sheets near what is in view, and the program's own browser only those it is
  // printing. Put in all at once, 2,092 sheets took the browser 5 to 18 seconds.
  const addTile=tile=>{
-  const number=sheets.length+1;
-  sheets.push({cls:page,inner:()=>{
+  // 장 번호는 그릴 때 셉니다. 전체 그림 장을 뒤에 뺄 수 있어서입니다.
+  const entry={cls:page,inner:()=>{
+   const number=sheets.indexOf(entry)+1;
    const {part,x,y,w,h,zoom}=tile;
    const whole=!x&&!y&&w===part.width&&h===part.height;
    const labels=(part.levelMarks||[]).filter(level=>level.y>=y&&level.y<y+h)
@@ -7835,7 +7837,8 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
    const drawing=whole?treeCanvasHTML(part,true):treeTileHTML(part,x,y,w,h);
    return `${head(number,tile.place||'')}<div class="tree-tile tree-tile-part" style="zoom:${zoom};width:${w+G}px;height:${h}px">`
     +`<div class="tree-tile-shift" style="left:${G}px;top:0;width:${w}px;height:${h}px;overflow:hidden"><div style="position:absolute;left:${-x}px;top:${-y}px">${drawing}</div></div>${labels}</div>`;
-  }});
+  }};
+  sheets.push(entry);
  };
  // 갈래 하나가 정해질 때마다 바로 그 장을 만듭니다.
  const tw=fixed?sheet.width/fixed-G:sheet.width/scale-G,th=fixed?sheet.height/fixed:Infinity;
@@ -7871,7 +7874,12 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
   if(onMore&&performance.now()-told>3000){told=performance.now();onMore(sheets);}
  };
  onMore?.(sheets);
- if(!ranged){await treeBranches(tw,fixed?1:Infinity,onBranch,people);return;}
+ if(!ranged){
+  await treeBranches(tw,fixed?1:Infinity,onBranch,people);
+  // 갈래 장이 한 장뿐이면 전체 그림 장과 같은 그림이 두 번 나옵니다(2026-12-24 사장님: 후손 인쇄 1·2장이 같음). 전체 장을 뺍니다.
+  if(withOverview&&sheets.length-start===2)sheets.splice(start,1);
+  return;
+ }
  // 구간을 적었을 때: 짧은 구간이 한 집안에 한 장씩 흩어지지 않게 읽을 만한 크기까지 줄여 여러 집안을 함께
  // 싣고, 한 집안은 조금 더 줄여서라도 한 장에 모읍니다. 배율을 골랐으면 그 배율을 지킵니다.
  const room=fixed?tw:Math.max(tw,sheet.width/TREE_RANGE_SHARED-G);
