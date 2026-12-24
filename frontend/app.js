@@ -1066,13 +1066,9 @@ function clearShareErrors(){
 function shareFieldError(id,text){const input=$('#'+id),note=input.nextElementSibling;input.classList.add('invalid');note.textContent=text;note.hidden=false;}
 // 이름: 한글·한자·영문·띄어쓰기·가운데점, 30자까지(자음·모음만 있는 글자, 숫자, 특수문자는 안 됨).
 const NAME_OK=/^[가-힣\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaffA-Za-z ·]+$/;
-// 연락처: 숫자·하이픈·띄어쓰기·+·괄호, 숫자 9~15자리. 0으로 시작하면 우리나라 국번(01x·02·031~064·070·050·080)이어야 함.
+// 연락처: 숫자만 9~11자리(하이픈 없이, 사장님), 우리나라 국번(01x·02·031~064·070·050·080)으로 시작.
 function phoneProblem(text){
- if(!/^[0-9+\-() ]+$/.test(text))return true;
- const digits=text.replace(/\D/g,'');
- if(digits.length<9||digits.length>15)return true;
- if(text.trim().startsWith('+'))return false;
- return !/^(01[016789]|02|0[3-6][1-5]|070|050|080)/.test(digits)||digits.length>11;
+ return !/^\d{9,11}$/.test(text)||!/^(01[016789]|02|0[3-6][1-5]|070|050|080)/.test(text);
 }
 const EMAIL_OK=/^[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(\.[A-Za-z0-9\-]+)*\.[A-Za-z]{2,}$/;
 let shareDialogBook=null;
@@ -1080,7 +1076,7 @@ async function openShareDialog(bid,state){
  shareDialogBook=bid;
  shareDraft={print:!state.print_locked,birth:!state.living_hidden,contact:!!state.contact_on};
  $('#contactName').value=state.contact_name||'';
- $('#contactPhone').value=state.contact_phone||'';
+ $('#contactPhone').value=(state.contact_phone||'').replace(/\D/g,'');
  $('#contactEmail').value=state.contact_email||'';
  clearShareErrors();
  paintShareDialog();
@@ -1096,6 +1092,8 @@ $('#shareDialog').querySelectorAll('[data-share-switch]').forEach(button=>button
  if(what==='contact'&&shareDraft.contact)$('#contactName').focus();
 });
 $('#shareDialog').querySelectorAll('.share-contact-fields input').forEach(input=>input.addEventListener('input',()=>{input.classList.remove('invalid');input.nextElementSibling.hidden=true;}));
+// 연락처 칸에는 숫자만 들어가게 합니다(하이픈·띄어쓰기는 적는 대로 지움).
+$('#contactPhone').addEventListener('input',e=>{const kept=e.target.value.replace(/\D/g,'');if(kept!==e.target.value)e.target.value=kept;});
 const closeShareDialog=()=>$('#shareDialog').close();
 $('#closeShareDialog').onclick=closeShareDialog;
 $('#shareDialogCancel').onclick=closeShareDialog;
@@ -1109,7 +1107,7 @@ $('#shareForm').onsubmit=run(async e=>{
   const fail=(id,text)=>{shareFieldError(id,text);bad=bad||id;};
   if(!name&&!phone&&!email)fail('contactName','이름·연락처·이메일 중 하나 이상 입력');
   if(name&&(!NAME_OK.test(name)||name.length>30))fail('contactName','이름 형식 오류 · 예: 김철수');
-  if(phone&&phoneProblem(phone))fail('contactPhone','연락처 형식 오류 · 예: 010-1234-5678');
+  if(phone&&phoneProblem(phone))fail('contactPhone','연락처 형식 오류 · 숫자만 · 예: 01012345678');
   if(email&&!EMAIL_OK.test(email))fail('contactEmail','이메일 형식 오류 · 예: family@example.com');
   if(bad){$('#'+bad).focus();return;}
  }
