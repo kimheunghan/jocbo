@@ -6811,6 +6811,7 @@ async function printLoadPrinters(){
  $('#printPrinterBox').hidden=none;
  $('#printCopiesBox').hidden=$('#printPagesBox').hidden=false;
  if(none){$('#printDuplexBox').hidden=$('#printTrayBox').hidden=true;$('#printColorBox').hidden=false;}
+ paintBookDuplex();
  // 프린터를 물을 수 없는 곳(공유 화면 등 브라우저)에서는 빈 칸 대신 어디서 고르는지 알립니다(2026-12-23 사장님).
  $('#printBrowserNote').hidden=!none;
  if(direct){
@@ -6846,7 +6847,18 @@ async function printLoadCaps(){
 $('#printPrinter').onchange=printLoadCaps;
 // 족보책을 양면 (긴 쪽으로 넘김)으로 찍으면 짝수 장의 제목 줄을 오른쪽에(ux.css html.book-duplex). 미리보기에도 바로 보입니다.
 const bookDuplexOn=()=>printLayerKind==='book'&&!$('#printDuplexBox').hidden&&$('#printDuplex').value==='duplexlong';
-function paintBookDuplex(){document.documentElement.classList.toggle('book-duplex',bookDuplexOn());}
+// 양면 칸 아래에 넘기는 모양 그림(2026-12-24 사장님: 아래한글처럼 그림이 없어 헷갈림).
+const DUPLEX_PAGE=(x,y,w,h,n)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="#fffdf6" stroke="#7a5a2e" stroke-width="1.4"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#7a5a2e">${n}</text>`;
+const DUPLEX_PICS={
+ duplexlong:['책처럼 옆으로 넘김',`<svg viewBox="0 0 70 46" width="70" height="46" aria-hidden="true">${DUPLEX_PAGE(36,10,24,32,1)}${DUPLEX_PAGE(8,10,24,32,2)}<path d="M50 7 Q34 -1 18 7" fill="none" stroke="#b0802e" stroke-width="1.6"/><path d="M18 7 l5.5 -3.2 M18 7 l5.2 2.6" stroke="#b0802e" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`],
+ duplexshort:['달력처럼 위로 넘김',`<svg viewBox="0 0 70 46" width="70" height="46" aria-hidden="true">${DUPLEX_PAGE(27,24,17,20,1)}${DUPLEX_PAGE(27,2,17,20,2)}<path d="M50 36 Q60 23 50 10" fill="none" stroke="#b0802e" stroke-width="1.6"/><path d="M50 10 l0.4 6 M50 10 l5.4 2.6" stroke="#b0802e" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`]
+};
+function paintBookDuplex(){
+ document.documentElement.classList.toggle('book-duplex',bookDuplexOn());
+ const pic=DUPLEX_PICS[$('#printDuplex').value],box=$('#printDuplexPic');
+ box.hidden=$('#printDuplexBox').hidden||!pic;
+ box.innerHTML=pic?`${pic[1]}<span>${pic[0]}</span>`:'';
+}
 $('#printDuplex').addEventListener('change',paintBookDuplex);
 // The sheet in the middle of the preview: 현재 페이지.
 function printCurrentSheet(){
@@ -7018,12 +7030,15 @@ function openPrintLayer(kind){
  printWaitStart(kind);
  $('#printLayerClose').focus();
  printLoadPrinters();
+ // 양면 칸은 창을 닫았다 열어도 고른 값이 남아 있으므로, 열 때 제목 줄 자리도 그 값에 맞춥니다.
+ paintBookDuplex();
 }
 function printLayerReady(count){
  printMaking=false;
  document.body.classList.remove('print-rescale');
  document.body.classList.remove('print-making');
  printBookCount=count;printBookBusy=false;
+ paintBookDuplex();
  $('#printLayerInfo').textContent=`모두 ${count}장 · ${printPaper()}`;
  $('#printAllCount').textContent=`(${count}장)`;
  if(printWhat!=='book')paintPrintWhat();

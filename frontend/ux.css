@@ -4514,6 +4514,10 @@ body.print-preview .book-making-bar {
 
 /* ── 족보책 표지·속지·뒷지(2026-12-24 사장님, 손님 요청 6-나) ─────────────
    인쇄 창 [인쇄할 것]에서 고른 한 장만 따로 미리보고 인쇄합니다. 족보책의 장은 건드리지 않습니다. */
+/* 양면 칸 아래 넘기는 모양 그림(2026-12-24 사장님: 아래한글처럼). */
+.print-duplex-pic { display: flex; align-items: center; gap: 10px; margin-top: -4px; padding: 6px 10px; border-radius: 7px; background: #f6efe0; color: #1b2233; font-size: 13px; font-weight: 600; }
+.print-duplex-pic[hidden] { display: none; }
+.print-duplex-pic svg { flex: none; }
 .print-what { display: flex; flex-direction: column; gap: 6px; }
 .print-what > span { color: var(--ink); font-size: 13px; font-weight: 600; }
 .print-what > span:nth-of-type(2) { margin-top: 4px; }
