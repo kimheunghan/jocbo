@@ -7795,9 +7795,11 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
  // 구간과 배율을 함께 골랐을 때는 누운 종이에 세대가 다 들어가지 않으면 세워, 구간이 위아래로 덜 잘리게 합니다.
  const fixed=treePrintScale();
  const [WIDE,TALL]=treeSheetSizes(),turn=treePrintTurn(),a3=printPaper('tree')==='A3'?' a3':'';
- const tall=turn==='wide'?false:turn==='tall'?true:ranged&&fixed?WIDE.height/H<fixed:WIDE.height/H<(ranged?TREE_RANGE_LEAST:TREE_READABLE);
+ // 줄이는 정도와 가로·세로는 A4 종이로 정합니다. A3는 같은 글자 크기로 남는 너비만큼 사람을 더 싣습니다
+ // (2026-12-25 사장님: A3도 A4와 한 장에 든 내용이 같고 크게만 찍혔음).
+ const tall=turn==='wide'?false:turn==='tall'?true:ranged&&fixed?TREE_SHEET.height/H<fixed:TREE_SHEET.height/H<(ranged?TREE_RANGE_LEAST:TREE_READABLE);
  const sheet=tall?TALL:WIDE;
- const scale=Math.min(1,sheet.height/H);
+ const scale=Math.min(1,(tall?TREE_SHEET_TALL:TREE_SHEET).height/H);
  // The whole tree on a standing sheet; a tree wider than it is tall is
  // turned a quarter clockwise to lie along the sheet's length, the eldest
  // generation at the right and the line running on leftward, as a 족보 is
