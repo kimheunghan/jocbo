@@ -4662,3 +4662,9 @@ body.print-preview .book-making-bar {
   body.print-preview .cover-print-pages { position: fixed; z-index: 71; top: 84px; left: 320px; right: 20px; bottom: 20px; display: block; overflow: auto; overscroll-behavior: contain; padding: 24px; border: 1px solid var(--line); border-top: 0; border-radius: 0 0 12px 12px; background: #e7e3d7; box-shadow: 0 24px 60px rgba(0,0,0,.35); }
   body.print-preview .cover-print-pages .cover-page { margin: 0 auto 24px; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 }
+/* 브라우저 인쇄(웹 공유)에서는 미리보기 틀(고정 자리·여백·그림자)을 빼고 종이 한 장을 그대로 찍습니다
+   (2026-12-24 사장님: 표지·속지·뒷지가 미리보기 모양으로 작게 찍히고 오른쪽이 잘림). */
+@media print {
+  body.print-preview .cover-print-pages { position: static !important; overflow: visible !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
+  body.print-preview .cover-print-pages .cover-page { margin: 0 !important; box-shadow: none !important; }
+}
