@@ -1622,7 +1622,9 @@ function renderBook(found){
 // 끼웁니다. 전에는 고칠 때마다 책 전체를 지웠다가 다시 그려 화면과 단추가 깜박였습니다(2026-12-17 사장님).
 // 화면에 다 만든 책이 없으면 false를 돌려주고, 그때는 전처럼 새로 그립니다.
 const bookSheetsOf=group=>group.slice(group.indexOf('>')+1,-'</div>'.length).split(/(?=<section class="book-sheet")/);
-function bookCanSwap(){return view==='book'&&!BOOK_ALL_IN_PAGE&&!printLayerKind&&!!book&&bookStore.total>0&&!!$('#view .zoom-body .book-group')&&!$('#view .book-progress');}
+// 인쇄 창에서는 새로 짜지만, 인쇄 창의 [한글 | 漢字]는 장을 그 자리에서 갈아 끼웁니다(bookSwapInPrint, 2026-12-25 사장님: 깜빡임).
+let bookSwapInPrint=false;
+function bookCanSwap(){return view==='book'&&!BOOK_ALL_IN_PAGE&&(!printLayerKind||bookSwapInPrint)&&!!book&&bookStore.total>0&&!!$('#view .zoom-body .book-group')&&!$('#view .book-progress');}
 async function swapBook(anchor){
  const run=++bookRun,old=bookStore,fresh={parts:new Map(),personPart:new Map(),total:0};
  bookKept=null;
@@ -7173,7 +7175,23 @@ function openPrintLayer(kind){
  // 양면 칸은 창을 닫았다 열어도 고른 값이 남아 있으므로, 열 때 제목 줄 자리도 그 값에 맞춥니다.
  paintBookDuplex();
 }
+// 한글·漢字 전환처럼 금방 끝나는 다시 만들기는 진행 상자·잠금을 바로 띄우지 않습니다. 떴다 사라지며 깜빡였습니다
+// (2026-12-25 사장님). 0.7초가 넘게 걸리는 큰 족보에서만 한 번 띄우고 끝날 때까지 둡니다.
+let printQuiet=null;
+function printQuietStart(kind){
+ printQuietEnd();
+ const quiet={shown:false};
+ quiet.timer=setTimeout(()=>{
+  if(printQuiet!==quiet||!printMaking||printLayerKind!==kind)return;
+  quiet.shown=true;printBusy(true);printStatus('인쇄할 페이지 생성 중…');
+  document.body.classList.add('print-making');printWaitStart(kind);
+ },700);
+ printQuiet=quiet;
+}
+function printQuietEnd(){if(printQuiet){clearTimeout(printQuiet.timer);printQuiet=null;}}
+const printQuietHidden=()=>!!printQuiet&&!printQuiet.shown;
 function printLayerReady(count){
+ printQuietEnd();
  printMaking=false;
  document.body.classList.remove('print-rescale');
  document.body.classList.remove('print-making');
@@ -7191,6 +7209,7 @@ function printLayerReady(count){
 }
 function closePrintLayer(){
  if(!printLayerKind)return;
+ printQuietEnd();
  if(printScriptChanged){printScriptChanged=false;setTimeout(()=>drawing(repaintScript));}
  printMaking=false;
  // A print or PDF still being made stops with the window.
@@ -7742,13 +7761,14 @@ function treePrintClearView(){
  document.querySelectorAll('[data-view]').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
  $('#viewTools').replaceChildren();searchNotice.hidden=true;
  treeShown.watch?.disconnect();
+ // 미리보기 장은 떼었다 붙이지 않습니다: 떼면 스크롤이 맨 위로 돌아가 장이 튀었습니다(2026-12-25 사장님).
  const keep=document.querySelector('.tree-print-pages');
- $('#view').replaceChildren(...(keep?[keep]:[]));
+ [...$('#view').childNodes].forEach(one=>{if(one!==keep)one.remove();});
 }
 function renderKeepingSheets(){
- const keep=document.querySelector('.tree-print-pages'),top=keep?.scrollTop||0;
+ const keep=document.querySelector('.tree-print-pages'),top=keep?.scrollTop||0,left=keep?.scrollLeft||0;
  render();
- if(keep&&!keep.isConnected){$('#view').append(keep);keep.scrollTop=top;}
+ if(keep&&!keep.isConnected){$('#view').append(keep);keep.scrollTop=top;keep.scrollLeft=left;}
 }
 async function treePrintHTML(cancelled=()=>false,onMore=null,enough=null){
  // The pages are worked out, not drawn on screen one after another; what the
@@ -7927,9 +7947,13 @@ document.addEventListener('wheel',event=>{
  frame.style.setProperty('--tree-preview-zoom',next);
  frame.scrollLeft=left;frame.scrollTop=top;
 },{passive:false});
+let treeSheetsKeepSpot=false;
 function treeSheetsPut(sheets,watch=true){
  treeSheetsWatch?.disconnect();
- document.querySelector('.tree-print-pages')?.remove();
+ // 한글·漢字만 바꿀 때는 장 크기가 같으므로 보던 자리를 그대로 둡니다(2026-12-25 사장님: 화면이 튐).
+ const old=document.querySelector('.tree-print-pages'),spot=treeSheetsKeepSpot&&old?{top:old.scrollTop,left:old.scrollLeft}:null;
+ treeSheetsKeepSpot=false;
+ old?.remove();
  treeSheetsHeld=sheets;
  printStamp=new Date().toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
  $('#view').insertAdjacentHTML('beforeend',`<div class="tree-print-pages">${sheets.map((sheet,i)=>`<section class="${sheet.cls}" data-sheet="${i}"></section>`).join('')}</div>`);
@@ -7945,6 +7969,7 @@ function treeSheetsPut(sheets,watch=true){
   if(wide)treePreviewZoom=Math.min(1,(frame.clientWidth-48)/wide);
  }
  frame.style.setProperty('--tree-preview-zoom',treePreviewZoom);
+ if(spot){frame.scrollTop=spot.top;frame.scrollLeft=spot.left;}
  // 보이는 장은 바로 그립니다. 지켜보기(IntersectionObserver)에만 맡기면 한두 화면 동안 빈 종이가 보였습니다.
  const reach=frame.getBoundingClientRect().bottom+1200;
  for(const section of frame.children){if(section.getBoundingClientRect().top>reach)break;treeSheetFill(section);}
@@ -7960,9 +7985,10 @@ function treeSheetsGrow(sheets){
  if(!frame||treeSheetsHeld!==sheets){
   if(!sheets.length)return;
   treeSheetsPut(sheets);
-  document.body.classList.add('print-tree','print-making');
+  document.body.classList.add('print-tree');
+  if(!printQuietHidden())document.body.classList.add('print-making');
   document.body.classList.remove('print-waiting','print-rescale');
-  printEarly();
+  if(!printQuietHidden())printEarly();
   return;
  }
  const have=frame.children.length;
@@ -8034,7 +8060,7 @@ $('#printScript').onclick=async()=>{
  sw.set(mode);try{localStorage.setItem(sw.key,mode);}catch{}
  paintScriptToggle();
  printScriptChanged=true;
- if(kind==='tree'){await treePrintRemake();return;}
+ if(kind==='tree'){await treePrintRemake(true);return;}
  // 표지·속지·뒷지는 그 한 장만 다시 그리고, 본문 장은 [본문]으로 돌아올 때 갈아 끼웁니다.
  if(printWhat!=='book'){coverPagesPut(printWhat);printBookStale=true;return;}
  await printBookRescript();
@@ -8042,11 +8068,11 @@ $('#printScript').onclick=async()=>{
 let printBookStale=false;
 async function printBookRescript(){
  printBookStale=false;
- printMaking=true;printBusy(true);
- $('#printLayerInfo').textContent='';
- printStatus('인쇄할 페이지 생성 중…');
+ printMaking=true;
+ printQuietStart('book');
  view='book';
- await relayoutBook();
+ bookSwapInPrint=true;
+ try{await relayoutBook();}finally{bookSwapInPrint=false;}
  await bookDone();
  if(printLayerKind==='book'&&printWhat==='book')printLayerReady(bookStore.total||bookMadeCount);
  printScriptChanged=false;
@@ -8083,10 +8109,19 @@ $('#printGens').onchange=async()=>{
  await treePrintRemake();
 };
 // 배율이나 세대 구간을 바꾸면 장을 처음부터 다시 만듭니다.
-async function treePrintRemake(){
+async function treePrintRemake(quiet=false){
  if(printLayerKind!=='tree')return;
- printBusy(true);
  printMaking=true;
+ // 한글·漢字만 바꿀 때는 회색 대기 막을 덮지 않고 보던 장을 둔 채 새 장이 서면 한 번에 바꿉니다
+ // (2026-12-25 사장님: 화면 전체가 어두워졌다 밝아지며 깜빡임).
+ if(quiet&&document.querySelector('.tree-print-pages section')){
+  treeSheetsKeepSpot=true;
+  printQuietStart('tree');
+  await treePrintBuild();
+  return;
+ }
+ treeSheetsKeepSpot=false;
+ printBusy(true);
  // 배율을 바꾸면 전처럼 가운데 대기 표시로 돌아갑니다. 진행 카드 모양이 남아 있으면 대기 표시가
  // 왼쪽의 큰 붉은 칸으로 나왔습니다(2026-12-13 사장님). 새 장이 보이기 시작하면 다시 카드가 됩니다.
  document.body.classList.remove('print-making');
