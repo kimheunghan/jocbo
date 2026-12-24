@@ -5652,6 +5652,13 @@ function lineFather(p){return !!p&&p.gender!=='여'&&!(!parentsOfPerson(p.id).le
 // 며느리(혼인으로 들어온 여자)는 남편이 집안 남자이면 자녀를 둡니다. 딸·사위·남편 없는 여자는 두지 않습니다.
 function childFather(p){if(!p)return null;if(lineFather(p))return p;if(p.gender==='여'&&!parentsOfPerson(p.id).length)return spousesOf(p.id).find(lineFather)||null;return null;}
 function noChildSide(p){return !childFather(p);}
+// 혼인으로 들어온 사람: 부모 기록 없이 이 집안 사람과 혼인한 며느리·사위.
+function marriedIn(p){
+ if(!p||parentsOfPerson(p.id).length)return false;
+ const mates=spousesOf(p.id);
+ if(!mates.length)return false;
+ return p.gender==='여'?mates.some(lineFather):!lineFather(p);
+}
 function addRelative(kind,personId,pickFirst=false){
  const anchor=book.persons.find(p=>p.id===personId);
  if(!anchor)return;
@@ -5662,11 +5669,16 @@ function addRelative(kind,personId,pickFirst=false){
  }
  editPerson();
  const mates=kind==='child'?spousesOf(anchor.id):[];
- pendingRelative={kind,anchor,mateId:mates.length?mates[0].id:null};
+ // 부인이 둘 이상이면 본처·후처 중 어머니를 반드시 고르게 미리 고르지 않습니다(2026-12-25 사장님).
+ pendingRelative={kind,anchor,mateId:mates.length>1?'pick':mates.length?mates[0].id:null,order:null};
  $('#personHeading').textContent=`${RELATIVE_LABELS[kind]} 등록`;
  $('#relativeBanner').hidden=false;
  $('#relativeMateWrap').hidden=mates.length<1;
  $('#relativeMate').onchange=event=>{pendingRelative.mateId=event.target.value?Number(event.target.value):null;};
+ // 배우자가 이미 있으면 본처인지 후처인지 묻습니다(2026-12-25 사장님: 본처를 잘못 적어 나중에 넣는 일도 있음).
+ $('#relativeOrderWrap').hidden=!(kind==='spouse'&&spousesOf(anchor.id).length);
+ $('#relativeOrder').value='';
+ $('#relativeOrder').onchange=event=>{pendingRelative.order=event.target.value||null;};
  // `기존 인물` 칸은 창을 열 때마다 비웁니다(2026-12-12 사장님: 앞서 다른 창에서 고른 20세대 사람이
  // 10세대 김을광의 자녀 후보로 남아 있었음 — 모르고 연결하면 엉뚱한 사람이 이어짐).
  relativePicker.set('');
@@ -5697,9 +5709,13 @@ function openPersonMenu(event,id){
  const item=(act,label,off='')=>`<button type="button" role="menuitem" data-person-act="${act}"${off?` disabled title="${esc(off)}"`:''}>${esc(label)}</button>`;
  const items=[item('edit',share?'인물 보기':'인물 편집')];
  if(!share){
-  items.push('<hr>',item('parent','부모 추가'),item('spouse','배우자 추가'),
+  // 혼인으로 들어온 며느리·사위는 이 집안의 부모·배우자·형제자매를 두지 않습니다. 며느리는 남편과 함께 자녀만 둡니다
+  // (2026-12-25 사장님). 아버지·어머니가 다 이어졌으면 부모 추가를 흐리게 합니다.
+  const ups=parentsOfPerson(id),inLaw=marriedIn(p)?'혼인으로 들어온 인물':'';
+  const bothUp=ups.some(u=>u.gender!=='여')&&ups.some(u=>u.gender==='여');
+  items.push('<hr>',item('parent','부모 추가',inLaw||(bothUp?'아버지·어머니 모두 연결됨':'')),item('spouse','배우자 추가',inLaw),
    item('child','자녀 추가',noChildSide(p)?'자녀는 아버지 쪽에만 둡니다':''),
-   item('sibling','형제자매 추가',parentsOfPerson(id).length?'':'부모 기록 없음 · 부모 등록 먼저 필요'));
+   item('sibling','형제자매 추가',inLaw||(ups.length?'':'부모 기록 없음 · 부모 등록 먼저 필요')));
  }
  items.push('<hr>');
  // 둘 다 가계도 화면으로 옮겨 그 사람들만 보입니다(2026-12-25 사장님).
@@ -5834,11 +5850,14 @@ function paintRelativeBanner(){
   ? `<strong>${name(anchor)}</strong>의 형제자매로 등록 · 부모 ${parentsOfPerson(anchor.id).map(name).join('·')}에 함께 연결`
   : `<strong>${name(anchor)}</strong>의 ${RELATIVE_LABELS[kind]}로 등록`;
  // Repainting must not quietly move either choice, so each is put back.
- const mate=$('#relativeMate'),chosenMate=mate.value;
- mate.innerHTML=(kind==='child'?spousesOf(anchor.id):[])
-  .map(m=>`<option value="${m.id}">${name(m)}</option>`).join('')
+ const mate=$('#relativeMate');
+ const mates=kind==='child'?spousesOf(anchor.id):[];
+ const wives=mates.length>1?inMarriageOrder(book.relations.filter(r=>r.kind==='spouse'&&(r.source_id===anchor.id||r.target_id===anchor.id))).map(r=>r.source_id===anchor.id?r.target_id:r.source_id):[];
+ mate.innerHTML=(mates.length>1?'<option value="pick" disabled>어머니 선택 · 본처 또는 후처</option>':'')
+  +(wives.length?wives.map(id=>mates.find(m=>m.id===id)).filter(Boolean):mates).map(m=>`<option value="${m.id}">${name(m)}${wives.length?(wives.indexOf(m.id)?' (후처)':' (본처)'):''}</option>`).join('')
   +'<option value="">배우자 없이 (이 사람만)</option>';
- mate.value=chosenMate;
+ // 고른 값은 pendingRelative가 들고 있어, 다시 그려도 그대로 둡니다.
+ mate.value=pendingRelative.mateId==null?'':String(pendingRelative.mateId);
  // 고른 사람은 그대로 두고 이름만 창의 표기로 다시 씁니다.
  relativePicker.refresh();
 }
@@ -5918,6 +5937,20 @@ function relativePlan(kind,me,other,mateId){
  }
  return {edges,spouse,align};
 }
+function relativeChoicesOk(){
+ const r=pendingRelative;
+ if(!r)return true;
+ if(r.kind==='child'&&r.mateId==='pick'){dialogError('어머니 선택 필요 · 본처 또는 후처',$('#relativeMate'));return false;}
+ if(r.kind==='spouse'&&!$('#relativeOrderWrap').hidden&&!r.order){dialogError('본처·후처 선택 필요',$('#relativeOrder'));return false;}
+ return true;
+}
+// 새 배우자의 혼인 순서: 본처면 새 사람이 1, 있던 배우자는 한 자리씩 뒤로. 후처면 있던 배우자 다음(가계도 점선 옮기기와 같음).
+async function placeNewSpouse(hostId,madeId,at){
+ const links=inMarriageOrder(book.relations.filter(r=>r.kind==='spouse'&&r.id!==madeId&&(r.source_id===hostId||r.target_id===hostId)));
+ if(!links.length)return;
+ if(at==='first'){await api('/relations/'+madeId,'PUT',{marriage_order:1});for(const [i,r] of links.entries())await api('/relations/'+r.id,'PUT',{marriage_order:i+2});}
+ else{for(const [i,r] of links.entries())if(!r.marriage_order)await api('/relations/'+r.id,'PUT',{marriage_order:i+1});await api('/relations/'+madeId,'PUT',{marriage_order:links.length+1});}
+}
 async function linkRelative(otherId){
  const {kind,anchor,mateId}=pendingRelative;
  if(!book.persons.some(p=>p.id===otherId))await refresh();
@@ -5932,6 +5965,7 @@ async function linkRelative(otherId){
  try{
   if(by)await regen(false);
   for(const [a,b] of spouse)made.push((await api('/relations','POST',{source_id:a.id,target_id:b.id,kind:'spouse'})).id);
+  if(kind==='spouse'&&pendingRelative.order&&made.length)await placeNewSpouse(me.id,made[0],pendingRelative.order);
   for(const [a,b] of edges){
    try{made.push((await api('/relations','POST',{source_id:a.id,target_id:b.id,kind:'parent'})).id);}
    catch(err){if(!/이미 등록된 관계/.test(err.message))throw err;}
@@ -5946,6 +5980,7 @@ $('#relativeLink').onclick=async()=>{
  dialogError();
  const otherId=Number($('#relativePick').value);
  if(!otherId){dialogError('연결할 인물을 이름으로 찾아 고르십시오.',relativePicker.input);return;}
+ if(!relativeChoicesOk())return;
  const {kind,anchor}=pendingRelative;
  try{
   await busy($('#relativeLink'),'연결 중…',()=>linkRelative(otherId));
@@ -6665,6 +6700,7 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
  if(before&&before.korean_typed!==undefined&&data.korean_name===before.korean_name&&data.hanja_name===before.hanja_name){data.korean_name=before.korean_typed;data.hanja_name=before.hanja_typed;}
  const relative=pendingRelative;
  const who=f.elements.korean_name.value.trim();
+ if(!id&&relative&&!relativeChoicesOk())return;
  if(!id&&relative){try{relativePlan(relative.kind,book.persons.find(p=>p.id===relative.anchor.id)||relative.anchor,{...data,id:-1},relative.mateId);}catch(err){dialogError(err.message);return;}}
  // 세대를 바꾸면 배우자(혼인으로 들어온 사람)와 자손도 같은 만큼 함께 바뀝니다(2026-12-24 사장님).
  const shift=before?data.generation-before.generation:0;
