@@ -1497,6 +1497,11 @@ body.view-full .zoom-bar .zoom-script {
   letter-spacing: 1px;
 }
 
+/* 첫 장 제목 줄의 卷之一·始祖는 제목 가운데에 맞춥니다(2026-12-24 사장님: 오른쪽으로 쏠림). 2장부터의 줄과 같게. */
+.genealogy-side {
+  align-items: center;
+}
+
 .genealogy-branch {
   grid-column: 2;
   grid-row: 1;
