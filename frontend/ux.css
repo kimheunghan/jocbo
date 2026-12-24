@@ -4542,8 +4542,9 @@ body.print-preview .book-making-bar {
 .cover-slip span { font-size: 7.5mm; font-weight: 400; }
 .cover-frame { position: absolute; inset: 13mm; border: 3px solid #111; }
 .cover-frame::after { content: ""; position: absolute; inset: 1.6mm; border: 1px solid #111; }
-.cover-main { position: absolute; left: 0; right: 0; top: 36mm; height: 190mm; display: flex; justify-content: center; align-items: flex-start; gap: 14mm; color: #111; }
-.cover-main .cover-vol { align-self: flex-end; font-size: 8mm; font-weight: 400; }
+/* 속지: 제목을 종이 가운데에 세로로, 권(卷一)은 그 아래 같은 줄에(2026-12-24 사장님: 제목이 오른쪽으로 밀리고 권이 따로 떠 있었음). */
+.cover-main { position: absolute; left: 0; right: 0; top: 36mm; height: 190mm; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 14mm; color: #111; }
+.cover-main .cover-vol { font-size: 8mm; font-weight: 400; }
 .cover-foot { position: absolute; left: 0; right: 0; bottom: 28mm; text-align: center; color: #111; font-size: 6mm; line-height: 1.9; }
 .cover-foot p { margin: 0; }
 @media print {

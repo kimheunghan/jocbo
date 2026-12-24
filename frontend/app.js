@@ -6965,7 +6965,7 @@ function coverPageHTML(what){
  const {title,volume,founder,date}=coverParts(),len=[...title].length||1;
  if(what==='back')return '<section class="cover-page cover-old" data-no="1"></section>';
  if(what==='front')return `<section class="cover-page cover-old" data-no="1"><div class="cover-slip"><b style="font-size:${Math.min(14,160/len).toFixed(2)}mm">${esc(title)}</b>${volume?`<span>${esc(volume)}</span>`:''}</div></section>`;
- return `<section class="cover-page cover-inner" data-no="1"><div class="cover-frame"></div><div class="cover-main">${volume?`<span class="cover-vol">${esc(volume)}</span>`:''}<b style="font-size:${Math.min(19,175/len).toFixed(2)}mm">${esc(title)}</b></div>`
+ return `<section class="cover-page cover-inner" data-no="1"><div class="cover-frame"></div><div class="cover-main"><b style="font-size:${Math.min(19,(volume?176-[...volume].length*8.6:190)/(len*1.07)).toFixed(2)}mm">${esc(title)}</b>${volume?`<span class="cover-vol">${esc(volume)}</span>`:''}</div>`
   +`<div class="cover-foot">${founder?`<p>${esc(founder)}</p>`:''}${date?`<p>${esc(date)}</p>`:''}</div></section>`;
 }
 function coverPagesPut(what){
