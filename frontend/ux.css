@@ -4179,6 +4179,13 @@ body.print-preview.print-waiting .tree-print-pages {
   font-size: 15px;
 }
 
+/* 칸이 좁아도 줄어들지 않게: 저장한 파일 경로가 두세 줄일 때 [저장한 파일 보기] 단추 밑에 깔려 가려졌습니다
+   (2026-12-24 사장님). 넘치면 설정 칸이 스크롤됩니다. */
+.print-status,
+#printShow {
+  flex: none;
+}
+
 .print-status {
   min-height: 1.4em;
   margin: 0;
