@@ -123,6 +123,9 @@ def store_available():
     return {'version': '', 'notes': ''}
 
 
+NOT_YET = 'not-yet'
+
+
 def store_install():
     """Store 판: 새 버전을 창 없이 받아 설치합니다. 설치되면 Windows 가 이 앱을 닫습니다.
     다시 켜지지는 않습니다(2026-12-08 이 PC에서 2026.11.12 → 2026.12.1 로 실제 확인).
@@ -133,7 +136,10 @@ def store_install():
     async def run():
         context = StoreContext.get_default()
         updates = await context.get_app_and_optional_store_package_updates_async()
-        if updates.size == 0 or not context.can_silently_download_store_package_updates:
+        # 홈페이지가 새 판을 알렸어도 Store 가 이 PC에 아직 내려 주지 않을 수 있습니다.
+        if updates.size == 0:
+            return NOT_YET
+        if not context.can_silently_download_store_package_updates:
             return None
         set_progress('store', 0)
         # 설치가 끝나 Windows 가 앱을 닫으면, 작업 스케줄러가 새 버전을 다시 엽니다.
@@ -150,6 +156,9 @@ def store_install():
     except Exception as error:
         print('Store 업데이트 실패:', error)
         state = None
+    if state == NOT_YET:
+        print(time.strftime('%Y-%m-%d %H:%M:%S'), 'Store 가 아직 새 버전을 내려 주지 않음')
+        return NOT_YET
     # StorePackageUpdateState: 0 Pending, 1 Downloading, 2 Deploying, 3 Completed, 4 Canceled, 5 OtherError, ...
     if state in (0, 1, 2, 3):
         return state
@@ -264,9 +273,8 @@ def available(now=None):
     """알릴 새 버전이 있으면 그 정보, 없으면 None. 실패하면 조용히 None 입니다."""
     current = version()
     if channel() == 'store':
-        # Store 판은 앱을 열 때마다 Microsoft Store 에 직접 묻습니다(2026-12-09 사장님 결정).
-        # 홈페이지는 설치 파일판만 봅니다. [나중에]는 다음에 앱을 열 때까지만 지킵니다.
-        return store_available()
+        # Store 판은 앱을 열 때마다 묻습니다. [나중에]는 다음에 앱을 열 때까지만 지킵니다.
+        return store_from_site(current)
     if channel() != 'exe' or not parse(current):
         return None
     now = now or time.time()
@@ -282,6 +290,27 @@ def available(now=None):
         _save(state)
     info = state.get('latest')
     return info if valid(info, current) else None
+
+
+def store_from_site(current):
+    """Store 판: 홈페이지 latest.json 의 store_version 을 먼저 봅니다.
+
+    Store 에 직접 물으면 답이 26초~10분 넘게 걸려 업데이트 창이 아주 늦게 떴습니다(2026-12-16
+    사장님). 홈페이지는 1초 안에 답하므로, store_version 이 지금보다 새 판이면 바로 알립니다.
+    store_version 은 Store 심사를 통과한 뒤에 올립니다. 홈페이지에 새 번호가 없거나 닿지 못하면
+    전처럼 Store 에 직접 묻습니다(홈페이지에 번호를 올리지 않아도 창은 늦게라도 뜹니다).
+    설치는 늘 Store 가 합니다(store_install).
+    """
+    try:
+        info = fetch()
+    except Exception as error:
+        print(time.strftime('%Y-%m-%d %H:%M:%S'), '홈페이지 새 버전 확인 실패:', error)
+        info = None
+    latest = str(info.get('store_version', '')) if isinstance(info, dict) else ''
+    if newer(latest, current):
+        print(time.strftime('%Y-%m-%d %H:%M:%S'), '홈페이지 Store 새 버전:', latest)
+        return {'version': latest, 'notes': str(info.get('store_notes', '') or '')[:300]}
+    return store_available()
 
 
 def later(now=None):

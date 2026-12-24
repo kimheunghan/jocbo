@@ -70,6 +70,7 @@ curl -sI https://jocbo.pages.dev/download/store-v<버전>/jocbo-setup.exe | find
 - Partner Center에 `msix-v<버전>` Releases의 `jocbo.msix`를 올립니다. 자세한 칸 값은 `store/README.md`를 따릅니다.
 - 제출 전에 `store/README.md`의 "인증 기록"을 읽고 같은 사유로 떨어지지 않는지 확인합니다.
 - 심사 결과(통과·불합격·사유)는 그 표에 적습니다.
+- 심사를 통과하면 `latest.json`에 `"store_version": "<버전>"`을 넣거나 바꿔 홈페이지를 다시 배포합니다(사장님 승인 뒤). Store판 앱은 켤 때 이 번호를 먼저 보고 업데이트 창을 바로 띄웁니다. 번호가 없거나 같으면 전처럼 Store에 묻습니다(26초~10분). 통과 **전에** 올리면 창이 떠도 Store가 아직 새 판을 주지 않아 "새 버전이 아직 Microsoft Store에 올라오지 않았습니다"로 끝납니다. 선택으로 `"store_notes": "바뀐 점 한 줄"`(창의 "변경 사항").
 
 ## 6. 변경 기록 남기기 (꼭)
 

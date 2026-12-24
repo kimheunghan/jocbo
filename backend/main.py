@@ -147,6 +147,8 @@ def update_install(_: UpdateAction):
         if app_update.channel() == 'store':
             # Store 판: Store 가 받아 설치하고, 설치되면 Windows 가 앱을 닫습니다(다시 켜지지 않음).
             state = app_update.store_install()
+            if state == app_update.NOT_YET:
+                return {'version': '', 'store': True, 'opened': False, 'notyet': True}
             return {'version': '', 'store': True, 'opened': state is None}
         info = app_update.available()
         if not info:

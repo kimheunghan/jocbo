@@ -58,12 +58,33 @@ def test_development_runs_never_ask(exe, monkeypatch):
     assert exe == []
 
 
-def test_store_never_asks_the_homepage(exe, monkeypatch):
-    # Store 판은 홈페이지가 아니라 Microsoft Store 에 묻습니다. 홈페이지의 설치 파일판 버전은 보지 않습니다.
+def test_store_does_not_take_the_installer_version(exe, monkeypatch):
+    # Store 판은 홈페이지의 설치 파일판 version 이 아니라 store_version 만 봅니다. 그것이 없으면 Store 에 묻습니다.
     monkeypatch.setenv('JOCBO_CHANNEL', 'store')
     monkeypatch.setattr(update, '_store_updates', lambda: (None, []))
     assert update.available(now=1000) is None
-    assert exe == []
+    assert exe == [1]
+
+
+def test_store_asks_the_homepage_first(exe, monkeypatch):
+    # Store 에 물으면 26초~10분 걸려 창이 늦게 떴습니다(2026-12-16 사장님). 홈페이지의 store_version 이
+    # 새 판이면 Store 에 묻지 않고 바로 알립니다.
+    monkeypatch.setenv('JOCBO_CHANNEL', 'store')
+    asked = []
+    monkeypatch.setattr(update, '_store_updates', lambda: asked.append(1) or (None, []))
+    site = dict(GOOD, store_version='2026.11.12', store_notes='Store 판 바뀐 점')
+    monkeypatch.setattr(update, 'fetch', lambda: dict(site))
+    assert update.available() == {'version': '2026.11.12', 'notes': 'Store 판 바뀐 점'}
+    assert asked == []
+    # 홈페이지 번호가 지금 판과 같으면(아직 올리지 않았으면) 전처럼 Store 에 묻습니다.
+    site['store_version'] = '2026.11.11'
+    assert update.available() is None and asked == [1]
+
+    def offline():
+        raise OSError('no network')
+    monkeypatch.setattr(update, 'fetch', offline)
+    monkeypatch.setattr(update, '_store_updates', lambda: (None, [object()]))
+    assert update.available() == {'version': '', 'notes': ''}  # 홈페이지에 닿지 못하면 Store 에 묻습니다.
 
 
 @pytest.mark.parametrize('change', [
@@ -150,7 +171,7 @@ def test_store_asks_the_store_every_time_it_opens(exe, monkeypatch):
     update.later(now=1000)
     assert update.available(now=1000 + 60) == {'version': '', 'notes': ''}
     assert update.available(now=1000 + 120) == {'version': '', 'notes': ''}
-    assert len(asked) == 2 and exe == []
+    assert len(asked) == 2 and len(exe) == 2
 
 
 def test_store_answers_without_reading_a_version(exe, monkeypatch):
@@ -187,6 +208,9 @@ def test_store_install_goes_through_the_store(client, exe, monkeypatch):
     # Store 가 바로 설치하지 못하면 Store 화면을 열었다고 알립니다.
     monkeypatch.setattr(update, 'store_install', lambda: None)
     assert client.post('/api/update/install', json={}).json() == {'version': '', 'store': True, 'opened': True}
+    # 홈페이지는 새 판을 알렸지만 Store 가 아직 내려 주지 않으면, Store 화면을 열지 않고 그렇다고 알립니다.
+    monkeypatch.setattr(update, 'store_install', lambda: update.NOT_YET)
+    assert client.post('/api/update/install', json={}).json() == {'version': '', 'store': True, 'opened': False, 'notyet': True}
 
 
 def test_progress_is_reported(client, exe, monkeypatch):

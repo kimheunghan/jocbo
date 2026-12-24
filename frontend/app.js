@@ -587,7 +587,9 @@ async function runUpdate(store){
  try{
   const done=await api('/update/install','POST',{});
   clearInterval(timer);
-  if(done.opened)updateView('Microsoft Store 화면을 열었습니다.','Store에서 [업데이트]를 누르고, 설치가 끝나면 우리의 족보를 다시 열어 주십시오.',null,true);
+  // 홈페이지는 새 판을 알렸지만 Store 가 이 PC에 아직 내려 주지 않은 때(심사 통과 직후 등).
+  if(done.notyet)updateView('새 버전이 아직 Microsoft Store에 올라오지 않았습니다.','잠시 뒤 다시 [지금 업데이트]를 눌러 주십시오. 지금 쓰시는 버전은 그대로 쓰실 수 있습니다.',null,true);
+  else if(done.opened)updateView('Microsoft Store 화면을 열었습니다.','Store에서 [업데이트]를 누르고, 설치가 끝나면 우리의 족보를 다시 열어 주십시오.',null,true);
   else if(done.store)waitForNewVersion();
   else updateView('새 버전을 설치합니다.','곧 설치 창이 뜨고 이 창은 닫힙니다. 설치가 끝나면(1~2분) 새 버전으로 다시 켜집니다.',100,false);
  }catch(error){
