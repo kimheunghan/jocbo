@@ -6916,7 +6916,12 @@ async function printLoadPrinters(){
  // 흑백이면 흑백으로 만들어 브라우저 인쇄 창에 넘깁니다(printInBrowser, 2026-12-24 사장님).
  $('#printPrinterBox').hidden=none;
  $('#printCopiesBox').hidden=$('#printPagesBox').hidden=false;
- if(none){$('#printDuplexBox').hidden=$('#printTrayBox').hidden=true;$('#printColorBox').hidden=false;}
+ // 브라우저 인쇄에도 양면 칸을 둡니다. 자동 양면은 브라우저 인쇄 창에서 고르고, 양면 수동은 이 앱이 홀수 장·짝수 장을
+ // 두 번에 나눠 브라우저 인쇄 창을 엽니다(2026-12-24 사장님: 웹 공유에 양면 수동이 없었음).
+ if(none){
+  $('#printTrayBox').hidden=true;$('#printColorBox').hidden=false;$('#printDuplexBox').hidden=false;
+  if(!$('#printDuplex').dataset.browser){$('#printDuplex').dataset.browser='1';try{$('#printDuplex').value=localStorage.getItem(manualDuplexKey())==='1'?'manual':'simplex';}catch{}}
+ }
  paintBookDuplex();
  // 프린터를 물을 수 없는 곳(공유 화면 등 브라우저)에서는 빈 칸 대신 어디서 고르는지 알립니다(2026-12-23 사장님).
  $('#printBrowserNote').hidden=!none;
@@ -7235,6 +7240,19 @@ async function printInBrowser(){
  }
  if(!keep.length){printStatus(`고른 페이지가 없습니다. 이 인쇄는 ${nums.length}장입니다.`,'error');return;}
  printStatus('');
+ // 양면 수동: 홀수 장을 먼저 찍고, 종이를 뒤집어 넣은 뒤 짝수 장(앱의 프린터 인쇄와 같은 순서·같은 확인 창).
+ const odd=keep.filter(n=>n%2===1),even=keep.filter(n=>n%2===0);
+ if(manualDuplexOn()&&(choice==='all'||choice==='some')&&odd.length&&even.length){
+  await printKeptInBrowser(kind,all,odd);
+  const go=await ask('한쪽 면 인쇄 완료. 나온 종이를 순서 그대로 뒤집어 용지함에 넣은 뒤 [확인]을 누르십시오.','확인',true);
+  if(!go){printStatus('나머지 면 인쇄 취소');return;}
+  await printKeptInBrowser(kind,all,even);
+  return;
+ }
+ await printKeptInBrowser(kind,all,keep);
+}
+async function printKeptInBrowser(kind,all,keep){
+ const tree=kind==='tree';
  const drawn=tree?all.filter(one=>one.dataset.drawn):[];
  await printKeep(kind,keep);
  stampSheets();
