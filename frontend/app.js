@@ -5294,8 +5294,7 @@ async function placeSpouse(at){
   for(const r of kidLinks)await api('/relations/'+r.id,'DELETE');
   made=(await api('/relations','POST',{source_id:mate.id,target_id:me.id,kind:'spouse'})).id;markSpouseOut(me.id,false);
   // 본처면 새 사람이 1, 있던 배우자는 한 자리씩 뒤로. 후처면 있던 배우자 다음.
-  if(at==='first'){await api('/relations/'+made,'PUT',{marriage_order:1});for(const [i,r] of links.entries())await api('/relations/'+r.id,'PUT',{marriage_order:i+2});}
-  else if(at==='later'){for(const [i,r] of links.entries())if(!r.marriage_order)await api('/relations/'+r.id,'PUT',{marriage_order:i+1});await api('/relations/'+made,'PUT',{marriage_order:links.length+1});}
+  if(at==='first'||at==='later')await placeNewSpouse(mate.id,made,at);
  }catch(error){
   if(made)await api('/relations/'+made,'DELETE').catch(()=>{});
   for(const [id,order] of was)await api('/relations/'+id,'PUT',{marriage_order:order}).catch(()=>{});
@@ -5955,7 +5954,8 @@ async function placeNewSpouse(hostId,madeId,at){
  const links=inMarriageOrder(book.relations.filter(r=>r.kind==='spouse'&&r.id!==madeId&&(r.source_id===hostId||r.target_id===hostId)));
  if(!links.length)return;
  if(at==='first'){await api('/relations/'+madeId,'PUT',{marriage_order:1});for(const [i,r] of links.entries())await api('/relations/'+r.id,'PUT',{marriage_order:i+2});}
- else{for(const [i,r] of links.entries())if(!r.marriage_order)await api('/relations/'+r.id,'PUT',{marriage_order:i+1});await api('/relations/'+madeId,'PUT',{marriage_order:links.length+1});}
+ // 후처는 있던 배우자 가운데 가장 뒤 순서 다음. 있던 분이 이미 2(후처)로 적혀 있어도 겹치지 않게 합니다(2026-12-25 저장 시험).
+ else{let last=0;for(const [i,r] of links.entries()){const rank=Math.max(r.marriage_order||i+1,last+1);if(rank!==r.marriage_order)await api('/relations/'+r.id,'PUT',{marriage_order:rank});last=rank;}await api('/relations/'+madeId,'PUT',{marriage_order:last+1});}
 }
 async function linkRelative(otherId){
  const {kind,anchor,mateId}=pendingRelative;
