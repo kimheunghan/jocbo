@@ -3505,9 +3505,27 @@ button {
 .share-panel .share-option .share-on { color: #1f4fa3; }
 .share-panel .share-option .share-off { color: #b42318; }
 
-.share-panel .share-option .link-button {
-  padding: 0;
+/* [수정]: 인물 목록 [보기] 단추처럼 한지색으로 채운 바탕에 진한 글씨(2026-12-24 사장님: 흰 바탕은 안 보임). */
+.share-panel .share-option .share-edit {
+  min-height: 0;
+  height: 24px;
+  margin-left: 10px;
+  padding: 0 10px;
+  border: 1px solid var(--line-soft);
+  border-radius: 8px;
+  background: #efe4cc;
+  color: var(--ink);
   font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  vertical-align: middle;
+  box-shadow: none;
+}
+
+.share-panel .share-option .share-edit:hover {
+  border-color: var(--navy);
+  background: #efe4cc;
+  color: var(--ink);
 }
 
 .share-panel .share-switch {

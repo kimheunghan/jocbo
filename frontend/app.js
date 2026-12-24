@@ -1007,7 +1007,7 @@ async function paintShare(){
   +'<div class="share-options">'
   // 스위치를 켜면 허용·표시, 끄면 금지·미표시. 이름도 지금 상태를 따라 바뀝니다(2026-12-24 사장님: 켬=금지는 엇박자).
   +`<div class="share-option"><span id="shareLockLabel">공유 화면의 인쇄ㆍPDF ${state.print_locked?'<b class="share-off">출력금지</b>':'<b class="share-on">출력</b>'}</span><button type="button" id="shareLock" class="share-switch" role="switch" aria-checked="${!state.print_locked}" aria-labelledby="shareLockLabel"></button></div>`
-  +`<div class="share-option"><span><span id="shareContactLabel">관리자 연락처 ${state.contact_on?'<b class="share-on">표시</b>':'<b class="share-off">미표시</b>'}</span>${state.contact_on?' <button type="button" id="shareContactEdit" class="link-button">수정</button>':''}</span><button type="button" id="shareContact" class="share-switch" role="switch" aria-checked="${state.contact_on}" aria-labelledby="shareContactLabel"></button></div>`
+  +`<div class="share-option"><span><span id="shareContactLabel">관리자 연락처 ${state.contact_on?'<b class="share-on">표시</b>':'<b class="share-off">미표시</b>'}</span>${state.contact_on?'<button type="button" id="shareContactEdit" class="secondary share-edit">수정</button>':''}</span><button type="button" id="shareContact" class="share-switch" role="switch" aria-checked="${state.contact_on}" aria-labelledby="shareContactLabel"></button></div>`
   +'</div>'
   +'<button type="button" id="shareStop" class="danger share-stop">공유 끝내기</button>';
  $('#shareLock').onclick=run(async event=>{
