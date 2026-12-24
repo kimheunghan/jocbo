@@ -1010,11 +1010,14 @@ async function syncSharePrefs(){
  const bid=book?.id;
  if(!bid||sharePrefsSent.busy||sharePrefsSent.book!==bid||sharePrefsSent.prefs===null)return;
  const prefs=sharePrefs(bid);
- if(prefs===sharePrefsSent.prefs)return;
+ // 확대·축소만 바뀐 것으로는 올리지 않습니다. 족보 전체를 다시 올리므로 큰 족보에서 오래 걸렸습니다.
+ // 확대 값은 다른 설정이나 내용이 바뀌어 올라갈 때 함께 실립니다.
+ if(prefs===sharePrefsSent.prefs||withoutZoom(prefs)===withoutZoom(sharePrefsSent.prefs))return;
  sharePrefsSent.busy=true;
  try{await api(`/books/${bid}/share`,'PATCH',{view_prefs:prefs});if(sharePrefsSent.book===bid)sharePrefsSent.prefs=prefs;}catch{}
  finally{sharePrefsSent.busy=false;}
 }
+function withoutZoom(prefs){try{const o=JSON.parse(prefs);delete o['jocbo.zoom.tree'];delete o['jocbo.zoom.book'];return JSON.stringify(o);}catch{return prefs;}}
 setInterval(syncSharePrefs,4000);
 function shareTime(seconds){if(!seconds)return '';const d=new Date(seconds*1000);return `${d.getMonth()+1}월 ${d.getDate()}일 ${String(d.getHours()).padStart(2,'0')}:${String(d.getMinutes()).padStart(2,'0')}`;}
 async function paintShare(){
@@ -5648,9 +5651,18 @@ function relativeGeneration(kind,anchor){
 }
 // 족보는 자녀를 아버지 쪽에 올립니다: 남편이 없는 여자에게는 자녀를 달지 않습니다(2026-12-24 사장님).
 // 아버지가 될 수 있는 사람: 집안 남자. 딸, 사위(부모 없이 혼인으로 들어온 남자)는 아닙니다.
-function lineFather(p){return !!p&&p.gender!=='여'&&!(!parentsOfPerson(p.id).length&&spousesOf(p.id).some(m=>parentsOfPerson(m.id).length));}
+function lineFather(p){return !!p&&p.gender!=='여'&&!(!parentsOfPerson(p.id).length&&spousesOf(p.id).some(clanChild));}
+// 이 집안에서 태어난 사람(딸 등): 부모가 있고, 그 아버지가 이 집안 성씨입니다. 며느리의 친정아버지를 넣은 경우
+// (점선 "혼인으로 들어온 분의 친가")는 아닙니다. 아니면 시조처럼 부모 기록이 없는 남자가 사위로 잘못 잡혔습니다.
+// 족보 성씨를 모르면 예전처럼 부모가 있는 사람을 이 집안 사람으로 봅니다.
+function clanChild(p){
+ const ups=parentsOfPerson(p.id);if(!ups.length)return false;
+ const {hanja,korean}=clanSurname();if(!hanja&&!korean)return true;
+ const father=ups.find(u=>u.gender!=='여')||ups[0];
+ return (!!hanja&&father.hanja_name?.[0]===hanja)||(!!korean&&father.korean_name?.[0]===korean);
+}
 // 며느리(혼인으로 들어온 여자)는 남편이 집안 남자이면 자녀를 둡니다. 딸·사위·남편 없는 여자는 두지 않습니다.
-function childFather(p){if(!p)return null;if(lineFather(p))return p;if(p.gender==='여'&&!parentsOfPerson(p.id).length)return spousesOf(p.id).find(lineFather)||null;return null;}
+function childFather(p){if(!p)return null;if(lineFather(p))return p;if(p.gender==='여'&&!clanChild(p))return spousesOf(p.id).find(lineFather)||null;return null;}
 function noChildSide(p){return !childFather(p);}
 // 혼인으로 들어온 사람: 부모 기록 없이 이 집안 사람과 혼인한 며느리·사위.
 function marriedIn(p){
@@ -5820,6 +5832,8 @@ function treeShownPeople(){const ids=treeFocusIds();return ids?book.persons.filt
 async function showTreeFocus(id,kind){
  if(view!=='tree'&&!await leaveEdits())return;
  treeFocus={book:book.id,id,kind};
+ // 검색어가 남아 있으면 render()가 찾은 사람으로 가며 후손 보기를 풀고, [전체 가계도 보기] 줄 대신 검색 줄을 띄웠습니다.
+ $('#search').value='';
  view='tree';
  await drawing(render);
  const p=book.persons.find(x=>x.id===id);
@@ -6732,7 +6746,7 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
   let fileNote='';
   if(!id&&pendingFile){try{await sendPersonFile(saved.id,pendingFile);fileNote=' · 첨부파일 저장';}catch(err){fileNote=` · 첨부파일은 올리지 못함(${err.message})`;}pendingFile=null;}
   $('#personDialog').close();
-  const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();(id?hint:message)((id?`${who} — 저장 완료`:relative?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록 완료${alsoTook}`:`${who} — 등록 완료 · 검색어 해제됨`)+fileNote);}catch(err){dialogError(err.message);}};
+  const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();(id||$('#marriageDialog').open?hint:message)((id?`${who} — 저장 완료`:relative?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록 완료${alsoTook}`:`${who} — 등록 완료 · 검색어 해제됨`)+fileNote);}catch(err){dialogError(err.message);}};
 $('#deletePerson').onclick=async()=>{if(!await ask(`${$('#personForm').elements.korean_name.value} — 연결된 관계와 첨부파일까지 모두 삭제 · 되돌릴 수 없음`,'삭제'))return;dialogError();try{await busy($('#deletePerson'),'삭제 중…',()=>api('/persons/'+$('#personForm').elements.id.value,'DELETE'));$('#personDialog').close();await refresh();message('삭제 완료');}catch(err){dialogError(err.message);}};
 // Photos and scanned records sit at the top of the window, beside the fields,
 // rather than under the buttons where nobody scrolled to them. Picking a file
@@ -8317,7 +8331,8 @@ async function printBookRescript(){
  bookSwapInPrint=true;
  try{await relayoutBook();}finally{bookSwapInPrint=false;}
  await bookDone();
- if(printLayerKind==='book'&&printWhat==='book')printLayerReady(bookStore.total||bookMadeCount);
+ // 표지·속지·뒷지로 옮겨 가 있어도 끝난 것은 알립니다. 아니면 "생성 중"과 잠금이 남았습니다.
+ if(printLayerKind==='book')printLayerReady(bookStore.total||bookMadeCount);
  printScriptChanged=false;
 }
 let treePrintShown=false;

@@ -2718,6 +2718,8 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 
 .marriage-child input {
   flex: none;
+  /* 창 안의 칸 모양(너비 100%)이 체크 상자에도 들어가 이름 칸이 0이 되어 잘려 보였습니다. */
+  width: auto;
   margin: 0;
 }
 
