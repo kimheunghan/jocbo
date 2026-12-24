@@ -7792,8 +7792,9 @@ function paintPrintRoot(){
  const family=printLayerKind==='tree'?treeFamilyPerson():null;
  const person=family||(printLayerKind==='tree'?treeRootPerson():null);
  $('#printRootBox').hidden=!person;
- $('#printRootBox').firstChild.textContent=family?'관계 인물 중심: ':'시작 인물: ';
- if(person)$('#printRootName').textContent=`${bothNames(person,headScriptMode)}${person.generation?` · ${person.generation}세`:''}`;
+ // 가계도 화면 안내 줄과 같은 말로, 세대는 나이로 읽히지 않게 "세대"로 적습니다(2026-12-25 사장님).
+ $('#printRootBox').firstChild.textContent=family?'관계 인물 보기: ':'후손 보기: ';
+ if(person)$('#printRootName').textContent=`${bothNames(person,headScriptMode)}${person.generation?` · ${person.generation}세대`:''}`;
 }
 function treeGenerations(text){
  const ranges=[];
