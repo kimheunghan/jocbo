@@ -1302,7 +1302,10 @@ function render(){paintBookEdit();if(view!=='book')warmBookFonts();if(view!=='tr
   searchStep.count=ordered.length;if(searchStep.at>=ordered.length)searchStep.at=0;
   paintSearchNotice(q,ordered,false,searchStep.at);
   const person=q?ordered[searchStep.at]||null:null;
-  if(view==='tree'){renderTree(book.persons);markFound(person,'[data-tree-person]');return;}
+  if(view==='tree'){
+   // 찾은 사람이 집안 보기 밖에 있으면 전체로 돌아갑니다.
+   if(person&&treeFocusIds()&&!treeFocusIds().has(person.id))treeFocus=null;
+   renderTree(treeShownPeople());markFound(person,'[data-tree-person]');if(!q)paintTreeFocus();return;}
   return renderBook(person);
  }
  paintSearchNotice(q,people);
@@ -1320,7 +1323,8 @@ function render(){paintBookEdit();if(view!=='book')warmBookFonts();if(view!=='tr
 // (세는 데 23,519명도 0.1초 안), 목록·그림은 누를 때 바뀐다고 덧붙입니다.
 function paintSearchNotice(q,people,waiting,at=0){
  searchNotice.hidden=!q;
- if(!q)return;
+ // 검색하지 않을 때 가계도가 한 집안만 보이고 있으면 그 안내를 둡니다(paintTreeFocus).
+ if(!q){paintTreeFocus();return;}
  searchNotice.innerHTML=(view==='people'||waiting
   ?`<span>검색 <strong>${esc($('#search').value.trim())}</strong> · ${peopleScope().join(' ').replace(/\d+$/,c=>Number(c).toLocaleString('ko-KR'))}명 중 <strong>${people.length.toLocaleString('ko-KR')}명</strong>`
    +(waiting?` · Enter 또는 [검색]을 누르면 ${view==='people'?'목록에 보입니다':'그 위치로 옮깁니다'}.`:'')+'</span>'
@@ -1352,7 +1356,9 @@ function findInDrawing(){
  paintSearchNotice(q,people,false,searchStep.at);
  if(skipped||none)searchNotice.insertAdjacentHTML('beforeend',`<small class="search-wait-note"> · ${none?'찾은 사람이 실린 장을 아직 만드는 중입니다. 만들어지면 바로 옮깁니다.':`아직 만들지 않은 장의 ${skipped.toLocaleString('ko-KR')}명은 건너뜀`}</small>`);
  const person=people[searchStep.at]||null;
- if(view==='tree'){markFound(person,'[data-tree-person]');return;}
+ if(view==='tree'){
+  if(person&&treeFocusIds()&&!treeFocusIds().has(person.id)){treeFocus=null;render();return;}
+  markFound(person,'[data-tree-person]');return;}
  // A sheet still to be made rings its person when it is added.
  bookFound=person;
  bookFoundMarked=!person;
@@ -4878,7 +4884,7 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=nul
   // 다른 부분에 있는 사람이면 그 부분으로 바꿔 그린 뒤 옮겨 갑니다.
   if(part&&(at.x<part.from||at.x>=part.to)){
    treePartAt.set(book.id,Math.min(part.count-1,Math.floor(at.x/part.size)));
-   renderTree(book.persons);
+   renderTree(treeShownPeople());
    treeShown.bringNear?.(id);
    return;
   }
@@ -4902,7 +4908,7 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=nul
    treePartAt.set(book.id,next);
    zoomScrollAt.delete('tree');
    drawing(()=>{
-    renderTree(book.persons);
+    renderTree(treeShownPeople());
     const again=$('#view .zoom-scroll'),now=treeShown.part;
     if(!again||!now)return;
     again.scrollLeft=(x-now.shift)*zoom-again.clientWidth/2;
@@ -5660,6 +5666,126 @@ function addRelative(kind,personId,pickFirst=false){
  $('#relativePickMode').hidden=book.persons.length<2;
  // 이어지지 않은 사람 목록에서 왔으면 이을 사람이 이미 족보에 있으므로 "기존 인물에서 고르기"로 엽니다.
  setRelativeMode(pickFirst&&book.persons.length>=2);
+}
+// ── 인물 오른쪽 단추 메뉴(2026-12-25 사장님: 하다가 오른쪽 단추를 누르게 됨, 다른 사람도 그럴 것) ──
+// 가계도 보기와 인물 목록의 인물 칸에서 오른쪽 단추(터치패드는 두 손가락 톡)로 엽니다. 족보 고르기 칸의
+// 오른쪽 메뉴와 같은 모양입니다. 고른 일은 이미 있는 기능을 그대로 부릅니다: 편집 창, 칸 옆 [+], 이 분과 후손 인쇄,
+// 편집 창의 [삭제]와 같은 확인. 웹 공유는 보기 전용이라 편집·추가·삭제를 빼고, 인쇄를 막은 공유는 인쇄도 뺍니다.
+const personMenu=document.createElement('div');
+personMenu.id='personMenu';personMenu.className='book-menu person-menu';personMenu.setAttribute('role','menu');personMenu.hidden=true;
+document.body.append(personMenu);
+let personMenuFor=null;
+const shareView=()=>document.documentElement.classList.contains('share-mode');
+function closePersonMenu(){personMenu.hidden=true;personMenuFor=null;}
+function openPersonMenu(event,id){
+ const p=book?.persons.find(x=>x.id===id);
+ if(!p)return;
+ event.preventDefault();
+ personMenuFor=id;
+ const share=shareView(),printOff=document.documentElement.classList.contains('print-locked');
+ const item=(act,label,off='')=>`<button type="button" role="menuitem" data-person-act="${act}"${off?` disabled title="${esc(off)}"`:''}>${esc(label)}</button>`;
+ const items=[item('edit',share?'인물 보기':'인물 편집')];
+ if(!share){
+  items.push('<hr>',item('parent','부모 추가'),item('spouse','배우자 추가'),
+   item('child','자녀 추가',noChildSide(p)?'자녀는 아버지 쪽에만 둡니다':''),
+   item('sibling','형제자매 추가',parentsOfPerson(id).length?'':'부모 기록 없음 · 부모 등록 먼저 필요'));
+ }
+ items.push('<hr>');
+ if(!printOff)items.push(item('print','이 분과 후손 인쇄'));
+ items.push(item('focus','이 인물 중심으로 보기'));
+ if(!share)items.push('<hr>',item('delete','삭제'));
+ personMenu.innerHTML=items.join('');
+ personMenu.hidden=false;
+ personMenu.style.left=Math.max(8,Math.min(event.clientX,innerWidth-personMenu.offsetWidth-8))+'px';
+ personMenu.style.top=Math.max(8,Math.min(event.clientY,innerHeight-personMenu.offsetHeight-8))+'px';
+ personMenu.querySelector('button:not([disabled])')?.focus({preventScroll:true});
+}
+document.addEventListener('contextmenu',event=>{
+ if(!book)return;
+ const card=event.target.closest?.('#view [data-tree-person], #view .person-card[data-person]');
+ if(!card){closePersonMenu();return;}
+ // 칸 안의 글자를 드래그해 둔 채 누르면 브라우저 메뉴(복사)를 그대로 둡니다.
+ const sel=getSelection();
+ if(sel&&!sel.isCollapsed&&String(sel).trim()&&card.contains(sel.anchorNode)){closePersonMenu();return;}
+ openPersonMenu(event,Number(card.dataset.treePerson||card.dataset.person));
+});
+document.addEventListener('mousedown',event=>{if(!personMenu.hidden&&!event.target.closest('#personMenu'))closePersonMenu();},true);
+document.addEventListener('keydown',event=>{if(event.key==='Escape'&&!personMenu.hidden){event.preventDefault();closePersonMenu();}},true);
+addEventListener('blur',closePersonMenu);
+addEventListener('resize',closePersonMenu);
+document.addEventListener('scroll',closePersonMenu,true);
+personMenu.addEventListener('keydown',event=>{
+ if(event.key!=='ArrowDown'&&event.key!=='ArrowUp')return;
+ event.preventDefault();
+ const all=[...personMenu.querySelectorAll('button:not([disabled])')],at=all.indexOf(document.activeElement);
+ all[(at+(event.key==='ArrowDown'?1:-1)+all.length)%all.length]?.focus();
+});
+personMenu.addEventListener('click',event=>{
+ const button=event.target.closest('[data-person-act]');
+ if(!button||button.disabled)return;
+ const id=personMenuFor,act=button.dataset.personAct;
+ closePersonMenu();
+ personMenuAct({act,id});
+});
+const personMenuAct=run(async({act,id})=>{
+ const p=book.persons.find(x=>x.id===id);
+ if(!p)return;
+ if(act==='focus'){await showTreeFocus(id);return;}
+ if(act==='print'){treePrintRoot=id;$('#printTree').click();return;}
+ // 가계도에서 옮긴 칸을 저장하지 않았으면, 편집·추가·삭제 전에 지금처럼 먼저 묻습니다.
+ if(pendingMoves().length)await settleMoves(pickName(p));
+ if(act==='edit'){editPerson(id);return;}
+ if(act==='delete'){
+  if(!await ask(`${p.korean_name} — 연결된 관계와 첨부파일까지 모두 삭제 · 되돌릴 수 없음`,'삭제'))return;
+  await api('/persons/'+id,'DELETE');
+  if(treeFocus?.id===id)treeFocus=null;
+  await refresh();message('삭제 완료');
+  return;
+ }
+ // 가계도에서는 칸 옆 [+]를 누른 것과 같게 합니다(혼인으로 들어온 배우자 잇기 등 [+]만의 처리도 그대로).
+ const plus=view==='tree'&&document.querySelector(`#view .tree-add[data-add="${act}"][data-person="${id}"]`);
+ if(plus&&!plus.classList.contains('off')){moveGuardPass=true;try{plus.click();}finally{moveGuardPass=false;}return;}
+ addRelative(act,id);
+});
+// ── 이 인물 중심으로 보기: 가계도에 그분 집안만 남깁니다 ──
+// 그분, 위로 곧장 이어지는 조상과 그 배우자, 아래로 내려가는 후손과 그 배우자(descendantIds), 그분의 형제자매
+// (그 배우자·자녀는 넣지 않음). 위 안내 줄의 [전체 보기]로 돌아갑니다. 족보를 바꾸면 풀립니다.
+let treeFocus=null;
+function treeFamilyIds(id){
+ const ups=new Map(),mates=new Map();
+ for(const r of book.relations){
+  if(r.kind==='parent'){if(!ups.has(r.target_id))ups.set(r.target_id,[]);ups.get(r.target_id).push(r.source_id);}
+  else if(r.kind==='spouse')for(const [a,b] of [[r.source_id,r.target_id],[r.target_id,r.source_id]]){if(!mates.has(a))mates.set(a,[]);mates.get(a).push(b);}
+ }
+ const all=descendantIds(id),queue=[id],seen=new Set([id]);
+ while(queue.length){
+  const at=queue.shift();
+  for(const up of ups.get(at)||[])if(!seen.has(up)){seen.add(up);queue.push(up);all.add(up);for(const mate of mates.get(up)||[])all.add(mate);}
+ }
+ const parents=new Set(ups.get(id)||[]);
+ for(const [kid,mine] of ups)if(kid!==id&&mine.some(up=>parents.has(up)))all.add(kid);
+ return all;
+}
+function treeFocusIds(){
+ if(!treeFocus||!book||treeFocus.book!==book.id||!book.persons.some(p=>p.id===treeFocus.id)){treeFocus=null;return null;}
+ return treeFamilyIds(treeFocus.id);
+}
+function treeShownPeople(){const ids=treeFocusIds();return ids?book.persons.filter(p=>ids.has(p.id)):book.persons;}
+async function showTreeFocus(id){
+ if(view!=='tree'&&!await leaveEdits())return;
+ treeFocus={book:book.id,id};
+ view='tree';
+ await drawing(render);
+ const p=book.persons.find(x=>x.id===id);
+ if(p)markFound(p,'[data-tree-person]');
+}
+function paintTreeFocus(){
+ const ids=view==='tree'?treeFocusIds():null;
+ if(!ids){if(!$('#search').value.trim())searchNotice.hidden=true;return;}
+ const p=book.persons.find(x=>x.id===treeFocus.id);
+ searchNotice.hidden=false;
+ searchNotice.innerHTML=`<span><strong>${esc(pickName(p))}</strong> 집안 보기 · 조상·후손·형제자매 <strong>${ids.size.toLocaleString('ko-KR')}명</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중</span> <button type="button" class="secondary" data-tree-focus-off>전체 보기</button>`;
+ searchNotice.querySelector('[data-tree-focus-off]').onclick=async()=>{const was=treeFocus?.id;treeFocus=null;searchNotice.hidden=true;await drawing(render);const p=book.persons.find(x=>x.id===was);if(p)markFound(p,'[data-tree-person]');};
 }
 // The banner and both pickers name people, so they are written in the window's
 // own script and repainted whenever its switch is thrown.
