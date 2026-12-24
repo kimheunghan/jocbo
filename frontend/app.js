@@ -5784,7 +5784,6 @@ function editPerson(id){
  $('#personHeading').textContent=p?'인물 수정':'인물 등록';
  $('#deletePerson').hidden=!p;
  $('#addFamily').hidden=!p;
- $('#printDescendants').hidden=!p;
  $('#fileInput').value='';
  pendingFile=null;
  paintPersonFiles(p?id:null);
@@ -5853,7 +5852,7 @@ function paintPersonFamily(id){
   return `<span class="family-chip${cut?' cut':''}"><button type="button" class="family-name" data-family-open="${p.id}">${esc(primary)}${other&&other!==primary?` <small>${esc(other)}</small>`:''}</button><button type="button" class="family-cut" data-family-cut="${r.id}" aria-label="${esc(p.korean_name)} ${cut?'초기화':'관계 삭제'}" title="${cut?'초기화':'관계 삭제 · [저장] 시 반영'}">${cut?'↺':'×'}</button></span>`;};
  const row=(label,list)=>list.length?`<div class="family-row"><span class="family-label">${label}</span><div class="family-chips">${list.map(chip).join('')}</div></div>`:'';
  const rows=row('부모',parents)+row('배우자',spouses)+row('자녀',children);
- box.innerHTML=`<div class="family-head"><span>가족</span><button type="button" class="secondary" data-family-tree>가계도에서 보기</button></div>`
+ box.innerHTML=`<div class="family-head"><span>가족</span><span class="family-head-actions"><button type="button" class="secondary" data-family-print>이 분과 후손 인쇄</button><button type="button" class="secondary" data-family-tree>가계도에서 보기</button></span></div>`
   +(rows?'<div class="family-warn"><p><svg viewBox="0 0 26 23" aria-hidden="true"><path d="M13 1.5 25 21.5H1z" fill="#ffc107" stroke="#e0a000" stroke-width="1" stroke-linejoin="round"/><rect x="11.7" y="7.5" width="2.6" height="8" rx="1" fill="#5a4300"/><circle cx="13" cy="18.3" r="1.4" fill="#5a4300"/></svg>[×]는 가족 관계를 다시 잇거나 수정하실 때에만 사용하시기 바랍니다.</p>'
    +'<p>※ 끊어진 인물은 [인물 목록] → 보기 [관계선 없는 인물]에서 확인하실 수 있습니다.</p></div>'+rows
    :'<p class="family-none">등록된 가족 없음 · 아래 [+ 가족 추가]로 등록</p>')
@@ -5902,6 +5901,12 @@ function paintPersonFamily(id){
   askBox.hidden=false;
   askBox.querySelector('[data-family-no]').onclick=()=>{askBox.hidden=true;yes.hidden=false;};
   setTimeout(()=>{askBox.scrollIntoView({block:'nearest'});choices[0].focus({preventScroll:true});},0);
+ });
+ // [이 분과 후손 인쇄]: [가계도에서 보기] 왼쪽(2026-12-24 사장님). 가계도 인쇄 창을 그분부터 엽니다.
+ box.querySelector('[data-family-print]').onclick=()=>leave('후손 가계도 인쇄',()=>{
+  $('#personDialog').close();
+  treePrintRoot=id;
+  $('#printTree').click();
  });
  box.querySelector('[data-family-tree]').onclick=()=>leave('가계도로 이동',async()=>{
   $('#personDialog').close();
@@ -8017,13 +8022,6 @@ $('#printTree').onclick=async()=>{
  openPrintLayer('tree');
  paintPrintRoot();
  await treePrintBuild();
-};
-$('#printDescendants').onclick=()=>{
- const id=Number($('#personForm').elements.id.value);
- if(!id)return;
- $('#personDialog').close();
- treePrintRoot=id;
- $('#printTree').click();
 };
 $('#printRootClear').onclick=async()=>{treePrintRoot=null;paintPrintRoot();await treePrintRemake();};
 // A new scale makes the sheets again; the choice stays for the next print, and
