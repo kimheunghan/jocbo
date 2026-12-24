@@ -71,24 +71,27 @@
 
   const esc = value => String(value).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-  // 들어오면 가계도부터 보여 줍니다.
+  // 들어오면 앱처럼 인물 목록부터 보여 줍니다(2026-12-24 사장님. 전에는 가계도부터).
   function treeFirst() {
     const workspace = document.getElementById('workspace');
     let shown = false;
     new MutationObserver(() => {
       if (!workspace.hidden && !shown) {
         shown = true;
-        document.querySelector('[data-view="tree"]')?.click();
-        // 휴대폰처럼 좁은 화면에서는 가계도 전체가 한 화면에 들어오게 맞춰 엽니다.
-        // 족보가 도착해 가계도가 다시 그려진 뒤에 맞춰야 하므로, 인물 카드가 생길 때까지 기다립니다.
-        if (window.innerWidth <= 640) {
-          const started = Date.now();
-          const fit = () => {
-            if (document.querySelector('.zoom-scroll [data-tree-person]')) {
-              setTimeout(() => document.querySelector('[data-zoom="fit"]')?.click(), 150);
-            } else if (Date.now() - started < 15000) setTimeout(fit, 100);
-          };
-          fit();
+        document.querySelector('[data-view="people"]')?.click();
+        // 휴대폰처럼 좁은 화면에서는 [가계도]를 처음 누를 때 가계도 전체가 한 화면에 들어오게 맞춰 엽니다.
+        // 가계도가 다 그려진 뒤에 맞춰야 하므로, 인물 카드가 생길 때까지 기다립니다.
+        const treeTab = document.querySelector('[data-view="tree"]');
+        if (treeTab && window.innerWidth <= 640) {
+          treeTab.addEventListener('click', () => {
+            const started = Date.now();
+            const fit = () => {
+              if (document.querySelector('.zoom-scroll [data-tree-person]')) {
+                setTimeout(() => document.querySelector('[data-zoom="fit"]')?.click(), 150);
+              } else if (Date.now() - started < 15000) setTimeout(fit, 100);
+            };
+            fit();
+          }, { once: true });
         }
       }
     }).observe(workspace, { attributes: true, attributeFilter: ['hidden'] });
