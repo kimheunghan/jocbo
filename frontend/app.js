@@ -4507,7 +4507,8 @@ function bindZoom(key){
  $('[data-zoom="out"]').onclick=()=>apply(zoom/1.2);
  $('[data-zoom="reset"]').onclick=()=>apply(1);
  $('[data-zoom="fit"]').onclick=()=>apply((scroll.clientWidth-26)/base.w);
- $('[data-zoom-print]').onclick=()=>{setViewFull(false);(key==='tree'?$('#printTree'):$('#print')).click();};
+ // 가계도 화면 줄의 [인쇄 / PDF]만 보이는 사람(후손 보기·관계 인물 보기)대로 인쇄합니다. 위 [가계도 인쇄 / PDF]는 늘 전체(2026-12-25 사장님).
+ $('[data-zoom-print]').onclick=()=>{setViewFull(false);if(key==='tree')treePrintShown=true;(key==='tree'?$('#printTree'):$('#print')).click();};
 }
 // What the whole book says about everyone, worked out once. Printing lays the
 // tree out hundreds of times over, one group of people after another, and
@@ -8323,11 +8324,13 @@ async function printBookRescript(){
  if(printLayerKind==='book'&&printWhat==='book')printLayerReady(bookStore.total||bookMadeCount);
  printScriptChanged=false;
 }
+let treePrintShown=false;
 $('#printTree').onclick=async()=>{
+ const shown=treePrintShown;treePrintShown=false;
  if(!await leaveEdits())return;
- // 가계도에 [이 인물과 후손 보기]·[이 인물 중심 관계 인물 보기]로 몇 사람만 보이면 보이는 그대로 인쇄합니다(2026-12-25 사장님).
+ // 가계도 화면 줄의 [인쇄 / PDF]로 열었고 [이 인물과 후손 보기]·[이 인물 중심 관계 인물 보기]로 몇 사람만 보이면 보이는 그대로 인쇄합니다(2026-12-25 사장님).
  // 인물 창 [이 분과 후손 인쇄]로 고른 분이 있으면 그쪽을 따릅니다.
- if(view==='tree'&&!treePrintRoot&&treeFocusIds()){
+ if(shown&&view==='tree'&&!treePrintRoot&&treeFocusIds()){
   if(treeFocus.kind==='desc')treePrintRoot=treeFocus.id;else treePrintFamily=treeFocus.id;
  }
  view='tree';$('#search').value='';
