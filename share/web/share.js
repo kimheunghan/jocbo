@@ -148,7 +148,7 @@
       const contact = book && book.contact;
       if (!footer || !contact) return;
       const email = /^[^\s@]+@[^\s@]+$/.test(contact.email || '') ? contact.email : '';
-      const lines = [contact.name && `족보 관리자 ${esc(contact.name)}`, contact.phone && esc(contact.phone),
+      const lines = [contact.name && `족보 관리자 : ${esc(contact.name)}`, contact.phone && esc(contact.phone),
         email ? `<a href="mailto:${esc(email)}">${esc(email)}</a>` : contact.email && esc(contact.email)].filter(Boolean);
       if (lines.length) footer.insertAdjacentHTML('beforeend', `<span class="share-contact">${lines.map(line => `<span>${line}</span>`).join('')}</span>`);
     }, () => {});
