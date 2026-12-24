@@ -6941,7 +6941,7 @@ function printWaitStart(kind){
 let printMaking=false;
 // 족보책 인쇄 창의 [책 본문 인쇄] 본문(처음), [책 표지 인쇄] · 표지 · 속지 · 뒷지. 표지·속지·뒷지는 한 장만 따로
 // 미리보고 인쇄합니다. 족보책의 장·쪽 수는 그대로입니다(2026-12-24 사장님, 손님 요청 6-나).
-let printWhat='book',printBookBusy=null,printBookCount=0;
+let printWhat='book',printBookBusy=null,printBookCount=0,printBookSpot=null;
 const HANJA_DIGIT='〇一二三四五六七八九';
 function hanjaNumber(n){
  if(n<=0||n>99)return String(n).replace(/\d/g,d=>HANJA_DIGIT[d]);
@@ -6998,7 +6998,12 @@ function setPrintWhat(what){
  const was=printWhat;printWhat=what;
  // 족보책을 만드는 중이면 인쇄 단추가 잠겨 있습니다. 표지는 바로 인쇄할 수 있게 풀고, 족보책으로 돌아오면 그대로.
  if(was==='book')printBookBusy=$('#printDo').disabled;
+ // 표지를 보는 동안 본문 칸은 숨어 스크롤이 0으로 돌아갑니다. 보던 자리를 두었다가 본문으로 돌아오면 되돌립니다
+ // (2026-12-24 사장님: 표지를 보다 본문을 보면 오른쪽으로 쏠림).
+ const scroll=document.querySelector('#view .zoom-scroll');
+ if(was==='book'&&scroll)printBookSpot={left:scroll.scrollLeft,top:scroll.scrollTop};
  coverPagesPut(what);
+ if(what==='book'&&scroll&&printBookSpot){const spot=printBookSpot;scroll.scrollLeft=spot.left;scroll.scrollTop=spot.top;requestAnimationFrame(()=>{scroll.scrollLeft=spot.left;scroll.scrollTop=spot.top;});}
  if(what!=='book'){if(!printJob)printBusy(false);}
  else if(printBookBusy!==null&&!printJob)printBusy(printBookBusy);
  paintPrintWhat();
