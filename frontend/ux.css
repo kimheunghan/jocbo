@@ -4752,3 +4752,17 @@ body.print-preview .book-making-bar {
   body.print-preview .cover-print-pages { position: static !important; overflow: visible !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
   body.print-preview .cover-print-pages .cover-page { margin: 0 !important; box-shadow: none !important; }
 }
+
+/* [내보내기] 동의 안내(2026-12-20 정리, 12-25 사장님 넣음): 살아 계신 분의 정보가 든 파일이므로 올리기 전 가족 동의. 채운 바탕·진한 글씨. */
+#exportDialog .export-consent {
+  margin: 12px 0 0;
+  padding: 10px 14px;
+  border: 1px solid #cdb98a;
+  border-radius: 8px;
+  background: #fbf5e6;
+  color: var(--ink, #26241f);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+  word-break: keep-all;
+}
