@@ -249,6 +249,18 @@ async function toggleScript(button){
 document.querySelectorAll('[data-script-toggle]').forEach(button=>{
  button.onclick=()=>toggleScript(button);
 });
+// 터치패드는 한 번 누를 때 클릭이 두 번 들어오기도 합니다: 손을 뗀 뒤 0.01~0.02초 만에 두 번째 클릭이 붙어 와,
+// 한글·漢字 단추가 넘어갔다가 바로 되돌아가 "안 넘어간다"처럼 보였습니다(2026-12-25 사장님 창 누름 기록).
+// 사람이 아무리 빨리 눌러도 떼고 다시 누르기까지 0.1초쯤 걸리므로, 뗀 뒤 0.05초 안에 다시 눌린 것은 버립니다.
+{
+ let lastUp=-1e9,echo=false;
+ document.addEventListener('pointerdown',event=>{if(event.target.closest?.('[data-script-toggle]'))echo=event.timeStamp-lastUp<50;},true);
+ document.addEventListener('pointerup',event=>{if(event.target.closest?.('[data-script-toggle]')&&!echo)lastUp=event.timeStamp;},true);
+ document.addEventListener('click',event=>{
+  if(!echo||!event.target.closest?.('[data-script-toggle]'))return;
+  echo=false;event.preventDefault();event.stopImmediatePropagation();
+ },true);
+}
 // The book's own details read across the page under its title, where there is
 // room for them, instead of stacking down a 286px sidebar and running off screen.
 function paintBookFacts(){
@@ -269,7 +281,11 @@ function paintScriptToggle(){
   // The page's own switch shows both sides, the one in view filled, so the
   // mode reads at a glance; the others say what a press will do.
   if(button.classList.contains('title-script')){
-   button.innerHTML=`<span class="${mode==='hangul'?'on':''}">한글</span><span class="${mode==='hangul'?'':'on'}">漢字</span>`;
+   // 안의 글자 칸은 갈아 끼우지 않고 표시만 바꿉니다. 갈아 끼우면 누르는 사이(마우스를 누르고 떼기 전)에 다시
+   // 그려질 때 브라우저가 그 누름을 버려, 빨리 세 번째 누른 것이 듣지 않았습니다(2026-12-25 사장님).
+   const [hangul,hanja]=button.querySelectorAll('span');
+   if(hangul&&hanja){hangul.className=mode==='hangul'?'on':'';hanja.className=mode==='hangul'?'':'on';}
+   else button.innerHTML=`<span class="${mode==='hangul'?'on':''}">한글</span><span class="${mode==='hangul'?'':'on'}">漢字</span>`;
    button.title=mode==='hangul'?'한자로 보기':'한글로 보기';
    button.setAttribute('aria-label',`표기 전환 — 지금 ${mode==='hangul'?'한글':'한자'}`);
   }else button.textContent=mode==='hangul'?'한자로 보기':'한글로 보기';
