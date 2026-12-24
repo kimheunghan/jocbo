@@ -1710,7 +1710,7 @@ async function swapBook(anchor){
 // it is the box's: taking it for the words found broke a hangul syllable being
 // composed and took the cursor out of the box. So the words wait, and are
 // selected once the typing is done — Enter, or leaving the box.
-let searchHitShown=false,searchHitWaiting=null;
+let searchHitShown=false,searchHitWaiting=null,searchHitMade=null;
 // 찾은 사람이 무엇으로 걸렸는지: 본이름이 아니라 자·호·초명으로 걸렸으면(김*웅 → 초명 光雄)
 // 그 자·호·초명 글자를 드래그한 것처럼 표시합니다(2026-12-12 사장님: 이름이 잡히면 이상해 보임).
 let searchHitPerson=null;
@@ -1783,7 +1783,7 @@ function paintSearchHit(node){
  if(!range)return;
  selection.removeAllRanges();
  selection.addRange(range);
- searchHitShown=true;
+ searchHitShown=true;searchHitMade=range;
 }
 // 탭을 옮긴 뒤 첫 찾은 사람 표시는 화면 전체를 움직이지 않습니다. 검색어를 고치거나 Enter를 누르면 풀립니다.
 let foundStayPage=false;
@@ -5682,7 +5682,7 @@ function openPersonMenu(event,id){
  if(!p)return;
  event.preventDefault();
  personMenuFor=id;
- const share=shareView(),printOff=document.documentElement.classList.contains('print-locked');
+ const share=shareView();
  const item=(act,label,off='')=>`<button type="button" role="menuitem" data-person-act="${act}"${off?` disabled title="${esc(off)}"`:''}>${esc(label)}</button>`;
  const items=[item('edit',share?'인물 보기':'인물 편집')];
  if(!share){
@@ -5691,8 +5691,8 @@ function openPersonMenu(event,id){
    item('sibling','형제자매 추가',parentsOfPerson(id).length?'':'부모 기록 없음 · 부모 등록 먼저 필요'));
  }
  items.push('<hr>');
- if(!printOff)items.push(item('print','이 분과 후손 인쇄'));
- items.push(item('focus','이 인물 중심으로 보기'));
+ // 둘 다 가계도 화면으로 옮겨 그 사람들만 보입니다(2026-12-25 사장님).
+ items.push(item('desc','이 인물과 후손 보기'),item('focus','이 인물 중심 관계 인물 보기'));
  if(!share)items.push('<hr>',item('delete','삭제'));
  personMenu.innerHTML=items.join('');
  personMenu.hidden=false;
@@ -5701,12 +5701,20 @@ function openPersonMenu(event,id){
  personMenu.querySelector('button:not([disabled])')?.focus({preventScroll:true});
 }
 document.addEventListener('contextmenu',event=>{
- if(!book)return;
  const card=event.target.closest?.('#view [data-tree-person], #view .person-card[data-person]');
- if(!card){closePersonMenu();return;}
- // 칸 안의 글자를 드래그해 둔 채 누르면 브라우저 메뉴(복사)를 그대로 둡니다.
+ // 직접 드래그해 고른 글자 위, 글 적는 칸에서는 브라우저 메뉴(복사·붙여넣기)를 그대로 둡니다.
+ // 찾기·이동이 칠한 이름 표시는 직접 고른 것이 아니므로 우리 메뉴를 띄웁니다.
  const sel=getSelection();
- if(sel&&!sel.isCollapsed&&String(sel).trim()&&card.contains(sel.anchorNode)){closePersonMenu();return;}
+ const picked=sel&&!sel.isCollapsed&&String(sel).trim()&&sel.rangeCount&&sel.getRangeAt(0)!==searchHitMade&&[...sel.getRangeAt(0).getClientRects()].some(r=>event.clientX>=r.left-2&&event.clientX<=r.right+2&&event.clientY>=r.top-2&&event.clientY<=r.bottom+2);
+ const typing=event.target.closest?.('input,textarea,select,[contenteditable]:not([contenteditable=false])');
+ if(picked||typing){closePersonMenu();return;}
+ if(!card){
+  closePersonMenu();
+  // 인물 칸을 살짝 비껴 누르면 뒤로·새로고침 같은 브라우저 메뉴가 떠 정작 인물 메뉴를 띄우기 어려웠음(2026-12-25 사장님).
+  // 앱에서는 어디서도 띄우지 않고, 웹 공유는 인물 목록·가계도 칸 안에서만 막습니다.
+  if(!shareView()||event.target.closest?.('#view'))event.preventDefault();
+  return;
+ }
  openPersonMenu(event,Number(card.dataset.treePerson||card.dataset.person));
 });
 document.addEventListener('mousedown',event=>{if(!personMenu.hidden&&!event.target.closest('#personMenu'))closePersonMenu();},true);
@@ -5730,8 +5738,7 @@ personMenu.addEventListener('click',event=>{
 const personMenuAct=run(async({act,id})=>{
  const p=book.persons.find(x=>x.id===id);
  if(!p)return;
- if(act==='focus'){await showTreeFocus(id);return;}
- if(act==='print'){treePrintRoot=id;$('#printTree').click();return;}
+ if(act==='focus'||act==='desc'){await showTreeFocus(id,act);return;}
  // 가계도에서 옮긴 칸을 저장하지 않았으면, 편집·추가·삭제 전에 지금처럼 먼저 묻습니다.
  if(pendingMoves().length)await settleMoves(pickName(p));
  if(act==='edit'){editPerson(id);return;}
@@ -5768,24 +5775,37 @@ function treeFamilyIds(id){
 }
 function treeFocusIds(){
  if(!treeFocus||!book||treeFocus.book!==book.id||!book.persons.some(p=>p.id===treeFocus.id)){treeFocus=null;return null;}
- return treeFamilyIds(treeFocus.id);
+ return treeFocus.kind==='desc'?descendantIds(treeFocus.id):treeFamilyIds(treeFocus.id);
 }
 function treeShownPeople(){const ids=treeFocusIds();return ids?book.persons.filter(p=>ids.has(p.id)):book.persons;}
-async function showTreeFocus(id){
+async function showTreeFocus(id,kind){
  if(view!=='tree'&&!await leaveEdits())return;
- treeFocus={book:book.id,id};
+ treeFocus={book:book.id,id,kind};
  view='tree';
  await drawing(render);
  const p=book.persons.find(x=>x.id===id);
- if(p)markFound(p,'[data-tree-person]');
+ if(p){markFound(p,'[data-tree-person]');treeNameDragMark(p);}
+ treeFocusBarInView();
+}
+// 인물 목록을 내려 보다 옮기면 [전체 보기] 줄이 위에 붙은 도구 줄 밑에 숨으므로, 그 줄이 보이도록 화면만 올립니다.
+function treeFocusBarInView(){
+ for(let i=0;i<3&&!searchNotice.hidden;i++){
+  const b=searchNotice.getBoundingClientRect();
+  if(b.top<0){scrollBy(0,b.top-8);continue;}
+  const hit=document.elementFromPoint(b.left+Math.min(40,b.width/2),b.top+b.height/2);
+  if(!hit||searchNotice.contains(hit))return;
+  let cover=hit;while(cover&&!['sticky','fixed'].includes(getComputedStyle(cover).position))cover=cover.parentElement;
+  if(!cover)return;
+  scrollBy(0,b.top-cover.getBoundingClientRect().bottom-8);
+ }
 }
 function paintTreeFocus(){
  const ids=view==='tree'?treeFocusIds():null;
  if(!ids){if(!$('#search').value.trim())searchNotice.hidden=true;return;}
  const p=book.persons.find(x=>x.id===treeFocus.id);
  searchNotice.hidden=false;
- searchNotice.innerHTML=`<span><strong>${esc(pickName(p))}</strong> 집안 보기 · 조상·후손·형제자매 <strong>${ids.size.toLocaleString('ko-KR')}명</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중</span> <button type="button" class="secondary" data-tree-focus-off>전체 보기</button>`;
- searchNotice.querySelector('[data-tree-focus-off]').onclick=async()=>{const was=treeFocus?.id;treeFocus=null;searchNotice.hidden=true;await drawing(render);const p=book.persons.find(x=>x.id===was);if(p)markFound(p,'[data-tree-person]');};
+ searchNotice.innerHTML=`<span><strong>${esc(pickName(p))}</strong> ${treeFocus.kind==='desc'?'후손 보기 · 본인·후손·배우자':'관계 인물 보기 · 조상·후손·형제자매'} <strong>${ids.size.toLocaleString('ko-KR')}명</strong> · 전체 ${book.persons.length.toLocaleString('ko-KR')}명 중</span> <button type="button" class="secondary" data-tree-focus-off>전체 보기</button>`;
+ searchNotice.querySelector('[data-tree-focus-off]').onclick=async()=>{const was=treeFocus?.id;treeFocus=null;searchNotice.hidden=true;await drawing(render);const p=book.persons.find(x=>x.id===was);if(p){markFound(p,'[data-tree-person]');treeNameDragMark(p);}};
 }
 // The banner and both pickers name people, so they are written in the window's
 // own script and repainted whenever its switch is thrown.
@@ -6060,17 +6080,20 @@ function paintPersonFamily(id){
   const now=book.persons.find(p=>p.id===id);
   if(!now)return;
   markFound(now,'[data-tree-person]');
-  // 검색어가 없어도 찾은 사람의 이름을 드래그 표시로 보입니다(2026-12-24 사장님).
-  const card=document.querySelector(`[data-tree-person="${id}"]`),sel=getSelection();
-  if(!card||!sel||(sel.rangeCount&&!sel.isCollapsed))return;
-  const names=[now.korean_name,now.hanja_name].filter(Boolean);
-  const walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
-  for(let t=walker.nextNode();t;t=walker.nextNode()){
-   const name=names.find(n=>t.data.includes(n));if(!name)continue;
-   const at=t.data.indexOf(name),range=new Range();range.setStart(t,at);range.setEnd(t,at+name.length);
-   sel.removeAllRanges();sel.addRange(range);searchHitShown=true;break;
-  }
+  treeNameDragMark(now);
  });
+}
+// 검색어가 없어도 옮겨 간 사람의 이름을 드래그 표시로 보입니다(2026-12-24 사장님).
+function treeNameDragMark(person){
+ const card=document.querySelector(`[data-tree-person="${person.id}"]`),sel=getSelection();
+ if(!card||!sel||(sel.rangeCount&&!sel.isCollapsed&&sel.getRangeAt(0)!==searchHitMade))return;
+ const names=[person.korean_name,person.hanja_name].filter(Boolean);
+ const walker=document.createTreeWalker(card,NodeFilter.SHOW_TEXT);
+ for(let t=walker.nextNode();t;t=walker.nextNode()){
+  const name=names.find(n=>t.data.includes(n));if(!name)continue;
+  const at=t.data.indexOf(name),range=new Range();range.setStart(t,at);range.setEnd(t,at+name.length);
+  sel.removeAllRanges();sel.addRange(range);searchHitShown=true;searchHitMade=range;break;
+ }
 }
 // What the form held when it opened, so an unsaved edit is not thrown away
 // silently when the relation window takes the form over.
