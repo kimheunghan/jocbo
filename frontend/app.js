@@ -8017,6 +8017,20 @@ async function treePrintBuild(){
  document.body.classList.add('print-tree');
  printLayerReady(sheets.length);
 }
+// 인쇄 창의 [한글 | 漢字](2026-12-25 사장님): 제목 줄 단추와 같이 화면 전체 표기를 바꾸고, 같은 인쇄 창(같은 종류·
+// 시작 인물·표지)을 그 표기로 다시 엽니다. 창을 연 채로 바꾸면 만들던 장이 엉키므로 닫았다가 엽니다.
+$('#printScript').onclick=async()=>{
+ const kind=printLayerKind,root=treePrintRoot,what=printWhat;
+ if(!kind)return;
+ closePrintLayer();
+ await toggleScript(document.querySelector('.page-actions [data-script-toggle="head"]')||$('#printScript'));
+ if(kind==='tree'){treePrintRoot=root;$('#printTree').click();return;}
+ $('#print').click();
+ if(what!=='book'){
+  for(let i=0;i<50&&printLayerKind!=='book';i++)await new Promise(r=>setTimeout(r,100));
+  document.querySelector(`[data-print-what="${what}"]`)?.click();
+ }
+};
 $('#printTree').onclick=async()=>{
  if(!await leaveEdits())return;
  view='tree';$('#search').value='';

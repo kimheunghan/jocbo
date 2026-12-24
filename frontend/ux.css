@@ -3308,6 +3308,38 @@ button {
   background: #8f2a1f;
 }
 
+.print-layer-head .title-script {
+  display: inline-flex;
+  align-items: stretch;
+  flex: 0 0 auto;
+  min-height: 0;
+  padding: 2px;
+  border: 2px solid var(--accent);
+  border-radius: 999px;
+  background: #fff;
+}
+
+.print-layer-head .title-script span {
+  padding: 4px 11px;
+  border-radius: 999px;
+  color: var(--accent);
+  font: 800 13px/1.2 var(--sans);
+}
+
+.print-layer-head .title-script span:last-child {
+  font-family: var(--serif);
+}
+
+.print-layer-head .title-script span.on {
+  background: var(--accent);
+  color: #fff;
+}
+
+.print-layer-head .title-script:hover {
+  border-color: #8f2a1f;
+  background: #fff5f2;
+}
+
 @container content (max-width: 1060px) {
   .page-actions .title-script {
     margin-right: 12px;
