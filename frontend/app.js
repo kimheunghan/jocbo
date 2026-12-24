@@ -5677,6 +5677,11 @@ function addRelative(kind,personId,pickFirst=false){
  $('#relativeMate').onchange=event=>{pendingRelative.mateId=event.target.value?Number(event.target.value):null;};
  // 배우자가 이미 있으면 본처인지 후처인지 묻습니다(2026-12-25 사장님: 본처를 잘못 적어 나중에 넣는 일도 있음).
  $('#relativeOrderWrap').hidden=!(kind==='spouse'&&spousesOf(anchor.id).length);
+ // 딸에게 남편을 더하면 본처·후처 대신 사위1·사위2로 묻습니다(2026-12-25 사장님).
+ const son=anchor.gender!=='여',orderBox=$('#relativeOrder').options;
+ orderBox[0].textContent=son?'선택 · 본처 또는 후처':'선택 · 사위1 또는 사위2';
+ orderBox[1].textContent=son?'본처 · 있던 배우자는 후처로':'사위1(먼저 혼인) · 있던 사위는 뒤로';
+ orderBox[2].textContent=son?'후처(재혼)':'사위2(재혼)';
  $('#relativeOrder').value='';
  $('#relativeOrder').onchange=event=>{pendingRelative.order=event.target.value||null;};
  // `기존 인물` 칸은 창을 열 때마다 비웁니다(2026-12-12 사장님: 앞서 다른 창에서 고른 20세대 사람이
@@ -5941,7 +5946,7 @@ function relativeChoicesOk(){
  const r=pendingRelative;
  if(!r)return true;
  if(r.kind==='child'&&r.mateId==='pick'){dialogError('어머니 선택 필요 · 본처 또는 후처',$('#relativeMate'));return false;}
- if(r.kind==='spouse'&&!$('#relativeOrderWrap').hidden&&!r.order){dialogError('본처·후처 선택 필요',$('#relativeOrder'));return false;}
+ if(r.kind==='spouse'&&!$('#relativeOrderWrap').hidden&&!r.order){dialogError(r.anchor.gender==='여'?'사위1·사위2 선택 필요':'본처·후처 선택 필요',$('#relativeOrder'));return false;}
  return true;
 }
 // 새 배우자의 혼인 순서: 본처면 새 사람이 1, 있던 배우자는 한 자리씩 뒤로. 후처면 있던 배우자 다음(가계도 점선 옮기기와 같음).
