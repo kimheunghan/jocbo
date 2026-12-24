@@ -7140,6 +7140,7 @@ function setPrintWhat(what){
  else if(printBookBusy!==null&&!printJob)printBusy(printBookBusy);
  paintPrintWhat();
  printStatus('');
+ if(what==='book'&&printBookStale)printBookRescript();
 }
 document.querySelectorAll('[data-print-what]').forEach(b=>b.onclick=()=>setPrintWhat(b.dataset.printWhat));
 function openPrintLayer(kind){
@@ -7150,7 +7151,7 @@ function openPrintLayer(kind){
  $('#printAllCount').textContent='';
  $('#printCurrentNo').textContent='';
  $('#printScaleBox').hidden=$('#printGensBox').hidden=kind!=='tree';
- printWhat='book';printBookBusy=null;printBookCount=0;coverPagesPut('book');$('#printWhatBox').hidden=kind!=='book';paintPrintWhat();
+ printWhat='book';printBookBusy=null;printBookCount=0;printBookStale=false;coverPagesPut('book');$('#printWhatBox').hidden=kind!=='book';paintPrintWhat();
  // 족보책은 장이 세로로 정해져 있어 방향 칸은 가계도에만 둡니다.
  $('#printPaper').value=printPaper(kind);$('#printTurn').value=treePrintTurn();$('#printTurnBox').hidden=kind!=='tree';$('#printPaperRow').hidden=kind!=='tree';
  treePrintGens=$('#printGens').value='';treeGensCheck();
@@ -7190,6 +7191,7 @@ function printLayerReady(count){
 }
 function closePrintLayer(){
  if(!printLayerKind)return;
+ if(printScriptChanged){printScriptChanged=false;setTimeout(()=>drawing(repaintScript));}
  printMaking=false;
  // A print or PDF still being made stops with the window.
  if(printJob){api('/print/'+printJob,'DELETE').catch(()=>{});printJob=null;}
@@ -8018,21 +8020,37 @@ async function treePrintBuild(){
  document.body.classList.add('print-tree');
  printLayerReady(sheets.length);
 }
-// 인쇄 창의 [한글 | 漢字](2026-12-25 사장님): 족보 보기(본문) 표기를 따르고 바꿉니다. 처음에 제목 줄 표기를 따랐더니
-// 단추는 한글인데 족보책은 漢字로 나왔습니다. 같은 인쇄 창(같은 종류·
-// 시작 인물·표지)을 그 표기로 다시 엽니다. 창을 연 채로 바꾸면 만들던 장이 엉키므로 닫았다가 엽니다.
+// 인쇄 창의 [한글 | 漢字](2026-12-25 사장님): 족보 보기(본문) 표기를 따르고 바꿉니다(처음에 제목 줄 표기를 따랐더니
+// 단추는 한글인데 족보책은 漢字로 나왔음). 창을 닫았다 열면 화면이 튀고 깜빡여(사장님) 창은 그대로 두고 그 자리에서
+// 장만 다시 만듭니다: 가계도는 배율을 바꿀 때처럼, 족보책은 책을 다시 짜고 표지·속지·뒷지는 그 표기로 다시 그립니다.
+// 뒤의 본 화면은 인쇄 창을 닫을 때 새 표기로 다시 그립니다.
+let printScriptChanged=false;
 $('#printScript').onclick=async()=>{
- const kind=printLayerKind,root=treePrintRoot,what=printWhat;
+ const kind=printLayerKind;
  if(!kind)return;
- closePrintLayer();
- await toggleScript($('#printScript'));
- if(kind==='tree'){treePrintRoot=root;$('#printTree').click();return;}
- $('#print').click();
- if(what!=='book'){
-  for(let i=0;i<50&&printLayerKind!=='book';i++)await new Promise(r=>setTimeout(r,100));
-  document.querySelector(`[data-print-what="${what}"]`)?.click();
- }
+ if(!hanjaReadings)await loadHanjaDict().catch(()=>{});
+ if(!hanjaReadings)return;
+ const sw=SCRIPT_SWITCHES.page,mode=sw.get()==='hangul'?'hanja':'hangul';
+ sw.set(mode);try{localStorage.setItem(sw.key,mode);}catch{}
+ paintScriptToggle();
+ printScriptChanged=true;
+ if(kind==='tree'){await treePrintRemake();return;}
+ // 표지·속지·뒷지는 그 한 장만 다시 그리고, 본문 장은 [본문]으로 돌아올 때 갈아 끼웁니다.
+ if(printWhat!=='book'){coverPagesPut(printWhat);printBookStale=true;return;}
+ await printBookRescript();
 };
+let printBookStale=false;
+async function printBookRescript(){
+ printBookStale=false;
+ printMaking=true;printBusy(true);
+ $('#printLayerInfo').textContent='';
+ printStatus('인쇄할 페이지 생성 중…');
+ view='book';
+ await relayoutBook();
+ await bookDone();
+ if(printLayerKind==='book'&&printWhat==='book')printLayerReady(bookStore.total||bookMadeCount);
+ printScriptChanged=false;
+}
 $('#printTree').onclick=async()=>{
  if(!await leaveEdits())return;
  view='tree';$('#search').value='';
