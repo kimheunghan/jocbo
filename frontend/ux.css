@@ -3907,6 +3907,32 @@ button {
   font-size: 13px;
 }
 
+/* 가계도 인쇄의 시작 인물(이 분과 후손 인쇄): 한지색 칸, 진한 글씨, ×로 족보 전체. */
+.print-root {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex: 0 0 auto;
+  padding: 3px 4px 3px 10px;
+  border: 1px solid #c9b48a;
+  border-radius: 6px;
+  background: #efe4cc;
+  color: #3b2a12;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.print-root button {
+  min-width: 0;
+  padding: 0 7px;
+  border: 0;
+  background: transparent;
+  color: #3b2a12;
+  font-size: 16px;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
 /* 가계도 배율: 머리줄 오른쪽, × 앞. */
 .print-scale {
   display: flex;

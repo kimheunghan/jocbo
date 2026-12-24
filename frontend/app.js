@@ -5784,6 +5784,7 @@ function editPerson(id){
  $('#personHeading').textContent=p?'인물 수정':'인물 등록';
  $('#deletePerson').hidden=!p;
  $('#addFamily').hidden=!p;
+ $('#printDescendants').hidden=!p;
  $('#fileInput').value='';
  pendingFile=null;
  paintPersonFiles(p?id:null);
@@ -7188,6 +7189,7 @@ function closePrintLayer(){
  if(printJob){api('/print/'+printJob,'DELETE').catch(()=>{});printJob=null;}
  clearTimeout(printTimer);
  printLayerKind=null;
+ treePrintRoot=null;$('#printRootBox').hidden=true;
  document.documentElement.classList.remove('book-duplex');
  printWhat='book';coverPagesPut('book');$('#printPagesBox').hidden=false;
  $('#printGensError').hidden=true;
@@ -7300,6 +7302,7 @@ async function startPrint(target,pass=null){
  const settings={};
  for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith('jocbo.'))settings[key]=localStorage.getItem(key);}
  if(printLayerKind==='tree'&&treePrintGens)settings[TREE_GENS_KEY]=treePrintGens;
+ if(printLayerKind==='tree'&&treeRootPerson())settings[TREE_ROOT_KEY]=String(treePrintRoot);
  // 인쇄용 창은 맡은 장까지만 만들어 뒤쪽 번호를 모르므로, 다 만든 책의 이어지는 쪽 번호를 함께 보냅니다.
  if(cover)settings['jocbo.bookPrintWhat']=printWhat;
  if(printLayerKind==='book')settings['jocbo.bookDuplex']=bookDuplexOn()?'1':'';
@@ -7511,6 +7514,29 @@ const TREE_RANGE_SHARED=0.7,TREE_RANGE_LEAST=0.5;
 // 값을 저장소에서 읽습니다(startPrint).
 const TREE_GENS_KEY='jocbo.treePrintGens';
 let treePrintGens=BOOK_ALL_IN_PAGE?localStorage.getItem(TREE_GENS_KEY)||'':'';
+// 한 사람과 그 후손만 가계도 인쇄(2026-12-24 Hoyong Jin 님: 파마다 종중 사무실에 걸기). 인물 창 [이 분과 후손 인쇄]로
+// 고르고, 인쇄 창을 닫으면 지웁니다. 프로그램 인쇄용 창에는 설정으로 함께 갑니다.
+const TREE_ROOT_KEY='jocbo.treePrintRoot';
+let treePrintRoot=BOOK_ALL_IN_PAGE?Number(localStorage.getItem(TREE_ROOT_KEY))||null:null;
+// 그분, 자녀를 따라 내려간 모든 후손, 그분들의 배우자. 윗대·형제·다른 파는 넣지 않습니다. 양자처럼 두 번 닿는 사람도 한 번만.
+function descendantIds(rootId){
+ const kids=new Map(),mates=new Map();
+ for(const r of book.relations){
+  if(r.kind==='parent'){if(!kids.has(r.source_id))kids.set(r.source_id,[]);kids.get(r.source_id).push(r.target_id);}
+  else if(r.kind==='spouse'){for(const [a,b] of [[r.source_id,r.target_id],[r.target_id,r.source_id]]){if(!mates.has(a))mates.set(a,[]);mates.get(a).push(b);}}
+ }
+ const line=new Set([rootId]),queue=[rootId];
+ while(queue.length){const id=queue.shift();for(const kid of kids.get(id)||[])if(!line.has(kid)){line.add(kid);queue.push(kid);}}
+ const all=new Set(line);
+ for(const id of line)for(const mate of mates.get(id)||[])all.add(mate);
+ return all;
+}
+function treeRootPerson(){return treePrintRoot&&book?book.persons.find(p=>p.id===treePrintRoot)||null:null;}
+function paintPrintRoot(){
+ const person=printLayerKind==='tree'?treeRootPerson():null;
+ $('#printRootBox').hidden=!person;
+ if(person)$('#printRootName').textContent=`${bothNames(person,headScriptMode)}${person.generation?` · ${person.generation}세`:''}`;
+}
 function treeGenerations(text){
  const ranges=[];
  for(const part of String(text||'').split(/[,，、]/).map(one=>one.trim()).filter(Boolean)){
@@ -7740,7 +7766,9 @@ async function treePrintHTML(cancelled=()=>false,onMore=null,enough=null){
 async function treePrintPages(onMore=null,enough=null){
  const sheets=[];
  const ranges=treeGenerations(treePrintGens).ranges;
- const parts=ranges.length?ranges.map(([from,to])=>book.persons.filter(p=>p.generation>=from&&p.generation<=to)).filter(people=>people.length):[book.persons];
+ const root=treeRootPerson(),line=root?descendantIds(root.id):null;
+ const base=line?book.persons.filter(p=>line.has(p.id)):book.persons;
+ const parts=ranges.length?ranges.map(([from,to])=>base.filter(p=>p.generation>=from&&p.generation<=to)).filter(people=>people.length):[base];
  // 진행: 갈래로 나눈 인원. 장 수는 끝나야 알므로 나눈 인원을 따라갑니다.
  treePrintWork={people:parts.reduce((sum,people)=>sum+people.length,0),placed:0,tiles:0,tilesDone:0,stream:true};
  let before=0;
@@ -7979,8 +8007,17 @@ $('#printTree').onclick=async()=>{
  view='tree';$('#search').value='';
  treePreviewZoomHand=false;
  openPrintLayer('tree');
+ paintPrintRoot();
  await treePrintBuild();
 };
+$('#printDescendants').onclick=()=>{
+ const id=Number($('#personForm').elements.id.value);
+ if(!id)return;
+ $('#personDialog').close();
+ treePrintRoot=id;
+ $('#printTree').click();
+};
+$('#printRootClear').onclick=async()=>{treePrintRoot=null;paintPrintRoot();await treePrintRemake();};
 // A new scale makes the sheets again; the choice stays for the next print, and
 // the program's own browser (backend/printing.py) reads it from the same place.
 $('#printPaper').onchange=async()=>{
