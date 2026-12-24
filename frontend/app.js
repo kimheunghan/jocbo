@@ -7160,6 +7160,7 @@ function openPrintLayer(kind){
  printBusy(true);
  $('#printLayer').hidden=false;
  document.body.classList.add('print-preview');
+ paintScriptToggle();
  if(kind==='book')stampSheets();
  // The view behind may still be the other one while the sheets are made: the
  // book's frame showed under 가계도 인쇄 until the tree's sheets were in.
