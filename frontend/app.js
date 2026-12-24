@@ -1005,8 +1005,9 @@ async function paintShare(){
   // 설정은 한 줄에 이름, 오른쪽 끝에 켜기/끄기 스위치. 켜고 꺼도 줄이 늘지 않습니다(2026-12-24 사장님: 아래로 펼치는 구조 싫음).
   // 인쇄·PDF 막기(2026-12-23 손님 요청), 관리자 연락처(2026-12-19 손님 요청, 개인정보라 처음에는 꺼 둠. 입력은 [관리자 연락처] 창).
   +'<div class="share-options">'
-  +`<div class="share-option"><span id="shareLockLabel">공유 화면의 인쇄ㆍPDF 출력금지</span><button type="button" id="shareLock" class="share-switch" role="switch" aria-checked="${state.print_locked}" aria-labelledby="shareLockLabel"></button></div>`
-  +`<div class="share-option"><span><span id="shareContactLabel">관리자 연락처 표시</span>${state.contact_on?' <button type="button" id="shareContactEdit" class="link-button">수정</button>':''}</span><button type="button" id="shareContact" class="share-switch" role="switch" aria-checked="${state.contact_on}" aria-labelledby="shareContactLabel"></button></div>`
+  // 스위치를 켜면 허용·표시, 끄면 금지·미표시. 이름도 지금 상태를 따라 바뀝니다(2026-12-24 사장님: 켬=금지는 엇박자).
+  +`<div class="share-option"><span id="shareLockLabel">${state.print_locked?'공유 화면의 인쇄ㆍPDF 출력금지':'공유 화면의 인쇄ㆍPDF 출력'}</span><button type="button" id="shareLock" class="share-switch" role="switch" aria-checked="${!state.print_locked}" aria-labelledby="shareLockLabel"></button></div>`
+  +`<div class="share-option"><span><span id="shareContactLabel">${state.contact_on?'관리자 연락처 표시':'관리자 연락처 미표시'}</span>${state.contact_on?' <button type="button" id="shareContactEdit" class="link-button">수정</button>':''}</span><button type="button" id="shareContact" class="share-switch" role="switch" aria-checked="${state.contact_on}" aria-labelledby="shareContactLabel"></button></div>`
   +'</div>'
   +'<button type="button" id="shareStop" class="danger share-stop">공유 끝내기</button>';
  $('#shareLock').onclick=run(async event=>{
