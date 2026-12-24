@@ -1006,8 +1006,8 @@ async function paintShare(){
   // 인쇄·PDF 막기(2026-12-23 손님 요청), 관리자 연락처(2026-12-19 손님 요청, 개인정보라 처음에는 꺼 둠. 입력은 [관리자 연락처] 창).
   +'<div class="share-options">'
   // 스위치를 켜면 허용·표시, 끄면 금지·미표시. 이름도 지금 상태를 따라 바뀝니다(2026-12-24 사장님: 켬=금지는 엇박자).
-  +`<div class="share-option"><span id="shareLockLabel">${state.print_locked?'공유 화면의 인쇄ㆍPDF 출력금지':'공유 화면의 인쇄ㆍPDF 출력'}</span><button type="button" id="shareLock" class="share-switch" role="switch" aria-checked="${!state.print_locked}" aria-labelledby="shareLockLabel"></button></div>`
-  +`<div class="share-option"><span><span id="shareContactLabel">${state.contact_on?'관리자 연락처 표시':'관리자 연락처 미표시'}</span>${state.contact_on?' <button type="button" id="shareContactEdit" class="link-button">수정</button>':''}</span><button type="button" id="shareContact" class="share-switch" role="switch" aria-checked="${state.contact_on}" aria-labelledby="shareContactLabel"></button></div>`
+  +`<div class="share-option"><span id="shareLockLabel">공유 화면의 인쇄ㆍPDF ${state.print_locked?'<b class="share-off">출력금지</b>':'<b class="share-on">출력</b>'}</span><button type="button" id="shareLock" class="share-switch" role="switch" aria-checked="${!state.print_locked}" aria-labelledby="shareLockLabel"></button></div>`
+  +`<div class="share-option"><span><span id="shareContactLabel">관리자 연락처 ${state.contact_on?'<b class="share-on">표시</b>':'<b class="share-off">미표시</b>'}</span>${state.contact_on?' <button type="button" id="shareContactEdit" class="link-button">수정</button>':''}</span><button type="button" id="shareContact" class="share-switch" role="switch" aria-checked="${state.contact_on}" aria-labelledby="shareContactLabel"></button></div>`
   +'</div>'
   +'<button type="button" id="shareStop" class="danger share-stop">공유 끝내기</button>';
  $('#shareLock').onclick=run(async event=>{
@@ -1018,12 +1018,13 @@ async function paintShare(){
   hint(locked?'인쇄·PDF 금지 · 링크를 받은 가족은 보기만 가능(화면 캡처는 막을 수 없음)':'인쇄·PDF 허용 · 곧 공유 화면에 반영됩니다');
  });
  $('#shareContact').onclick=run(async event=>{
-  // 켤 때는 창에서 입력하고 [저장]해야 켜집니다. 끌 때는 적어 둔 값은 남기고 감추기만 합니다.
-  if(!state.contact_on){openContact(bid,state);return;}
+  // 적어 둔 연락처가 없을 때만 창을 엽니다(처음 켤 때). 있으면 바로 켜고 끕니다. 고치는 것은 [수정](2026-12-24 사장님).
+  const on=!state.contact_on;
+  if(on&&!state.contact_name&&!state.contact_phone&&!state.contact_email){openContact(bid,state);return;}
   event.currentTarget.disabled=true;
-  try{await api(`/books/${bid}/share`,'PATCH',{contact_on:false});}
+  try{await api(`/books/${bid}/share`,'PATCH',{contact_on:on});}
   finally{await paintShare();}
-  hint('관리자 연락처 숨김 · 곧 공유 화면에 반영됩니다');
+  hint(on?'관리자 연락처 표시 · 곧 공유 화면에 반영됩니다':'관리자 연락처 미표시 · 곧 공유 화면에 반영됩니다');
  });
  if($('#shareContactEdit'))$('#shareContactEdit').onclick=()=>openContact(bid,state);
  $('#shareLink').onclick=e=>e.target.select();

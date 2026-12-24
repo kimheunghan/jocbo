@@ -3500,6 +3500,10 @@ button {
 }
 
 .share-panel .share-option > span { flex: 1; }
+/* 뒤 글자만 색: 켬(출력·표시) 파랑, 끔(출력금지·미표시) 빨강. */
+.share-panel .share-option b { font-weight: inherit; }
+.share-panel .share-option .share-on { color: #1f4fa3; }
+.share-panel .share-option .share-off { color: #b42318; }
 
 .share-panel .share-option .link-button {
   padding: 0;
