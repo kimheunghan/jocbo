@@ -8025,7 +8025,6 @@ $('#printTree').onclick=async()=>{
  paintPrintRoot();
  await treePrintBuild();
 };
-$('#printRootClear').onclick=async()=>{treePrintRoot=null;paintPrintRoot();await treePrintRemake();};
 // A new scale makes the sheets again; the choice stays for the next print, and
 // the program's own browser (backend/printing.py) reads it from the same place.
 $('#printPaper').onchange=async()=>{
