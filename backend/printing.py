@@ -142,6 +142,11 @@ def page_list(text, total):
         return list(range(1, total + 1))
     if str(text).strip() in ('odd', 'even'):
         return list(range(1 if str(text).strip() == 'odd' else 2, total + 1, 2)) or [1]
+    # 양면 수동(화면이 두 번에 나눠 보냄): 'odd:1-5, 8'은 적은 장 가운데 홀수 장만, 'even:'은 짝수 장만.
+    m = re.fullmatch(r'(odd|even):(.*)', str(text).strip(), re.S)
+    if m:
+        want = 1 if m.group(1) == 'odd' else 0
+        return [p for p in page_list(m.group(2), total) if p % 2 == want] or [1]
     pages = []
     for part in re.split(r'[,\s]+', str(text).strip()):
         if not part:

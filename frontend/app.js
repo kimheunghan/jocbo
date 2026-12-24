@@ -6841,6 +6841,7 @@ async function printLoadCaps(){
  $('#printColor').value=caps?.color_on===false?'monochrome':'color';
  $('#printDuplexBox').hidden=!caps?.duplex;
  $('#printDuplex').value=caps?.duplex_on||'simplex';
+ try{if(caps?.duplex&&localStorage.getItem(manualDuplexKey())==='1')$('#printDuplex').value='manual';}catch{}
  const trays=caps?.trays||[];
  $('#printTrayBox').hidden=trays.length<2;
  $('#printTray').innerHTML='<option value="">프린터 기본</option>'+trays.map(t=>`<option value="${esc(t)}">${esc(t)}</option>`).join('');
@@ -6848,20 +6849,28 @@ async function printLoadCaps(){
 }
 $('#printPrinter').onchange=printLoadCaps;
 // 족보책을 양면 (긴 쪽으로 넘김)으로 찍으면 짝수 장의 제목 줄을 오른쪽에(ux.css html.book-duplex). 미리보기에도 바로 보입니다.
-const bookDuplexOn=()=>printLayerKind==='book'&&!$('#printDuplexBox').hidden&&$('#printDuplex').value==='duplexlong';
+const bookDuplexOn=()=>printLayerKind==='book'&&!$('#printDuplexBox').hidden&&['duplexlong','manual'].includes($('#printDuplex').value);
+// 양면 수동(2026-12-24 사장님: 프린터가 수동 양면이라 뒷면이 빠짐): 한쪽 면을 찍고 확인 창을 띄운 뒤 나머지 면을 찍습니다.
+// 프린터마다 고른 것을 기억합니다.
+const manualDuplexKey=()=>'jocbo.printDuplexManual.'+$('#printPrinter').value;
+const manualDuplexOn=()=>!$('#printDuplexBox').hidden&&$('#printDuplex').value==='manual';
 // 양면 칸 아래에 넘기는 모양 그림(2026-12-24 사장님: 아래한글처럼 그림이 없어 헷갈림).
 const DUPLEX_PAGE=(x,y,w,h,n)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.5" fill="#fffdf6" stroke="#7a5a2e" stroke-width="1.4"/><text x="${x+w/2}" y="${y+h/2+4}" text-anchor="middle" font-size="11" font-weight="700" fill="#7a5a2e">${n}</text>`;
 const DUPLEX_PICS={
  duplexlong:['책처럼 옆으로 넘김',`<svg viewBox="0 0 70 46" width="70" height="46" aria-hidden="true">${DUPLEX_PAGE(36,10,24,32,1)}${DUPLEX_PAGE(8,10,24,32,2)}<path d="M50 7 Q34 -1 18 7" fill="none" stroke="#b0802e" stroke-width="1.6"/><path d="M18 7 l5.5 -3.2 M18 7 l5.2 2.6" stroke="#b0802e" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`],
+ manual:['한쪽 면 인쇄 후 종이를 뒤집어 넣기',null],
  duplexshort:['달력처럼 위로 넘김',`<svg viewBox="0 0 70 46" width="70" height="46" aria-hidden="true">${DUPLEX_PAGE(27,24,17,20,1)}${DUPLEX_PAGE(27,2,17,20,2)}<path d="M50 36 Q60 23 50 10" fill="none" stroke="#b0802e" stroke-width="1.6"/><path d="M50 10 l0.4 6 M50 10 l5.4 2.6" stroke="#b0802e" stroke-width="1.6" fill="none" stroke-linecap="round"/></svg>`]
 };
 function paintBookDuplex(){
  document.documentElement.classList.toggle('book-duplex',bookDuplexOn());
- const pic=DUPLEX_PICS[$('#printDuplex').value],box=$('#printDuplexPic');
+ const value=$('#printDuplex').value,pic=DUPLEX_PICS[value]&&[DUPLEX_PICS[value][0],DUPLEX_PICS[value][1]||DUPLEX_PICS.duplexlong[1]],box=$('#printDuplexPic');
  box.hidden=$('#printDuplexBox').hidden||!pic;
  box.innerHTML=pic?`${pic[1]}<span>${pic[0]}</span>`:'';
 }
-$('#printDuplex').addEventListener('change',paintBookDuplex);
+$('#printDuplex').addEventListener('change',()=>{
+ try{if($('#printDuplex').value==='manual')localStorage.setItem(manualDuplexKey(),'1');else localStorage.removeItem(manualDuplexKey());}catch{}
+ paintBookDuplex();
+});
 // The sheet in the middle of the preview: 현재 페이지.
 function printCurrentSheet(){
  const tree=printLayerKind==='tree';
@@ -7142,15 +7151,23 @@ async function printInBrowser(){
   drawn.forEach(treeSheetFill);
  }
 }
-async function startPrint(target){
+async function startPrint(target,pass=null){
  // 세대 칸이 틀렸으면 앞의 장을 그대로 인쇄하지 않고 고치게 합니다.
  if(printLayerKind==='tree'&&!treeGensCheck()){$('#printGens').focus();return;}
  await printLoadPrinters();
  if(!printDirect){printInBrowser();return;}
  const cover=printLayerKind==='book'&&printWhat!=='book';
  const choice=cover?'all':document.querySelector('[name=printPages]:checked').value,some=choice==='some';
- const pages=some?$('#printRange').value.trim():choice==='current'?String(printCurrentSheet()||1):choice==='odd'||choice==='even'?choice:'';
+ let pages=some?$('#printRange').value.trim():choice==='current'?String(printCurrentSheet()||1):choice==='odd'||choice==='even'?choice:'';
  if(some&&!pages){printStatus('인쇄할 페이지를 적어 주십시오. 예: 1-5, 8','error');$('#printRange').focus();return;}
+ // 양면 수동: 먼저 홀수 장, 종이를 뒤집어 넣은 뒤 짝수 장. 한 장만이거나 홀수·짝수만 고른 때는 한 번에.
+ const manual=target==='printer'&&!cover&&manualDuplexOn()&&(choice==='all'||some);
+ if(manual&&!pass){
+  const asked=some?pages.split(/[,\s]+/).flatMap(part=>{const m=part.match(/^(\d+)(?:-(\d+))?$/);if(!m)return [];const a=Number(m[1]),b=Number(m[2]||m[1]);return b-a>2?[a,a+1]:Array.from({length:Math.max(0,b-a+1)},(_,i)=>a+i);}):[1,2];
+  // 홀수 장과 짝수 장이 다 있을 때만 두 번에 나눕니다(한쪽만 있으면 그대로 한 번).
+  if(asked.some(n=>n%2===1)&&asked.some(n=>n%2===0))pass={pages:some?'odd:'+pages:'odd',next:some?'even:'+pages:'even'};
+ }
+ if(pass)pages=pass.pages;
  const settings={};
  for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith('jocbo.'))settings[key]=localStorage.getItem(key);}
  if(printLayerKind==='tree'&&treePrintGens)settings[TREE_GENS_KEY]=treePrintGens;
@@ -7177,7 +7194,7 @@ async function startPrint(target){
  let job;
  try{job=await api('/print','POST',{upto,total,kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1,
   color:$('#printColorBox').hidden?'':$('#printColor').value,
-  duplex:$('#printDuplexBox').hidden?'':$('#printDuplex').value,
+  duplex:$('#printDuplexBox').hidden?'':manualDuplexOn()?'simplex':$('#printDuplex').value,
   tray:$('#printTrayBox').hidden?'':$('#printTray').value});}
  catch(err){printBusy(false);printStatus(err.message,'error');return;}
  printJob=job.id;
@@ -7192,6 +7209,11 @@ async function startPrint(target){
    printBusy(false);printJob=null;
    if(target==='pdf'){printStatus(`저장했습니다 · ${s.file}`,'done');$('#printShow').hidden=false;$('#printShow').onclick=()=>api(`/print/${job.id}/show`,'POST').catch(()=>{});}
    else printStatus(`프린터로 보냈습니다 · ${s.total}장${copies>1?` × ${copies}부`:''}`,'done');
+   if(target==='printer'&&pass?.next){
+    const go=await ask('한쪽 면 인쇄 완료. 나온 종이를 순서 그대로 뒤집어 용지함에 넣은 뒤 [확인]을 누르십시오.','확인',true);
+    if(go)startPrint(target,{pages:pass.next,next:''});
+    else printStatus('나머지 면 인쇄 취소','done');
+   }
    return;
   }
   // 준비(장 만들기)도 몇 분 걸릴 수 있어 몇 %인지 보입니다(2026-12-13 사장님: `준비하는 중`에서 멈춘 줄 앎).
