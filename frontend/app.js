@@ -8018,13 +8018,14 @@ async function treePrintBuild(){
  document.body.classList.add('print-tree');
  printLayerReady(sheets.length);
 }
-// 인쇄 창의 [한글 | 漢字](2026-12-25 사장님): 제목 줄 단추와 같이 화면 전체 표기를 바꾸고, 같은 인쇄 창(같은 종류·
+// 인쇄 창의 [한글 | 漢字](2026-12-25 사장님): 족보 보기(본문) 표기를 따르고 바꿉니다. 처음에 제목 줄 표기를 따랐더니
+// 단추는 한글인데 족보책은 漢字로 나왔습니다. 같은 인쇄 창(같은 종류·
 // 시작 인물·표지)을 그 표기로 다시 엽니다. 창을 연 채로 바꾸면 만들던 장이 엉키므로 닫았다가 엽니다.
 $('#printScript').onclick=async()=>{
  const kind=printLayerKind,root=treePrintRoot,what=printWhat;
  if(!kind)return;
  closePrintLayer();
- await toggleScript(document.querySelector('.page-actions [data-script-toggle="head"]')||$('#printScript'));
+ await toggleScript($('#printScript'));
  if(kind==='tree'){treePrintRoot=root;$('#printTree').click();return;}
  $('#print').click();
  if(what!=='book'){
