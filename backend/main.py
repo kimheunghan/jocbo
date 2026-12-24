@@ -1286,7 +1286,9 @@ def print_start(data: PrintJob, request: Request, uid=Depends(auth)):
         row = own_book(c, data.book_id, uid)
     if data.target == 'printer' and not data.printer:
         raise HTTPException(400, '프린터를 골라 주십시오.')
-    title = f"{row['title']} {'가계도' if data.kind == 'tree' else '족보책'}"
+    # 족보책 인쇄 창에서 표지·속지·뒷지 한 장을 고르면 파일 이름도 그 이름으로(족보책 PDF와 섞이지 않게).
+    part = {'front': '표지', 'inner': '속지', 'back': '뒷지'}.get(data.settings.get('jocbo.bookPrintWhat', '')) if data.kind == 'book' else None
+    title = f"{row['title']} {part or ('가계도' if data.kind == 'tree' else '족보책')}"
     settings = {k: v for k, v in data.settings.items() if k.startswith('jocbo.')}
     job = printing.start(base=str(request.base_url), token=request.cookies.get('session', ''), kind=data.kind,
                          book_id=data.book_id, title=title, settings=settings, pages=data.pages,

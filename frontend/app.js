@@ -3024,7 +3024,7 @@ window.addEventListener('beforeprint',stampSheets);
 let printDate=true;
 try{printDate=localStorage.getItem('jocbo.printDate')!=='0';}catch{}
 function paintPrintDate(){$('#printDate').checked=printDate;document.body.classList.toggle('print-no-date',!printDate);}
-$('#printDate').onchange=event=>{printDate=event.target.checked;try{printDate?localStorage.removeItem('jocbo.printDate'):localStorage.setItem('jocbo.printDate','0');}catch{}paintPrintDate();};
+$('#printDate').onchange=event=>{printDate=event.target.checked;try{printDate?localStorage.removeItem('jocbo.printDate'):localStorage.setItem('jocbo.printDate','0');}catch{}paintPrintDate();if(printLayerKind==='book'&&printWhat!=='book')coverPagesPut(printWhat);};
 paintPrintDate();
 // Which details each tree card shows. The set is shared by every card so one card
 // height fits all, and it is remembered per browser.
@@ -3041,7 +3041,8 @@ function saveTreeOptions(){try{localStorage.setItem('jocbo.tree',JSON.stringify(
 // 카드의 폭과 자리는 그대로 두고 글자만 바뀝니다(treeCardSize). 족보책에는 쓰지 않습니다.
 // [항목, 이름, 처음 크기, 한 번에 바뀌는 크기, 가장 작게, 가장 크게]. 1px로는 바뀐 줄 몰라 모두 2px씩(사장님: 변화가 없네).
 // 세대·이름 병기·본관·출생일·사망일·나이도 따로따로이고, 이름은 [표시 항목]과 같게 적습니다(2026-12-20 사장님: 다 따로따로). 사진은 높이(px)이고 폭은 78:94 비율로 따라갑니다.
-const TREE_SIZES=[['level','왼쪽 세대',12,2,-4,12],['name','이름',16,2,-4,12],['gen','세대',11.5,2,-2,12],['alt','이름 병기',11.5,2,-2,12],['bon','본관',11.5,2,-2,12],['birth','출생일',11.5,2,-2,12],['death','사망일',11.5,2,-2,12],['age','나이',11.5,2,-2,12],['photo','사진',94,10,-40,80],['note','기록/생애',11,2,-2,12]];
+// 글자는 한 번에 0.5씩(2026-12-24 사장님: 2씩이 아니고 0.5씩), 사진은 10씩.
+const TREE_SIZES=[['level','왼쪽 세대',12,0.5,-4,12],['name','이름',16,0.5,-4,12],['gen','세대',11.5,0.5,-2,12],['alt','이름 병기',11.5,0.5,-2,12],['bon','본관',11.5,0.5,-2,12],['birth','출생일',11.5,0.5,-2,12],['death','사망일',11.5,0.5,-2,12],['age','나이',11.5,0.5,-2,12],['photo','사진',94,10,-40,80],['note','기록/생애',11,0.5,-2,12]];
 function treeSizeStep(item,way){const [,,,by,least,most]=TREE_SIZES.find(([name])=>name===item);return Math.max(least,Math.min(most,treeSizes[item]+way*by));}
 // 이 항목들을 한 번 누른 뒤의 크기. 카드가 넓어지거나 세대 줄이 밀려날 크기면 키우지 않습니다(null).
 // 2026-12-20 사장님: "크기+-를 누를때 자꾸 위치 이동하면 사람눈에 혼동이 온다고".
@@ -3094,7 +3095,7 @@ function treeLongest(){
  return treeLongestKept=found;
 }
 let treeSizes=Object.fromEntries(TREE_SIZES.map(([item])=>[item,0])),treeSizeOpen=false,treeSizeFocus='';
-try{const kept=JSON.parse(localStorage.getItem('jocbo.treeSizes')||'{}');for(const [item,,,,least,most] of TREE_SIZES){const v=Math.round(Number(kept[item]));if(v)treeSizes[item]=Math.max(least,Math.min(most,v));}}catch{}
+try{const kept=JSON.parse(localStorage.getItem('jocbo.treeSizes')||'{}');for(const [item,,,,least,most] of TREE_SIZES){const v=Math.round(Number(kept[item])*2)/2;if(v)treeSizes[item]=Math.max(least,Math.min(most,v));}}catch{}
 // 바꾼 항목만 적으므로, 바꾸지 않았으면 그림이 전과 글자 하나 다르지 않습니다.
 function treeSizeStyle(){return ['level','name','note'].filter(item=>treeSizes[item]).map(item=>`;--tree-${item}:${treeSizes[item]}px`).join('')+(treeSizes.note>0?`;--tree-note-lines:${treeNoteLines(treeSizes.note)}`:'');}
 // 기록을 크게 하면 한 줄에 드는 글자가 줄어드는 만큼 줄을 늘려, 보이던 글이 그대로 보이게 합니다.
@@ -3614,7 +3615,8 @@ function changeBookStyle([what,step]){
   for(const i of on){
    const look=chars[i];
    if(what==='size'||what==='sizeTo'){// 원래 크기와 같은 숫자를 적으면 원래 크기로(8.25가 8.3으로 보임).
-    const now=look[0]||base,size=what==='size'?now+step*PT_PX:ptOf(base+textStep())===step?base:step*PT_PX-textStep(),kept=pxRound(keep(size,sizeRange(key)));look[0]=kept===base?0:kept;}
+    // [크기 +][−]는 한 번에 0.5포인트(2026-12-24 사장님: 1씩이 아니고 0.5씩).
+    const now=look[0]||base,size=what==='size'?now+step*PT_PX/2:ptOf(base+textStep())===step?base:step*PT_PX-textStep(),kept=pxRound(keep(size,sizeRange(key)));look[0]=kept===base?0:kept;}
    else if(what==='gap')look[1]=keep(look[1]+step,RUN_GAP);
    else if(what==='line'){const line=keep((look[3]||plain)+step,RUN_LINE);look[3]=line===plain?0:line;}
    else look[2]=bold;
@@ -3936,7 +3938,8 @@ document.addEventListener('selectionchange',()=>{if(view==='book')paintBookEditS
   if(what==='all'){changeTextStep(Number(button.dataset.step));return;}
   const chosen=bookPicked();
   if(what&&!chosen.length){stop();hint(fixedPicked()?LABEL_FIXED:'바꿀 글자를 먼저 드래그해 주세요.');return;}
-  if(what)changeBookStyle([what,Number(button.dataset.step)*(what==='line'?5:1)]);
+  // 크기·자간·줄간격 모두 한 번에 전보다 절반만(2026-12-24 사장님: 0.5씩).
+  if(what)changeBookStyle([what,Number(button.dataset.step)*(what==='line'?2.5:what==='gap'?0.5:1)]);
   paintBookEdit();
  };
  // 누르고 있으면 이어서 바뀝니다. 드래그한 글자가 풀리지 않게 누르는 동작은 글자 쪽에 넘기지 않습니다.
@@ -6919,6 +6922,72 @@ function printWaitStart(kind){
 }
 // 인쇄할 장을 아직 만드는 중인지(대기 화면을 걷은 뒤에도 끝날 때까지 참).
 let printMaking=false;
+// 족보책 인쇄 창의 [인쇄할 것]: 족보책(처음) · 표지 · 속지 · 뒷지. 표지·속지·뒷지는 한 장만 따로
+// 미리보고 인쇄합니다. 족보책의 장·쪽 수는 그대로입니다(2026-12-24 사장님, 손님 요청 6-나).
+let printWhat='book',printBookBusy=null,printBookCount=0;
+const HANJA_DIGIT='〇一二三四五六七八九';
+function hanjaNumber(n){
+ if(n<=0||n>99)return String(n).replace(/\d/g,d=>HANJA_DIGIT[d]);
+ const t=Math.floor(n/10),o=n%10;
+ return (t?(t>1?HANJA_DIGIT[t]:'')+'十':'')+(o?HANJA_DIGIT[o]:'');
+}
+function coverParts(){
+ const hangul=scriptMode==='hangul',raw=v=>String(v||'').trim();
+ const named=raw(book.bon_gwan)&&raw(book.clan_name)&&raw(book.branch_name);
+ // 한글 보기는 말마다 읽습니다(例示派 → 예시파; 이어 읽으면 "례시파").
+ const title=named?(hangul?[book.bon_gwan,book.clan_name,book.branch_name].map(v=>scriptText(raw(v))).join('')+'보':`${raw(book.bon_gwan)}${raw(book.clan_name)}${raw(book.branch_name)}譜`):scriptText(raw(book.title));
+ const v=raw(book.volume),num=/^\d+$/.test(v)?Number(v):0;
+ const volume=!v?'':hangul?(num?`${num}권`:scriptText(v)):num?`卷${hanjaNumber(num)}`:v;
+ const founder=raw(book.founder)?(hangul?'시조 ':'始祖 ')+scriptText(raw(book.founder)):'';
+ const now=new Date(),y=now.getFullYear(),m=now.getMonth()+1;
+ const ganji='甲乙丙丁戊己庚辛壬癸'[(y-4)%10]+'子丑寅卯辰巳午未申酉戌亥'[(y-4)%12];
+ const date=!printDate?'':hangul?`${y}년 ${m}월`:`${String(y).replace(/\d/g,d=>HANJA_DIGIT[d])}年 ${ganji} ${hanjaNumber(m)}月`;
+ return {title,volume,founder,date};
+}
+function coverPageHTML(what){
+ const {title,volume,founder,date}=coverParts(),len=[...title].length||1;
+ if(what==='back')return '<section class="cover-page cover-old" data-no="1"></section>';
+ if(what==='front')return `<section class="cover-page cover-old" data-no="1"><div class="cover-slip"><b style="font-size:${Math.min(14,160/len).toFixed(2)}mm">${esc(title)}</b>${volume?`<span>${esc(volume)}</span>`:''}</div></section>`;
+ return `<section class="cover-page cover-inner" data-no="1"><div class="cover-frame"></div><div class="cover-main">${volume?`<span class="cover-vol">${esc(volume)}</span>`:''}<b style="font-size:${Math.min(19,175/len).toFixed(2)}mm">${esc(title)}</b></div>`
+  +`<div class="cover-foot">${founder?`<p>${esc(founder)}</p>`:''}${date?`<p>${esc(date)}</p>`:''}</div></section>`;
+}
+function coverPagesPut(what){
+ document.querySelector('.cover-print-pages')?.remove();
+ document.body.classList.toggle('print-cover',what!=='book');
+ if(what==='book')return;
+ const box=document.createElement('div');box.className='cover-print-pages';box.innerHTML=coverPageHTML(what);
+ $('#view').append(box);
+ coverFit();
+}
+// 미리보기에서는 한 장이 칸 안에 다 보이게 줄입니다(인쇄·PDF 크기는 그대로).
+function coverFit(){
+ const box=document.querySelector('.cover-print-pages'),page=box?.querySelector('.cover-page');
+ if(!box||!page||!document.body.classList.contains('print-preview'))return;
+ page.style.zoom='';
+ const fit=Math.min(1,(box.clientHeight-48)/page.offsetHeight,(box.clientWidth-48)/page.offsetWidth);
+ if(fit>0)page.style.zoom=String(fit);
+}
+window.addEventListener('resize',coverFit);
+function paintPrintWhat(){
+ document.querySelectorAll('[data-print-what]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.printWhat===printWhat)));
+ const cover=printWhat!=='book';
+ $('#printPagesBox').hidden=cover;
+ if(cover){$('#printLayerInfo').textContent=`1장 · ${printPaper()}`;}
+ else if(printBookCount)$('#printLayerInfo').textContent=`모두 ${printBookCount}장 · ${printPaper()}`;
+ else $('#printLayerInfo').textContent='';
+}
+function setPrintWhat(what){
+ if(printWhat===what||printLayerKind!=='book')return;
+ const was=printWhat;printWhat=what;
+ // 족보책을 만드는 중이면 인쇄 단추가 잠겨 있습니다. 표지는 바로 인쇄할 수 있게 풀고, 족보책으로 돌아오면 그대로.
+ if(was==='book')printBookBusy=$('#printDo').disabled;
+ coverPagesPut(what);
+ if(what!=='book'){if(!printJob)printBusy(false);}
+ else if(printBookBusy!==null&&!printJob)printBusy(printBookBusy);
+ paintPrintWhat();
+ printStatus('');
+}
+document.querySelectorAll('[data-print-what]').forEach(b=>b.onclick=()=>setPrintWhat(b.dataset.printWhat));
 function openPrintLayer(kind){
  printLayerKind=kind;
  printMaking=true;
@@ -6927,6 +6996,7 @@ function openPrintLayer(kind){
  $('#printAllCount').textContent='';
  $('#printCurrentNo').textContent='';
  $('#printScaleBox').hidden=$('#printGensBox').hidden=kind!=='tree';
+ printWhat='book';printBookBusy=null;printBookCount=0;coverPagesPut('book');$('#printWhatBox').hidden=kind!=='book';paintPrintWhat();
  // 족보책은 장이 세로로 정해져 있어 방향 칸은 가계도에만 둡니다.
  $('#printPaper').value=printPaper(kind);$('#printTurn').value=treePrintTurn();$('#printTurnBox').hidden=kind!=='tree';
  treePrintGens=$('#printGens').value='';treeGensCheck();
@@ -6948,8 +7018,10 @@ function printLayerReady(count){
  printMaking=false;
  document.body.classList.remove('print-rescale');
  document.body.classList.remove('print-making');
+ printBookCount=count;printBookBusy=false;
  $('#printLayerInfo').textContent=`모두 ${count}장 · ${printPaper()}`;
  $('#printAllCount').textContent=`(${count}장)`;
+ if(printWhat!=='book')paintPrintWhat();
  document.body.classList.remove('print-waiting');
  printShowCurrent();
  // 만드는 중에 누른 인쇄·PDF가 아직 도는 중이면 그 표시와 잠금은 그대로 둡니다.
@@ -6964,6 +7036,7 @@ function closePrintLayer(){
  if(printJob){api('/print/'+printJob,'DELETE').catch(()=>{});printJob=null;}
  clearTimeout(printTimer);
  printLayerKind=null;
+ printWhat='book';coverPagesPut('book');$('#printPagesBox').hidden=false;
  $('#printGensError').hidden=true;
  $('#printLayer').hidden=true;
  document.body.classList.remove('print-preview','print-tree','print-waiting','print-making','print-rescale');
@@ -6991,7 +7064,19 @@ function printPagesFrom(text,nums){
 }
 // 브라우저(웹 공유)로 인쇄: 고른 장만 남기고, 매수만큼 이어 붙이고, 흑백이면 흑백으로 바꿔 브라우저 인쇄 창을
 // 엽니다. 창을 닫으면 미리보기를 그대로 되돌립니다. 프린터·양면·용지 공급은 그 창에서 고릅니다.
+async function printCoverInBrowser(){
+ const page=document.querySelector('.cover-print-pages .cover-page');if(!page)return;
+ const copies=Math.min(99,Math.max(1,Number($('#printCopies').value)||1)),clones=[];
+ for(let c=1;c<copies;c++){const copy=page.cloneNode(true);page.parentNode.append(copy);clones.push(copy);}
+ await document.fonts.ready;
+ document.documentElement.classList.toggle('print-mono',!$('#printColorBox').hidden&&$('#printColor').value==='monochrome');
+ bookPaperMark();
+ printStatus('');
+ try{window.print();}
+ finally{clones.forEach(one=>one.remove());document.documentElement.classList.remove('print-mono');}
+}
 async function printInBrowser(){
+ if(printLayerKind==='book'&&printWhat!=='book'){await printCoverInBrowser();return;}
  const kind=printLayerKind,tree=kind==='tree';
  const all=[...document.querySelectorAll(tree?'.tree-print-pages .tree-page':'#view .book-sheet')];
  const nums=all.map((one,i)=>tree?Number(one.dataset.sheet)+1||i+1:Number(one.dataset.no)||i+1);
@@ -7033,14 +7118,16 @@ async function startPrint(target){
  if(printLayerKind==='tree'&&!treeGensCheck()){$('#printGens').focus();return;}
  await printLoadPrinters();
  if(!printDirect){printInBrowser();return;}
- const choice=document.querySelector('[name=printPages]:checked').value,some=choice==='some';
+ const cover=printLayerKind==='book'&&printWhat!=='book';
+ const choice=cover?'all':document.querySelector('[name=printPages]:checked').value,some=choice==='some';
  const pages=some?$('#printRange').value.trim():choice==='current'?String(printCurrentSheet()||1):choice==='odd'||choice==='even'?choice:'';
  if(some&&!pages){printStatus('인쇄할 페이지를 적어 주십시오. 예: 1-5, 8','error');$('#printRange').focus();return;}
  const settings={};
  for(let i=0;i<localStorage.length;i++){const key=localStorage.key(i);if(key&&key.startsWith('jocbo.'))settings[key]=localStorage.getItem(key);}
  if(printLayerKind==='tree'&&treePrintGens)settings[TREE_GENS_KEY]=treePrintGens;
  // 인쇄용 창은 맡은 장까지만 만들어 뒤쪽 번호를 모르므로, 다 만든 책의 이어지는 쪽 번호를 함께 보냅니다.
- if(printLayerKind==='book'&&!printMaking){
+ if(cover)settings['jocbo.bookPrintWhat']=printWhat;
+ if(printLayerKind==='book'&&!printMaking&&!cover){
   const links=JSON.stringify([[...bookLinks.next],[...bookLinks.prev]]);
   if(links.length<1500000)settings['jocbo.bookLinks']=links;
  }
@@ -7052,10 +7139,10 @@ async function startPrint(target){
  // 가계도는 미리보기가 보는 곳까지만 만들므로, 고른 장(현재·범위)은 그 마지막 장까지, 모두·홀수·짝수는
  // 끝까지 프로그램이 따로 만듭니다(upto 0). 미리보기에 아직 없는 장도 낼 수 있습니다.
  const treeLazy=printMaking&&printLayerKind==='tree';
- const upto=!printMaking?0:treeLazy?(choice==='current'||some?Math.max(0,...(pages.match(/\d+/g)||[]).map(Number)):0):printMadeSheets();
- if(printMaking&&!treeLazy&&!upto){printStatus('아직 만든 장이 없습니다. 잠시 뒤에 눌러 주십시오.','error');return;}
+ const upto=cover||!printMaking?0:treeLazy?(choice==='current'||some?Math.max(0,...(pages.match(/\d+/g)||[]).map(Number)):0):printMadeSheets();
+ if(printMaking&&!treeLazy&&!upto&&!cover){printStatus('아직 만든 장이 없습니다. 잠시 뒤에 눌러 주십시오.','error');return;}
  // 다 만든 족보책이면 그 장 수: 프로그램이 낼 장을 먼저 정해, 필요한 장까지만 만들게 합니다.
- const total=printMaking?0:printLayerKind==='book'?bookStore.total||bookMadeCount:treeSheetsHeld?.length||printMadeSheets();
+ const total=cover?1:printMaking?0:printLayerKind==='book'?bookStore.total||bookMadeCount:treeSheetsHeld?.length||printMadeSheets();
  let job;
  try{job=await api('/print','POST',{upto,total,kind:printLayerKind,book_id:book.id,target,printer:$('#printPrinter').value,copies,pages,settings,scale:window.devicePixelRatio||1,
   color:$('#printColorBox').hidden?'':$('#printColor').value,
@@ -7101,6 +7188,13 @@ async function printPrepare(kind,bookId,upto=0,from=1,total=0){
  $('#search').value='';
  document.querySelectorAll('dialog[open]').forEach(d=>d.close());
  bookPaperMark();
+ const coverWhat=kind==='book'?localStorage.getItem('jocbo.bookPrintWhat'):null;
+ if(coverWhat&&coverWhat!=='book'){
+  $('#view').innerHTML='';coverPagesPut(coverWhat);
+  await document.fonts.ready;
+  state.made=1;
+  return 1;
+ }
  if(kind==='book'){
   view='book';render();
   let finished=false;bookDone().then(()=>{finished=true;});
