@@ -9431,22 +9431,27 @@ async function settleMarriage(kind,anchorId,spouseId){
  openMarriageDialog(anchorId,spouseId);
  return '';
 }
+// 기준 인물이 남자면 새 배우자는 자녀의 어머니, 여자면 아버지입니다.
+function marriageRoles(anchor){return anchor?.gender==='여'?{mine:'어머니',theirs:'아버지'}:{mine:'아버지',theirs:'어머니'};}
 function openMarriageDialog(anchorId,spouseId){
  const anchor=book.persons.find(p=>p.id===anchorId);
  const spouse=book.persons.find(p=>p.id===spouseId);
  if(!anchor||!spouse)return;
  marriageState={anchorId,spouseId,mates:spousesOf(anchorId).map(m=>m.id)};
  const name=p=>esc(displayName(p,dialogScriptMode).primary);
- $('#marriageText').innerHTML=`<strong>${name(anchor)}</strong> · <strong>${name(spouse)}</strong> 혼인 · `
-  +`${name(anchor)}의 배우자 ${marriageState.mates.length}명 — 자녀가 어느 혼인 소생인지 기록 필요`;
+ // "이 혼인" 같은 말 대신 사람 이름과 어머니·아버지로 적습니다(2026-12-25 사장님).
+ const {mine,theirs}=marriageRoles(anchor);
+ $('#marriageHeading').textContent=`${displayName(spouse,dialogScriptMode).primary}의 자녀 선택`;
+ $('#marriageText').innerHTML=`<strong>${name(anchor)}</strong>의 배우자 ${marriageState.mates.length}명 · 자녀마다 ${theirs} 기록 필요 — <strong>${name(spouse)}</strong>의 자녀 선택`;
+ $('#marriageNote').textContent=`옮기기 — 선택한 자녀의 ${theirs}: 전 ${theirs} → ${displayName(spouse,dialogScriptMode).primary} · ${mine} ${displayName(anchor,dialogScriptMode).primary} 그대로`;
  const children=childrenOf(anchorId);
  $('#marriageChildren').innerHTML=children.length?children.map(child=>{
   const others=otherParentsOf(child.id,anchorId).filter(p=>p.id!==spouseId);
   const here=otherParentsOf(child.id,anchorId).some(p=>p.id===spouseId);
-  const where=here?`이 혼인`:(others.length?others.map(p=>esc(displayName(p,dialogScriptMode).primary)).join('·'):'미정');
+  const where=`${theirs} `+(here?name(spouse):others.length?others.map(p=>esc(displayName(p,dialogScriptMode).primary)).join('·'):'미정');
   return `<label class="marriage-child"><input type="checkbox" value="${child.id}"${here?' disabled':''}>`
    +`<span><strong>${name(child)}</strong> · ${child.generation}세대</span>`
-   +`<em>${esc(where)}</em></label>`;
+   +`<em>${where}</em></label>`;
  }).join(''):'<p class="muted">기준 인물에게 기록된 자녀 없음</p>';
  $('#marriageMove').disabled=!children.length;
  if(!$('#marriageDialog').open)$('#marriageDialog').showModal();
@@ -9469,7 +9474,8 @@ $('#marriageMove').onclick=async()=>{
  const {anchorId,spouseId,mates}=marriageState;
  const names=picked.map(id=>displayName(book.persons.find(p=>p.id===id),dialogScriptMode).primary).join(', ');
  const spouse=displayName(book.persons.find(p=>p.id===spouseId),dialogScriptMode).primary;
- if(!await ask(`${names} — ${spouse}과(와)의 혼인 소생으로 옮김\n\n다른 배우자와의 부모 연결은 끊김 · 기준 인물은 그대로 부모`,'옮기기'))return;
+ const anchorP=book.persons.find(p=>p.id===anchorId),{mine,theirs}=marriageRoles(anchorP),anchorName=displayName(anchorP,dialogScriptMode).primary;
+ if(!await ask(`${names} — ${theirs}: 전 ${theirs} → ${spouse}\n\n${mine} ${anchorName} 그대로`,'옮기기'))return;
  try{
   await busy($('#marriageMove'),'옮기는 중…',async()=>{
    for(const childId of picked){
@@ -9484,6 +9490,6 @@ $('#marriageMove').onclick=async()=>{
   });
   $('#marriageDialog').close();
   await refresh();
-  message(`${names} — ${spouse}과(와)의 혼인 소생으로 기록`);
+  message(`${names} — ${theirs}: ${spouse} 변경 완료`);
  }catch(err){message(err.message,'error');}
 };
