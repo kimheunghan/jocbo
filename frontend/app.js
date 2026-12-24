@@ -6922,7 +6922,7 @@ function printWaitStart(kind){
 }
 // 인쇄할 장을 아직 만드는 중인지(대기 화면을 걷은 뒤에도 끝날 때까지 참).
 let printMaking=false;
-// 족보책 인쇄 창의 [인쇄할 것]: 족보책(처음) · 표지 · 속지 · 뒷지. 표지·속지·뒷지는 한 장만 따로
+// 족보책 인쇄 창의 [책 본문 인쇄] 본문(처음), [책 표지 인쇄] · 표지 · 속지 · 뒷지. 표지·속지·뒷지는 한 장만 따로
 // 미리보고 인쇄합니다. 족보책의 장·쪽 수는 그대로입니다(2026-12-24 사장님, 손님 요청 6-나).
 let printWhat='book',printBookBusy=null,printBookCount=0;
 const HANJA_DIGIT='〇一二三四五六七八九';
