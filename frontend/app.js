@@ -7072,6 +7072,8 @@ function printWaitStart(kind){
 }
 // 인쇄할 장을 아직 만드는 중인지(대기 화면을 걷은 뒤에도 끝날 때까지 참).
 let printMaking=false;
+// 인쇄 창 [한글 | 漢字]: 누르기를 멈출 때까지 기다리는 타이머와, 지금 장에 그려진 표기.
+let printScriptTimer=0,printScriptDrawn='';
 // 족보책 인쇄 창의 [책 본문 인쇄] 본문(처음), [책 표지 인쇄] · 표지 · 속지 · 뒷지. 표지·속지·뒷지는 한 장만 따로
 // 미리보고 인쇄합니다. 족보책의 장·쪽 수는 그대로입니다(2026-12-24 사장님, 손님 요청 6-나).
 let printWhat='book',printBookBusy=null,printBookCount=0,printBookSpot=null;
@@ -7153,7 +7155,7 @@ function openPrintLayer(kind){
  $('#printAllCount').textContent='';
  $('#printCurrentNo').textContent='';
  $('#printScaleBox').hidden=$('#printGensBox').hidden=kind!=='tree';
- printWhat='book';printBookBusy=null;printBookCount=0;printBookStale=false;coverPagesPut('book');$('#printWhatBox').hidden=kind!=='book';paintPrintWhat();
+ printWhat='book';printBookBusy=null;printBookCount=0;printBookStale=false;clearTimeout(printScriptTimer);printScriptDrawn=SCRIPT_SWITCHES.page.get();coverPagesPut('book');$('#printWhatBox').hidden=kind!=='book';paintPrintWhat();
  // 족보책은 장이 세로로 정해져 있어 방향 칸은 가계도에만 둡니다.
  $('#printPaper').value=printPaper(kind);$('#printTurn').value=treePrintTurn();$('#printTurnBox').hidden=kind!=='tree';$('#printPaperRow').hidden=kind!=='tree';
  treePrintGens=$('#printGens').value='';treeGensCheck();
@@ -7209,7 +7211,7 @@ function printLayerReady(count){
 }
 function closePrintLayer(){
  if(!printLayerKind)return;
- printQuietEnd();
+ printQuietEnd();clearTimeout(printScriptTimer);
  if(printScriptChanged){printScriptChanged=false;setTimeout(()=>drawing(repaintScript));}
  printMaking=false;
  // A print or PDF still being made stops with the window.
@@ -8060,11 +8062,21 @@ $('#printScript').onclick=async()=>{
  sw.set(mode);try{localStorage.setItem(sw.key,mode);}catch{}
  paintScriptToggle();
  printScriptChanged=true;
+ // 빨리 여러 번 누르면 누를 때마다 장을 새로 만들어 장이 한글·漢字로 오락가락했습니다(2026-12-25 사장님).
+ // 단추는 바로 바꾸고, 장은 누르기를 멈춘 뒤 마지막 표기로 한 번만 만듭니다. 처음 표기로 돌아왔으면 그대로 둡니다.
+ clearTimeout(printScriptTimer);
+ printScriptTimer=setTimeout(()=>printScriptApply(kind),300);
+};
+async function printScriptApply(kind){
+ if(printLayerKind!==kind)return;
+ const mode=SCRIPT_SWITCHES.page.get();
+ if(mode===printScriptDrawn)return;
+ printScriptDrawn=mode;
  if(kind==='tree'){await treePrintRemake(true);return;}
  // 표지·속지·뒷지는 그 한 장만 다시 그리고, 본문 장은 [본문]으로 돌아올 때 갈아 끼웁니다.
  if(printWhat!=='book'){coverPagesPut(printWhat);printBookStale=true;return;}
  await printBookRescript();
-};
+}
 let printBookStale=false;
 async function printBookRescript(){
  printBookStale=false;
