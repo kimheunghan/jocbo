@@ -43,6 +43,12 @@
       if ('jocbo.noteBreaks' in prefs) noteBreaks = prefs['jocbo.noteBreaks'] !== '0';
       if (prefs['jocbo.newLooks']) Object.assign(newLooks, JSON.parse(prefs['jocbo.newLooks']));
       if (prefs['jocbo.textSteps']) Object.assign(textSteps, JSON.parse(prefs['jocbo.textSteps']));
+      // 한글·漢字 표기도 앱과 같게(2026-12-24 사장님).
+      const script = key => (prefs[key] === 'hangul' ? 'hangul' : 'hanja');
+      if ('jocbo.script' in prefs) scriptMode = script('jocbo.script');
+      if ('jocbo.headScript' in prefs) headScriptMode = script('jocbo.headScript');
+      if ('jocbo.sideScript' in prefs) sideScriptMode = script('jocbo.sideScript');
+      if ('jocbo.dialogScript' in prefs) dialogScriptMode = script('jocbo.dialogScript');
       if (PEOPLE_SORTS.some(([key]) => key === prefs['jocbo.peopleSort'])) peopleSort = prefs['jocbo.peopleSort'];
     } catch {}
   }, () => {});

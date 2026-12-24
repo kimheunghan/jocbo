@@ -975,7 +975,7 @@ $('#bookInfoForm').oninput=paintReadings;
 let shareTimer=null;
 // 앱에서 정한 보기 설정을 공유에 함께 올립니다. 공유 화면은 열 때마다 이 값으로 시작해 앱과 같게 보입니다
 // (2026-12-24 사장님: 앱에서 설정한 값은 웹 공유도 동일하게). 이 족보 것만 골라 보냅니다.
-const SHARE_PREF_KEYS=['jocbo.tree','jocbo.treeSizes','jocbo.treeAlign','jocbo.zoom.tree','jocbo.zoom.book','jocbo.noteBreaks','jocbo.peopleSort','jocbo.pageSize'];
+const SHARE_PREF_KEYS=['jocbo.tree','jocbo.treeSizes','jocbo.treeAlign','jocbo.zoom.tree','jocbo.zoom.book','jocbo.noteBreaks','jocbo.peopleSort','jocbo.pageSize','jocbo.script','jocbo.headScript','jocbo.sideScript','jocbo.dialogScript'];
 function sharePrefs(bid){
  const prefs={};
  try{
