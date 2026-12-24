@@ -1056,7 +1056,8 @@ async function paintShare(){
  });
  if($('#shareContactEdit'))$('#shareContactEdit').onclick=()=>openContact(bid,state);
  $('#shareLink').onclick=e=>e.target.select();
- $('#shareCopy').onclick=run(async()=>{try{await navigator.clipboard.writeText(state.link);}catch{$('#shareLink').select();document.execCommand('copy');}message('공유 링크 복사됨');});
+ // [링크 복사]를 누르면 지금 보기 설정을 바로 올려, 받은 사람이 처음 열 때 이 값으로 보게 합니다.
+ $('#shareCopy').onclick=run(async()=>{syncSharePrefs();try{await navigator.clipboard.writeText(state.link);}catch{$('#shareLink').select();document.execCommand('copy');}message('공유 링크 복사됨');});
  $('#shareOpen').onclick=()=>window.open(state.link,'_blank');
  $('#shareStop').onclick=run(async()=>{if(!await ask('웹 공유 끝내기\n\n공유 사이트의 사본을 지웁니다. 보내 둔 링크는 더 열리지 않습니다.','공유 끝내기'))return;await busy($('#shareStop'),'끝내는 중…',()=>api(`/books/${bid}/share`,'DELETE'));await paintShare();message('웹 공유 끝남');});
  // 올리는 중이거나 실패했으면 곧 다시, 아니면 가끔 상태를 새로 봅니다.
