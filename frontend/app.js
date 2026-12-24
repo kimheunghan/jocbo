@@ -3105,7 +3105,7 @@ async function makeBook(people,add,cancelled=()=>false){
    // The count of all the sheets is written in once the last one is made.
    // data-no: 몇째 장인지. 인쇄용 창은 맡은 장보다 앞의 장을 버리므로 자리 순서로는 셀 수 없습니다.
    made.push(`<section class="book-sheet" data-no="${count}"><div class="sheet-head">`
-    +`<span class="sheet-page">${Number.isFinite(number)?number:''}</span><span class="sheet-date"></span></div>`
+    +`<span class="sheet-page">${Number.isFinite(number)?number:''}</span><span class="sheet-date">${sheetStampNow}</span></div>`
     +`<article class="book-page traditional-book${count>1?' margin-left':''}${count%2===0?' even-sheet':''}">${margin}<div class="genealogy-body">${rows.join('')}</div></article>`
     +`<div class="sheet-foot">${count} / …</div></section>`);
    if(made.length>=100&&!await putMade())return null;
@@ -3119,10 +3119,15 @@ async function makeBook(people,add,cancelled=()=>false){
  return count;
 }
 // The moment of printing, as the sheet heads it: 2026. 9. 25. 오후 10:50.
+// 인쇄 창이 열려 있는 동안은 미리보기에도 날짜를 보여 [인쇄 날짜 넣기]를 켜고 끈 것이 바로 보이게 합니다
+// (2026-12-24 사장님: 켜도 꺼도 미리보기가 그대로라 안 되는 것처럼 보임). 창을 닫으면 지웁니다.
+let sheetStampNow='';
 function stampSheets(){
  const now=new Date().toLocaleString('ko-KR',{year:'numeric',month:'numeric',day:'numeric',hour:'numeric',minute:'2-digit'});
+ if(document.body.classList.contains('print-preview'))sheetStampNow=now;
  document.querySelectorAll('.sheet-date').forEach(one=>{one.textContent=now;});
 }
+function unstampSheets(){sheetStampNow='';document.querySelectorAll('#view .sheet-date').forEach(one=>{one.textContent='';});}
 window.addEventListener('beforeprint',stampSheets);
 // 장 머리의 인쇄 날짜를 넣을지(2026-12-22 여상훈 님). 처음에는 넣고, 끄면 그 자리만 비워 쪽 모양은 그대로입니다.
 let printDate=true;
@@ -7149,6 +7154,7 @@ function openPrintLayer(kind){
  printBusy(true);
  $('#printLayer').hidden=false;
  document.body.classList.add('print-preview');
+ if(kind==='book')stampSheets();
  // The view behind may still be the other one while the sheets are made: the
  // book's frame showed under 가계도 인쇄 until the tree's sheets were in.
  document.body.classList.toggle('print-tree',kind==='tree');
@@ -7187,6 +7193,7 @@ function closePrintLayer(){
  $('#printGensError').hidden=true;
  $('#printLayer').hidden=true;
  document.body.classList.remove('print-preview','print-tree','print-waiting','print-making','print-rescale');
+ unstampSheets();
  document.querySelector('.tree-print-pages')?.remove();
  treeSheetsWatch?.disconnect();treeSheetsWatch=null;treeSheetsHeld=null;
  // 미리보기 동안 숨은 채로 다시 그린 가계도는 크기를 0으로 재어, 닫은 뒤 카드 없이 세대 글자만
