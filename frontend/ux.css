@@ -4438,3 +4438,4 @@ body.print-preview .book-making-bar {
 #peopleTools .people-sort button:hover { border-color: var(--navy); background: #efe4cc; color: var(--ink); }
 #peopleTools .people-sort button[aria-pressed="true"] { border-color: var(--navy); background: var(--navy); color: #fff; }
 @container (min-width: 1240px) { #peopleTools > strong, #peopleTools .people-sort b, #peopleTools .people-sort button { font-size: 14px; } }
+#peopleTools .people-sort-pick { display: none; }

@@ -1100,18 +1100,26 @@ function placePeopleTools(found){
   form.id='peopleTools';form.className='tree-options';
   form.onsubmit=event=>event.preventDefault();
   form.innerHTML='<strong></strong><span class="people-sort" role="group" aria-label="정렬"><b>정렬</b>'
-   +PEOPLE_SORTS.map(([key,label])=>`<button type="button" data-sort="${key}">${label}</button>`).join('')+'</span>';
+   +PEOPLE_SORTS.map(([key,label])=>`<button type="button" data-sort="${key}">${label}</button>`).join('')+'</span>'
+   // 휴대폰 공유 화면은 단추 넷 대신 고르는 칸 하나(2026-12-24 사장님: 휴대폰은 기본 보기 기능만).
+   +'<select class="people-sort-pick" aria-label="정렬">'+PEOPLE_SORTS.map(([key,label])=>`<option value="${key}">${label}</option>`).join('')+'</select>';
   form.querySelectorAll('[data-sort]').forEach(button=>button.onclick=()=>{
    if(peopleSort===button.dataset.sort)return;
    peopleSort=button.dataset.sort;
    try{localStorage.setItem('jocbo.peopleSort',peopleSort);}catch{}
    render();
   });
+  form.querySelector('.people-sort-pick').onchange=event=>{
+   peopleSort=event.target.value;
+   try{localStorage.setItem('jocbo.peopleSort',peopleSort);}catch{}
+   render();
+  };
   bar.append(form);
  }
  const total=book.persons.length.toLocaleString('ko-KR');
  form.querySelector('strong').textContent=found<0?`인물 ${total}명`:`찾은 인물 ${found.toLocaleString('ko-KR')}명 / 전체 ${total}명`;
  form.querySelectorAll('[data-sort]').forEach(button=>button.setAttribute('aria-pressed',String(button.dataset.sort===peopleSort)));
+ form.querySelector('.people-sort-pick').value=peopleSort;
 }
 // 인물 목록·가계도를 보는 동안 족보책 첫 장들의 글꼴 조각을 미리 받아 둡니다. 받지 않으면 족보책 탭을
 // 처음 누를 때 책이 나온 뒤 조각이 와서 첫 장 옆 글씨(始祖 首露王)가 4px 움직였습니다(2026-12-24).
