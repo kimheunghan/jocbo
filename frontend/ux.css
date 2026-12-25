@@ -4830,3 +4830,5 @@ body.print-preview .book-making-bar {
 #fileView .file-view-body img { display: block; max-width: 80vw; max-height: calc(86vh - 56px); object-fit: contain; }
 #fileView:has(iframe) { width: 80vw; }
 #fileView .file-view-body iframe { width: 80vw; height: calc(86vh - 56px); border: 0; background: #fff; }
+
+#personPortrait img[data-view-file] { cursor: zoom-in; }

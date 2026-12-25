@@ -6970,7 +6970,7 @@ let pendingFile=null;
 function paintPersonFiles(id){
  const files=id?book.files.filter(x=>x.person_id===id):[];
  const photo=files.find(x=>/\.(png|jpe?g)$/i.test(x.name));
- $('#personPortrait').innerHTML=photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:'<span>사진 없음</span>';
+ $('#personPortrait').innerHTML=photo?`<img src="/api/files/${photo.id}?size=240" alt="${esc(photo.name)} 크게 보기" title="크게 보기" data-view-file="${photo.id}">`:'<span>사진 없음</span>';
  $('#fileList').innerHTML=id?fileListHTML(id):'';
  const waiting=$('#pendingFile');
  waiting.hidden=!pendingFile;
@@ -7017,6 +7017,8 @@ function viewFile(file){
 $('#closeFileView').onclick=()=>$('#fileView').close();
 $('#fileView').addEventListener('close',()=>{$('#fileView .file-view-body').innerHTML='';$('#fileView').style.width='';});
 $('#fileView').addEventListener('click',event=>{if(event.target===$('#fileView'))$('#fileView').close();});
+// 작은 사진을 눌러도 이름을 누를 때와 같이 크게 봅니다(사장님: 사진을 누르면 커져야 함).
+$('#personPortrait').onclick=event=>{const img=event.target.closest('[data-view-file]');if(!img)return;const file=book.files.find(x=>x.id===Number(img.dataset.viewFile));if(file)viewFile(file);};
 $('#fileList').onclick=async event=>{
  const link=event.target.closest('[data-view-file]');
  if(link){event.preventDefault();const file=book.files.find(x=>x.id===Number(link.dataset.viewFile));if(file)viewFile(file);return;}
