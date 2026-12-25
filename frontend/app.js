@@ -4419,6 +4419,14 @@ function bindZoom(key){
  // than the window. The plain wheel keeps scrolling; Ctrl with it zooms about the
  // pointer, which stays put while everything around it grows.
  scroll.addEventListener('wheel',event=>{
+  // Shift + 휠은 좌우로 옮깁니다. 아래로 돌리면 오른쪽, 위로 돌리면 왼쪽(2026-12-25 사장님).
+  // 예전에는 아래로 돌릴 때 페이지가 먼저 내려가 오른쪽으로 가지 않았습니다.
+  if(event.shiftKey&&!event.ctrlKey&&!event.metaKey&&(event.deltaY||event.deltaX)){
+   const unit=event.deltaMode===1?40:event.deltaMode===2?scroll.clientWidth:1;
+   event.preventDefault();
+   scroll.scrollLeft+=(event.deltaY||event.deltaX)*unit;
+   return;
+  }
   if(!event.ctrlKey&&!event.metaKey){
    // At the top or foot of the frame the wheel goes on to the page. Left to
    // the browser, a turn of the wheel that began inside the frame stays with
