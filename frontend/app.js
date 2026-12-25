@@ -6209,7 +6209,7 @@ function paintPersonFamily(id){
    .map(x=>byId.get(x.source_id===father.id?x.target_id:x.source_id)).filter(Boolean);
   const others=wives.filter(w=>w.id!==wife.id);
   if(!others.length)return take([r,...kidLinks]);
-  askBox.querySelector('p').textContent=`${kids.map(k=>k.korean_name).join('·')}의 어머니를 고르십시오.`;
+  askBox.querySelector('p').textContent=`${kids.map(k=>k.korean_name).join('·')}의 어머니 선택`;
   askBox.querySelectorAll('[data-family-also]').forEach(x=>x.remove());
   const yes=askBox.querySelector('[data-family-yes]');yes.hidden=true;
   const choices=others.map(w=>{const btn=document.createElement('button');btn.type='button';btn.dataset.familyAlso='';btn.className='pick-choice';
@@ -6782,6 +6782,10 @@ document.querySelectorAll('[data-hanja-field]').forEach(button=>{
 });
 $('#personForm').oninput=event=>{if(event.target.name==='bon_gwan')paintReadingFor(event.target);};
 $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogError();
+ // 가족 칸의 물음(어머니 선택 등)에 답하지 않고 [저장]을 누르면 저장하지 않고 알립니다(2026-12-25 사장님: 고르지 않고 저장했더니
+ // "저장 완료"가 뜨고 관계는 그대로 남음).
+ const familyAsk=$('#personFamily .family-ask');
+ if(familyAsk&&!familyAsk.hidden){const q=familyAsk.querySelector('p').textContent;dialogError(q.endsWith('선택')?q+' 필요':'가족 칸 물음에 답 필요',familyAsk.querySelector('button:not([hidden])'));return;}
  const problem=dateProblem(name=>f.elements[name]);
  if(problem){
   dialogError(problem[1],problem[0]);
