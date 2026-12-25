@@ -1941,7 +1941,7 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 }
 
 #relativeKindDialog {
-  width: min(420px, 94vw);
+  width: min(520px, 94vw);
 }
 
 #relativeKindText {
@@ -1951,9 +1951,13 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 
 .relative-kinds {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   margin-bottom: 14px;
+}
+
+.relative-kinds button[hidden] {
+  display: none;
 }
 
 .relative-kinds button {
@@ -1981,14 +1985,22 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
   border-color: var(--green);
 }
 
-/* A sibling needs a parent to share, so that choice says so before it is taken. */
+/* 막힌 관계(메뉴와 같은 규칙)는 흐리게, 아래 작은 글에 까닭. */
 .relative-kinds button.off {
-  border-style: dashed;
+  cursor: not-allowed;
+  background: var(--paper);
 }
 
-.relative-kinds button.off strong,
-.relative-kinds button.off small {
+.relative-kinds button.off:hover {
+  border-color: var(--line);
+}
+
+.relative-kinds button.off strong {
   color: var(--ink-faint);
+}
+
+.relative-kinds button.off small {
+  color: var(--ink-soft);
 }
 
 #relativeKindNote {

@@ -4791,7 +4791,7 @@ function treeLayout(people){
  // A sibling is reached through a shared parent, so the handle says up front when
  // there is no parent to share.
  const addButton=(id,kind,glyph,unavailable)=>{
-  const label=unavailable?(kind==='child'?'자녀는 아버지 쪽에 등록':'부모·형제 자리로 옮기기'):RELATIVE_LABELS[kind]+' 추가';
+  const label=typeof unavailable==='string'&&unavailable?unavailable:unavailable?(kind==='child'?'자녀는 아버지 쪽에 등록':'부모·형제 자리로 옮기기'):RELATIVE_LABELS[kind]+' 추가';
   return `<button type="button" class="tree-add ${kind}${unavailable?' off':''}" data-add="${kind}" data-person="${id}" title="${label}" aria-label="${label}">${glyph}</button>`;
  };
  // 혼인으로 들어온 사람(配·繼配·壻)과 입양된 사람(系子·養女)은 이름 옆에 작게 표시합니다.
@@ -4810,8 +4810,9 @@ function treeLayout(people){
    +treeDetails(p,outside.has(p.id)).map((row,i)=>treeLineHTML(row,lineItems[i],dateBreak)).join('')
    +(treeOptions.note?`<small>${esc(noteText(p.note||''))}</small>`:'')
    +'</div>'
-   +addButton(p.id,'parent','+')+addButton(p.id,'child','+',noChildSide(p))
-   +addButton(p.id,'spouse','+')+addButton(p.id,'sibling','+',!parentsOf.has(p.id))
+   // 부모·배우자 [+]도 오른쪽 클릭 메뉴와 같은 규칙으로 흐리게(며느리·사위, 아버지·어머니 모두 연결됨).
+   +addButton(p.id,'parent','+',relativeBlock(p,'parent'))+addButton(p.id,'child','+',noChildSide(p))
+   +addButton(p.id,'spouse','+',relativeBlock(p,'spouse'))+addButton(p.id,'sibling','+',!parentsOf.has(p.id))
    +'</div>';
  };
  const placedCards=people.filter(p=>pos.has(p.id));
@@ -5671,10 +5672,20 @@ function marriedIn(p){
  if(!mates.length)return false;
  return p.gender==='여'?mates.some(lineFather):!lineFather(p);
 }
+// 부모·배우자·자녀 추가를 막는 규칙 하나: 오른쪽 클릭 메뉴, 인물 편집 [가족 추가], 가계도 [+]가 모두 이것을 씁니다
+// (2026-12-25 사장님: 메뉴에만 규칙이 있고 인물 편집에서는 아무나 추가되어 족보가 꼬임). 막는 까닭을 돌려주고, 되면 ''.
+function relativeBlock(p,kind){
+ if(!p)return '';
+ if((kind==='parent'||kind==='spouse')&&marriedIn(p))return '혼인으로 들어온 인물';
+ if(kind==='parent'){const ups=parentsOfPerson(p.id);if(ups.some(u=>u.gender!=='여')&&ups.some(u=>u.gender==='여'))return '아버지·어머니 모두 연결됨';}
+ if(kind==='child'&&noChildSide(p))return '자녀는 아버지 쪽에만 둡니다';
+ return '';
+}
 function addRelative(kind,personId,pickFirst=false){
  const anchor=book.persons.find(p=>p.id===personId);
  if(!anchor)return;
- if(kind==='child'&&noChildSide(anchor)){hint(`${anchor.korean_name} — 자녀는 아버지 쪽에만 둡니다.`);return;}
+ const blocked=relativeBlock(anchor,kind);
+ if(blocked){hint(`${anchor.korean_name} — ${blocked}`);return;}
  if(kind==='sibling'&&!parentsOfPerson(anchor.id).length){
   message(`${anchor.korean_name} — 부모 기록 없음 · 형제자매는 공통 부모로 연결 · 부모 등록 먼저 필요`,'error');
   return;
@@ -5728,10 +5739,8 @@ function openPersonMenu(event,id){
  if(!share){
   // 혼인으로 들어온 며느리·사위는 이 집안의 부모·배우자·형제자매를 두지 않습니다. 며느리는 남편과 함께 자녀만 둡니다
   // (2026-12-25 사장님). 아버지·어머니가 다 이어졌으면 부모 추가를 흐리게 합니다.
-  const ups=parentsOfPerson(id),inLaw=marriedIn(p)?'혼인으로 들어온 인물':'';
-  const bothUp=ups.some(u=>u.gender!=='여')&&ups.some(u=>u.gender==='여');
-  items.push('<hr>',item('parent','부모 추가',inLaw||(bothUp?'아버지·어머니 모두 연결됨':'')),item('spouse','배우자 추가',inLaw),
-   item('child','자녀 추가',noChildSide(p)?'자녀는 아버지 쪽에만 둡니다':''));
+  items.push('<hr>',item('parent','부모 추가',relativeBlock(p,'parent')),item('spouse','배우자 추가',relativeBlock(p,'spouse')),
+   item('child','자녀 추가',relativeBlock(p,'child')));
    // 형제자매 추가는 넣지 않습니다(2026-12-25 사장님): 형제는 부모 아래 자녀로 들어가므로 아버지의 [자녀 추가]와 같습니다.
  }
  items.push('<hr>');
@@ -6188,10 +6197,16 @@ async function openRelativeKinds(){
   &&!await ask('저장하지 않은 내용이 있습니다.','확인'))return;
  relativeAnchorId=anchor.id;
  $('#relativeKindText').innerHTML=`<strong>${esc(displayName(anchor,dialogScriptMode).primary)}</strong> — 맺을 관계 선택`;
- const hasParents=parentsOfPerson(anchor.id).length>0;
- const sibling=$('#relativeKindList').querySelector('[data-kind="sibling"]');
- sibling.classList.toggle('off',!hasParents);
- sibling.title=hasParents?'형제자매 추가':'부모 등록 먼저';
+ // 오른쪽 클릭 메뉴와 같은 규칙: 막힌 관계는 흐리게 하고 아래 작은 글에 까닭. 형제자매는 메뉴처럼 뺍니다
+ // (부모 아래 [자녀 추가]와 같음, 2026-12-25 사장님).
+ for(const button of $('#relativeKindList').querySelectorAll('[data-kind]')){
+  const kind=button.dataset.kind,small=button.querySelector('small');
+  if(kind==='sibling'){button.hidden=true;continue;}
+  small.dataset.plain??=small.textContent;
+  const blocked=relativeBlock(anchor,kind);
+  button.classList.toggle('off',!!blocked);button.setAttribute('aria-disabled',String(!!blocked));
+  small.textContent=blocked||small.dataset.plain;
+ }
  $('#relativeKindNote').hidden=true;
  $('#relativeKindDialog').showModal();
 }
@@ -6201,12 +6216,7 @@ $('#relativeKindList').querySelectorAll('[data-kind]').forEach(button=>button.on
  const kind=button.dataset.kind;
  // The refusal is written inside this window; a notice on the page would sit
  // behind the dialog that is covering it.
- if(kind==='sibling'&&!parentsOfPerson(relativeAnchorId).length){
-  const note=$('#relativeKindNote');
-  note.textContent='형제자매는 공통 부모로 연결 — 부모 등록 먼저 필요';
-  note.hidden=false;
-  return;
- }
+ if(button.classList.contains('off'))return;
  $('#relativeKindDialog').close();
  addRelative(kind,relativeAnchorId);
 });
