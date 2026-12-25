@@ -6998,12 +6998,24 @@ $('#fileInput').onchange=async()=>{
  }catch(err){dialogError(err.message);}
 };
 // Each attachment with a 삭제 beside it; a wrong photo is taken off again.
-// 파일 이름은 새 창으로 엽니다. 같은 창에서 열면 족보 창이 사진으로 바뀌고, 그 창을 닫으면 프로그램이 닫힙니다(2026-12-25 손님 알림).
+// 파일 이름을 누르면 족보 창 안에서 크게 보고 오른쪽 위 ×로 닫습니다. 예전에는 족보 창 자체가 사진으로 바뀌어,
+// 그 창의 ×를 누르면 프로그램이 닫혔습니다(2026-12-25 손님 알림, 사장님: 크게 보기 후 ×로 닫기).
 function fileListHTML(id){
- return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="/api/files/${x.id}" target="_blank" rel="noopener">${esc(x.name)}</a>`
+ return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="/api/files/${x.id}" data-view-file="${x.id}">${esc(x.name)}</a>`
   +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('');
 }
+function viewFile(file){
+ const box=$('#fileView .file-view-body'),url='/api/files/'+file.id;
+ box.innerHTML=/\.pdf$/i.test(file.name)?`<iframe src="${url}" title="${esc(file.name)}"></iframe>`:`<img src="${url}" alt="${esc(file.name)}">`;
+ $('#fileView .file-view-name').textContent=file.name;
+ $('#fileView').showModal();
+}
+$('#closeFileView').onclick=()=>$('#fileView').close();
+$('#fileView').addEventListener('close',()=>{$('#fileView .file-view-body').innerHTML='';});
+$('#fileView').addEventListener('click',event=>{if(event.target===$('#fileView'))$('#fileView').close();});
 $('#fileList').onclick=async event=>{
+ const link=event.target.closest('[data-view-file]');
+ if(link){event.preventDefault();const file=book.files.find(x=>x.id===Number(link.dataset.viewFile));if(file)viewFile(file);return;}
  const button=event.target.closest('[data-remove-file]');
  if(!button)return;
  const file=book.files.find(x=>x.id===Number(button.dataset.removeFile));
