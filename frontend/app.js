@@ -4230,6 +4230,7 @@ function wrapZoom(inner,trailing=''){
   +'<button type="button" class="secondary zoom-script" data-script-toggle="page">한글로 보기</button>'
   +'<small><span class="long">끌어서 이동 · Ctrl + 휠로 확대·축소</span><span class="short">끌어서 이동<br>Ctrl+휠 확대</span></small>'+trailing+'</div>'
   +`<div class="zoom-scroll"><div class="zoom-sizer"><div class="zoom-body">${inner}</div></div></div>`
+  +'<div class="zoom-hbar" aria-hidden="true" hidden><div></div></div>'
   +'<div class="frame-resizer" role="separator" aria-orientation="horizontal" tabindex="0" aria-label="보기 높이 조절" title="끌어서 높이 조절 · 두 번 누르면 기본 높이"></div>';
 }
 // The window onto a wide tree can be dragged taller from the rule under it, and
@@ -4314,10 +4315,39 @@ let refitZoom=()=>{};
 // Told when the zoom changes, which need not move the scroll: the tree puts in
 // the cards that zooming out brings into view.
 let zoomMoved=()=>{};
+// 보기 칸의 아래 끝(제 가로 스크롤바)이 창 밖에 있으면, 창 아래에 붙은 가로 스크롤바를 따로 보여
+// 페이지를 끝까지 내리지 않아도 좌우로 옮길 수 있게 합니다(2026-12-25 손님 메일: 세대가 많으면 좌우 이동이 많음).
+let hbarWatch=null;
+function bindHBar(scroll){
+ const hbar=scroll.parentElement.querySelector(':scope > .zoom-hbar');
+ hbarWatch?.disconnect();hbarWatch=null;
+ if(!hbar)return;
+ const fill=hbar.firstElementChild;
+ const paint=()=>{
+  if(!scroll.isConnected)return;
+  const r=scroll.getBoundingClientRect(),wide=scroll.scrollWidth>scroll.clientWidth+1;
+  const show=wide&&r.bottom>innerHeight&&r.top<innerHeight-40;
+  hbar.hidden=!show;
+  if(!show)return;
+  hbar.style.width=scroll.clientWidth+'px';
+  hbar.style.marginLeft=(r.left-hbar.parentElement.getBoundingClientRect().left+scroll.clientLeft)+'px';
+  fill.style.width=scroll.scrollWidth+'px';
+  if(Math.abs(hbar.scrollLeft-scroll.scrollLeft)>1)hbar.scrollLeft=scroll.scrollLeft;
+ };
+ let from=null;
+ hbar.onscroll=()=>{if(from==='frame'){from=null;return;}from='bar';scroll.scrollLeft=hbar.scrollLeft;};
+ scroll.addEventListener('scroll',()=>{if(from==='bar'){from=null;return;}from='frame';if(!hbar.hidden)hbar.scrollLeft=scroll.scrollLeft;else from=null;},{passive:true});
+ hbarWatch=new ResizeObserver(paint);hbarWatch.observe(scroll);
+ const sizer=scroll.querySelector('.zoom-sizer');if(sizer)hbarWatch.observe(sizer);
+ paint();
+}
+addEventListener('scroll',()=>{const s=$('.zoom-scroll');const h=s?.parentElement.querySelector(':scope > .zoom-hbar');if(h){const r=s.getBoundingClientRect(),show=s.scrollWidth>s.clientWidth+1&&r.bottom>innerHeight&&r.top<innerHeight-40;if(h.hidden===show){h.hidden=!show;if(show){h.style.width=s.clientWidth+'px';h.firstElementChild.style.width=s.scrollWidth+'px';h.scrollLeft=s.scrollLeft;}}}},{passive:true});
+addEventListener('resize',()=>{const s=$('.zoom-scroll');if(s)bindHBar(s);});
 function bindZoom(key){
  const scroll=$('.zoom-scroll'),sizer=$('.zoom-sizer'),body=$('.zoom-body');
  zoomMoved=()=>{};
  if(!scroll)return;
+ bindHBar(scroll);
  // The controls sit in the row of the view tabs, where there is room, rather
  // than on a line of their own above the drawing.
  const bar=$('#view .zoom-bar');
