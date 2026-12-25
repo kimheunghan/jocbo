@@ -6785,7 +6785,13 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
  // 가족 칸의 물음(어머니 선택 등)에 답하지 않고 [저장]을 누르면 저장하지 않고 알립니다(2026-12-25 사장님: 고르지 않고 저장했더니
  // "저장 완료"가 뜨고 관계는 그대로 남음).
  const familyAsk=$('#personFamily .family-ask');
- if(familyAsk&&!familyAsk.hidden){const q=familyAsk.querySelector('p').textContent;dialogError(q.endsWith('선택')?q+' 필요':'가족 칸 물음에 답 필요',familyAsk.querySelector('button:not([hidden])'));return;}
+ // 있던 확인 창으로 알리고, [확인]을 누르면 그 물음 자리로 돌아갑니다.
+ if(familyAsk&&!familyAsk.hidden){
+  const q=familyAsk.querySelector('p').textContent;
+  await tell(q.endsWith('의 어머니 선택')?'본처·후처 중 '+q.replace(/ 선택$/,'를 아직 고르지 않음'):'가족 칸 물음에 아직 답하지 않음');
+  familyAsk.scrollIntoView({block:'nearest'});familyAsk.querySelector('[data-family-also],[data-family-yes]:not([hidden])')?.focus({preventScroll:true});
+  return;
+ }
  const problem=dateProblem(name=>f.elements[name]);
  if(problem){
   dialogError(problem[1],problem[0]);
