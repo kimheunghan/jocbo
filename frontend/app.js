@@ -6232,7 +6232,9 @@ function cutDoneText(links,subject){
  }
  for(const [kid,ups] of kids){const k=byId(kid),ps=ups.map(byId).filter(Boolean).sort((a,b)=>(a.gender==='남'?0:1)-(b.gender==='남'?0:1));
   if(k)lines.push(`${iga(k)} ${ps.length>1?'부모':ps[0]?.gender==='여'?'어머니':'아버지'} ${ps.map(pickName).join('·')}에게서 끊어졌습니다`);}
- return lines.join('\n')||'관계가 끊어졌습니다';
+ // 한 줄만: 배우자를 끊었으면 그 한 줄(자녀의 어머니 기록이 함께 빠진 것은 적지 않음), 아니면 첫 줄
+ // (2026-12-25 사장님: 세 줄이 나옴, 하나만 나오면 됨).
+ return lines[0]||'관계가 끊어졌습니다';
 }
 function editPerson(id,toFamily=false){
  const f=$('#personForm');
