@@ -110,7 +110,7 @@ function noteText(text){
 }
 async function loadHanjaDict(){
  if(hanjaReadings)return hanjaReadings;
- hanjaReadings=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전을 불러오지 못했습니다.');return r.json();});
+ hanjaReadings=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전 불러오기 실패');return r.json();});
  return hanjaReadings;
 }
 function readingOf(text){
@@ -488,7 +488,7 @@ async function api(path, method='GET', data) {
   else if (data !== undefined) {options.body=JSON.stringify(data);options.headers={'Content-Type':'application/json'};}
   // 서버와 연결이 끊기면 브라우저의 영어 글(Failed to fetch) 대신 우리말로 알립니다. TypeError 그대로
   // 두어, 업데이트 창은 이것으로 설치가 끝난 것을 알아봅니다.
-  const r=await fetch('/api'+path,options).catch(()=>{throw new TypeError('프로그램과 연결이 끊겼습니다. 잠시 뒤 다시 시도해 주십시오.');});let result={};try{result=await r.json();}catch{}
+  const r=await fetch('/api'+path,options).catch(()=>{throw new TypeError('프로그램 연결 끊김 · 잠시 뒤 다시 시도');});let result={};try{result=await r.json();}catch{}
   // Past the free number of people the server answers 402; the window says so, and
   // the error is kept quiet so the same words do not show twice.
   if(r.status===402){const text=errorText(result.detail);paywall(text);throw Object.assign(Error(text),{quiet:true});}
@@ -690,7 +690,7 @@ function waitForNewVersion(){
 function paywall(text){
  $('#confirmHeading').textContent='정식판으로 전환';
  ask(`${text}
-정식판은 인원 제한 없이 등록할 수 있습니다.`,'정식판 안내')
+정식판은 인원 제한 없음`,'정식판 안내')
   .then(ok=>{$('#confirmHeading').textContent='확인';if(ok)openLicense();});
 }
 // 정식판 창. 무료 계정에는 구매와 키 등록을, 정식판 계정에는 쓰고 있다는 것만 보여 줍니다.
@@ -704,9 +704,9 @@ async function openLicense(){
    +(me.licensed?'<p class="muted">키 하나로 PC 2대까지 씁니다. 다른 PC로 옮기려면 이 PC의 등록을 먼저 풀어 주십시오.</p>'
     +'<div class="actions"><button type="button" id="licenseRelease" class="danger">이 PC 등록 풀기</button></div>':'');
   if(me.licensed)$('#licenseRelease').onclick=run(async()=>{
-   if(!await ask('이 PC 등록 풀기\n\n이 계정은 무료판(인물 20명)으로 돌아갑니다. 기록은 그대로 남습니다.','등록 풀기'))return;
+   if(!await ask('이 PC 등록 풀기\n\n무료판(인물 20명)으로 전환 · 기록은 그대로','등록 풀기'))return;
    await busy($('#licenseRelease'),'푸는 중…',()=>api('/license','DELETE'));
-   $('#licenseDialog').close();paintPlan();message('이 PC 등록을 풀었습니다');
+   $('#licenseDialog').close();paintPlan();message('이 PC 등록 해제 완료');
   });
  }else{
   $('#licenseHeading').textContent='정식판으로 전환';
@@ -715,11 +715,11 @@ async function openLicense(){
    +`<div class="actions"><button type="button" id="licenseBuy">구매하기 ${PRICE}</button></div>`
    +'<form id="licenseForm"><label>이미 구매했다면 라이선스 키<input name="key" required minlength="8" maxlength="100" autocomplete="off" spellcheck="false" placeholder="예: JOCBO-1A2B-3C4D-… (구매 완료 화면과 이메일에 있음)"></label>'
    +'<div class="actions"><button class="secondary">키 등록</button></div></form>';
-  $('#licenseBuy').onclick=()=>{if(me.checkout_url)window.open(me.checkout_url,'_blank');else message('결제 페이지를 준비하고 있습니다. 곧 열립니다.');};
+  $('#licenseBuy').onclick=()=>{if(me.checkout_url)window.open(me.checkout_url,'_blank');else message('결제 페이지 여는 중');};
   $('#licenseForm').onsubmit=run(async e=>{
    e.preventDefault();
    await busy(e.target.querySelector('button'),'확인하는 중…',()=>api('/license','POST',{key:e.target.elements.key.value.trim()}));
-   $('#licenseDialog').close();paintPlan();message('정식판으로 바뀌었습니다. 인물 수 제한이 없습니다.');
+   $('#licenseDialog').close();paintPlan();message('정식판 전환 완료 · 인물 수 제한 없음');
   });
  }
  if(!$('#licenseDialog').open)$('#licenseDialog').showModal();
@@ -939,7 +939,7 @@ async function deleteBook(id,button){
  }else{
   bookList=await api('/books');paintBookOptions();paintPlan();
  }
- message(`'${sideScriptText(b.title)}' 족보를 지웠습니다. 백업은 족보 불러오기에서 볼 수 있습니다.`);
+ message(`'${sideScriptText(b.title)}' 삭제 완료 · 백업은 [불러오기]에 있음`);
 }
 $('#deleteBook').onclick=run(async()=>{if(book)await deleteBook(book.id,$('#deleteBook'));});
 // 선택한 족보 정보: 평소에는 읽기만 하고, [수정]을 눌러야 칸을 고칠 수 있으며 그때만 저장·취소·
@@ -1043,7 +1043,7 @@ async function paintShare(){
  if(state.shared)syncSharePrefs();
  if(!state.shared){
   body.innerHTML='<p class="muted">링크로 가족과 가계도 공유</p><button type="button" id="shareStart">공유 시작</button>';
-  $('#shareStart').onclick=run(async()=>{if(!await leaveSiblings(false,'저장하지 않은 형제 순서가 있습니다. 저장하고 계속할까요?'))return;await busy($('#shareStart'),'올리는 중…',()=>api(`/books/${bid}/share`,'POST'));await paintShare();message('웹 공유 시작 · 링크를 가족에게 보내 주십시오');});
+  $('#shareStart').onclick=run(async()=>{if(!await leaveSiblings(false,'저장하지 않은 형제 순서가 있습니다. 저장하고 계속할까요?'))return;await busy($('#shareStart'),'올리는 중…',()=>api(`/books/${bid}/share`,'POST'));await paintShare();message('웹 공유 시작 · 링크 복사 후 가족에게 전달');});
   return;
  }
  const status=state.error?`<p class="share-status error">올리지 못함 · 잠시 뒤 다시 시도<br>${esc(state.error)}</p>`
@@ -1060,7 +1060,7 @@ async function paintShare(){
  // [링크 복사]를 누르면 지금 보기 설정을 바로 올려, 받은 사람이 처음 열 때 이 값으로 보게 합니다.
  $('#shareCopy').onclick=run(async()=>{syncSharePrefs();try{await navigator.clipboard.writeText(state.link);}catch{$('#shareLink').select();document.execCommand('copy');}message('공유 링크 복사됨');});
  $('#shareOpen').onclick=()=>window.open(state.link,'_blank');
- $('#shareStop').onclick=run(async()=>{if(!await ask('웹 공유 끝내기\n\n공유 사이트의 사본을 지웁니다. 보내 둔 링크는 더 열리지 않습니다.','공유 끝내기'))return;await busy($('#shareStop'),'끝내는 중…',()=>api(`/books/${bid}/share`,'DELETE'));await paintShare();message('웹 공유 끝남');});
+ $('#shareStop').onclick=run(async()=>{if(!await ask('웹 공유 끝내기\n\n공유 사본 삭제 · 보낸 링크 더 열리지 않음','공유 끝내기'))return;await busy($('#shareStop'),'끝내는 중…',()=>api(`/books/${bid}/share`,'DELETE'));await paintShare();message('웹 공유 끝남');});
  // 올리는 중이거나 실패했으면 곧 다시, 아니면 가끔 상태를 새로 봅니다.
  shareTimer=setTimeout(()=>{if(!$('#sharePanel').contains(document.activeElement))paintShare();},state.pending?2000:state.error?5000:30000);
 }
@@ -1137,7 +1137,7 @@ $('#shareForm').onsubmit=run(async e=>{
   contact_name:name,contact_phone:phone,contact_email:email}));
  closeShareDialog();
  await paintShare();
- hint('공유 설정 저장 · 곧 공유 화면에 반영됩니다');
+ hint('공유 설정 저장 · 공유 화면에 곧 반영');
 });
 $('#bookInfoForm').onsubmit=run(async e=>{e.preventDefault();if(!e.target.classList.contains('editing'))return;await busy(e.target.querySelector('button'),'저장 중…',()=>api('/books/'+book.id,'PUT',bookFormValues(e.target)));await loadBooks(book.id);message('족보 기본정보 저장 완료');});
 $('#bookSelect').onchange=run(openBook);
@@ -3822,16 +3822,16 @@ async function cancelEdits(){
  if(look)await drawing(redrawBook);
 }
 async function keepEdits(){
- if(!hasEdits()){message('이미 저장되어 있습니다.');return;}
+ if(!hasEdits()){message('저장할 변경 없음');return;}
  await saveEdits();
  paintBookEdit();
- message('편집한 글자를 저장했습니다.');
+ message('저장 완료');
 }
 // 족보책을 떠나기 전에 묻습니다. [취소]면 떠나지 않고 이어서 편집합니다(must: 이미 다른 족보로 넘어가는 중이면 저장).
 async function leaveEdits(must=false){
  if(!await leaveSiblings(must))return false;
  if(!hasEdits()){if(bookEditing)setBookEditing(false);return true;}
- if(!must&&!await ask('족보책에 저장하지 않은 편집이 있습니다. 저장하고 이동할까요?','저장'))return false;
+ if(!must&&!await ask('저장 안 한 편집 있음 · 저장 후 이동','저장'))return false;
  await saveEdits();
  setBookEditing(false);
  return true;
@@ -3967,7 +3967,7 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Escape')dropCaret();
  }
  // 편집하는 동안 스페이스는 공백을 넣는 키입니다. 커서가 없어도 화면이 내려가지 않습니다.
- if(event.key===' '&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!document.activeElement?.closest?.('button,a,summary,[role=button]')){event.preventDefault();hint('공백을 넣을 자리를 먼저 눌러 주세요.');return;}
+ if(event.key===' '&&!event.ctrlKey&&!event.altKey&&!event.metaKey&&!document.activeElement?.closest?.('button,a,summary,[role=button]')){event.preventDefault();hint('공백 넣을 자리 선택 필요');return;}
  // 글자를 치거나 드래그한 글자를 지우려 하면 고치는 곳을 알립니다.
  if(!event.ctrlKey&&!event.altKey&&!event.metaKey&&(bookCaret||bookPicked().length)&&(event.key.length===1||['Process','Backspace','Delete'].includes(event.key))&&!document.activeElement?.closest?.('button,a')){event.preventDefault();if(!event.repeat)hint(typedHint());return;}
  if(event.ctrlKey&&!event.altKey&&!event.shiftKey&&event.code==='KeyS'){event.preventDefault();run(keepEdits)(event);return;}
@@ -4050,7 +4050,7 @@ function commitSize(){
  if(typed&&size>0&&picked.length&&bookEditing){
   const step=textStep(),ranges=picked.map(one=>sizeRange(one.key)),low=ptOf(Math.min(...ranges.map(one=>one[0]))+step),high=ptOf(Math.max(...ranges.map(one=>one[1]))+step);
   changeBookStyle(['sizeTo',size]);
-  if(size<low||size>high)hint(`이 글자의 크기는 ${low.toFixed(1)}포인트부터 ${high.toFixed(1)}포인트까지 바꿀 수 있습니다.`);
+  if(size<low||size>high)hint(`글자 크기 ${low.toFixed(1)}~${high.toFixed(1)}포인트만 가능`);
  }
  paintBookEdit();
 }
@@ -4222,7 +4222,9 @@ function wrapZoom(inner,trailing=''){
   +'<button type="button" class="secondary" data-zoom="fit">맞추기</button>'
   +'<button type="button" class="secondary" data-zoom="full" aria-pressed="false">전체 화면</button>'
   // Printing is looked for where the drawing is, not only at the top of the page.
-  +'<button type="button" class="secondary" data-zoom-print>인쇄 / PDF</button>'
+  // 후손 보기·관계 인물 보기에서는 보이는 사람만 인쇄되므로 단추 이름과 색을 바꿉니다(2026-12-25 사장님).
+  +(()=>{const focus=view==='tree'&&treeFocusIds()?treeFocus.kind:'';
+   return focus?`<button type="button" class="zoom-print-focus" data-zoom-print>${focus==='desc'?'후손 인쇄':'관계인물 인쇄'}</button>`:'<button type="button" class="secondary" data-zoom-print>인쇄 / PDF</button>';})()
   // The view tabs' own 한글/한자 switch is covered in 전체 화면, so it rides
   // along on this bar there.
   +'<button type="button" class="secondary zoom-script" data-script-toggle="page">한글로 보기</button>'
@@ -4791,7 +4793,7 @@ function treeLayout(people){
  // A sibling is reached through a shared parent, so the handle says up front when
  // there is no parent to share.
  const addButton=(id,kind,glyph,unavailable)=>{
-  const label=unavailable?(kind==='child'?'자녀는 아버지 쪽에 등록':'부모·형제 자리로 옮기기'):RELATIVE_LABELS[kind]+' 추가';
+  const label=typeof unavailable==='string'&&unavailable?unavailable:unavailable?(kind==='child'?'자녀는 아버지 쪽에 등록':'부모·형제 자리로 옮기기'):RELATIVE_LABELS[kind]+' 추가';
   return `<button type="button" class="tree-add ${kind}${unavailable?' off':''}" data-add="${kind}" data-person="${id}" title="${label}" aria-label="${label}">${glyph}</button>`;
  };
  // 혼인으로 들어온 사람(配·繼配·壻)과 입양된 사람(系子·養女)은 이름 옆에 작게 표시합니다.
@@ -4810,8 +4812,9 @@ function treeLayout(people){
    +treeDetails(p,outside.has(p.id)).map((row,i)=>treeLineHTML(row,lineItems[i],dateBreak)).join('')
    +(treeOptions.note?`<small>${esc(noteText(p.note||''))}</small>`:'')
    +'</div>'
-   +addButton(p.id,'parent','+')+addButton(p.id,'child','+',noChildSide(p))
-   +addButton(p.id,'spouse','+')+addButton(p.id,'sibling','+',!parentsOf.has(p.id))
+   // 부모·배우자 [+]도 오른쪽 클릭 메뉴와 같은 규칙으로 흐리게(며느리·사위, 아버지·어머니 모두 연결됨).
+   +addButton(p.id,'parent','+',relativeBlock(p,'parent'))+addButton(p.id,'child','+',noChildSide(p))
+   +addButton(p.id,'spouse','+',relativeBlock(p,'spouse'))+addButton(p.id,'sibling','+',!parentsOf.has(p.id))
    +'</div>';
  };
  const placedCards=people.filter(p=>pos.has(p.id));
@@ -4848,7 +4851,7 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=nul
   const add=event.target.closest('[data-add]');
   if(add&&add.dataset.add==='sibling'&&!parentsOfPerson(Number(add.dataset.person)).length)return;
   if(add&&looseSpouseAdd(add))return;
-  if(add&&add.dataset.add==='child'&&add.classList.contains('off')){const p=book.persons.find(x=>x.id===Number(add.dataset.person));siblingNote(`${pickName(p)} — 자녀는 아버지 쪽에만 둡니다.`,[],4000);return;}
+  if(add&&add.dataset.add==='child'&&add.classList.contains('off')){const p=book.persons.find(x=>x.id===Number(add.dataset.person));siblingNote(`${pickName(p)} — 자녀는 아버지 쪽에만 연결 가능`,[],4000);return;}
   if(add){addRelative(add.dataset.add,Number(add.dataset.person));return;}
   const node=event.target.closest('[data-tree-person]');
   if(!node)return;
@@ -5066,7 +5069,8 @@ function pickReadyAdd(el){
  const mate=looseSpouseAdd(el);if(mate)return mate;
  const add=el?.closest?.('#view .tree-add.off[data-add="sibling"]');if(!add)return null;
  const me=book?.persons.find(p=>p.id===Number(add.dataset.person));
- return me&&!parentsOfPerson(me.id).length&&!spouseOut().has(me.id)?me:null;
+ // 혼인으로 들어온 사람(며느리·사위)에게는 점선을 걸지 않습니다. 부모에게서 끊어진 사람은 배우자·자녀가 있어도 겁니다(2026-12-25 사장님).
+ return me&&!parentsOfPerson(me.id).length&&!spouseOut().has(me.id)&&!marriedIn(me)?me:null;
 }
 document.addEventListener('pointerover',event=>{
  if(view!=='tree'||siblingPick)return;
@@ -5088,7 +5092,7 @@ function startSiblingPick(me,event,kind='parent'){
  // 점선이 나오는 [+]에 붉은 테두리를 둘러, 어디서 시작했는지 보이게 합니다(2026-12-24 사장님).
  document.querySelector(`.tree-cards [data-tree-node="${me.id}"] .tree-add.${kind==='spouse'?'spouse':'sibling'}`)?.classList.add('pick-from');
  if(event)movePickLine(event);
- siblingNote(`${pickName(me)} — ${kind==='spouse'?'배우자':'부모'}가 될 카드를 누르십시오.`,[['취소',()=>endSiblingPick()]]);
+ siblingNote(`${pickName(me)} — ${kind==='spouse'?'배우자':'부모'}가 될 카드 선택`,[['취소',()=>endSiblingPick()]]);
 }
 // 손끝 아래의 가계도 카드. 화면 아래 안내 줄에 가려져 있어도 찾습니다.
 function pickCardAt(x,y){
@@ -5157,9 +5161,9 @@ function pickParentCard(id){
  // 족보는 자녀를 아버지 쪽에 올립니다: 여자 카드를 고르면 남편에게 잇고, 남편이 없으면 받지 않습니다(2026-12-24 사장님).
  if(parent.gender==='여'){
   const husband=childFather(parent);
-  if(!husband)return siblingNote(`${pickName(parent)} — 자녀는 아버지 쪽에만 둡니다.`,[['취소',()=>endSiblingPick()]]);
+  if(!husband)return siblingNote(`${pickName(parent)} — 자녀는 아버지 쪽에만 연결 가능`,[['취소',()=>endSiblingPick()]]);
   pick.mother=parent;parent=husband;
- }else if(!lineFather(parent))return siblingNote(`${pickName(parent)} — 자녀는 아버지 쪽에만 둡니다.`,[['취소',()=>endSiblingPick()]]);
+ }else if(!lineFather(parent))return siblingNote(`${pickName(parent)} — 자녀는 아버지 쪽에만 연결 가능`,[['취소',()=>endSiblingPick()]]);
  if(parent.id===me.id)return;
  // 부인이 둘 이상인 남편 카드를 누르면 어느 부인의 자녀인지 먼저 묻습니다. 고른 부인의 자녀들 사이에 자리가 나옵니다(2026-12-24 사장님).
  const mates=spousesOf(parent.id),wives=inMarriageOrder(book.relations.filter(r=>r.kind==='spouse'&&(r.source_id===parent.id||r.target_id===parent.id))).map(r=>mates.find(m=>m.id===(r.source_id===parent.id?r.target_id:r.source_id))).filter(Boolean);
@@ -5171,12 +5175,12 @@ function pickParentCard(id){
   pick.slots.forEach(slot=>slot.remove());pick.slots=[];pick.parent=null;pick.phase='mother';
   document.querySelectorAll('.pick-hover,.pick-parent').forEach(n=>n.classList.remove('pick-hover','pick-parent'));
   document.querySelector(`.tree-cards [data-tree-node="${father.id}"]`)?.classList.add('pick-parent');
-  return siblingNote(`${pickName(me)} — 어머니를 누르십시오.`,[...wives.map((w,i)=>[`${pickName(w)}(${i?'후처':'본처'})`,()=>{pick.mother=w;pickParentCard(father.id);},'pick-choice']),['취소',()=>endSiblingPick()]]);
+  return siblingNote(`${pickName(me)} — 어머니 선택`,[...wives.map((w,i)=>[`${pickName(w)}(${i?'후처':'본처'})`,()=>{pick.mother=w;pickParentCard(father.id);},'pick-choice']),['취소',()=>endSiblingPick()]]);
  }
  // 다른 세대의 부모 밑으로 옮기면 세대가 부모 + 1로 바뀌고, 자손(과 혼인으로 들어온 배우자)도 같은 만큼 바뀝니다(2026-12-24 사장님).
  const moving=pickMoving(me),shiftBy=parent.generation+1-me.generation;
- if(moving.some(p=>p.id===parent.id))return siblingNote(`${pickName(parent)} — 자손은 부모로 고를 수 없습니다.`,[['취소',()=>endSiblingPick()]]);
- if(moving.some(p=>p.generation+shiftBy>200))return siblingNote('세대가 200을 넘습니다.',[['취소',()=>endSiblingPick()]]);
+ if(moving.some(p=>p.id===parent.id))return siblingNote(`${pickName(parent)} — 자손은 부모로 선택 불가`,[['취소',()=>endSiblingPick()]]);
+ if(moving.some(p=>p.generation+shiftBy>200))return siblingNote('세대 범위 초과 (1~200)',[['취소',()=>endSiblingPick()]]);
  // 아버지가 먼저, 어머니(클릭한 부인, 고른 부인, 또는 하나뿐인 부인)도 함께 겁니다(2026-12-24 사장님).
  const parents=[parent,...(mother?[mother]:[])].sort((a,b)=>(a.gender==='남'?0:1)-(b.gender==='남'?0:1));
  const childOf=(who,p)=>book.relations.some(r=>r.kind==='parent'&&r.source_id===who.id&&r.target_id===p.id);
@@ -5213,7 +5217,7 @@ function pickParentCard(id){
   box.append(slot);return slot;
  });
  showPickSlots(pick.slots);
- siblingNote(`${pickName(me)} — 옮길 위치의 번호를 누르십시오.`,[['취소',()=>endSiblingPick()]]);
+ siblingNote(`${pickName(me)} — 옮길 위치 번호 선택`,[['취소',()=>endSiblingPick()]]);
 }
 // ② 빈 점선 박스를 눌렀을 때: 부모와 잇고, 그 자리를 형제 순서로 저장하고, 옮겨지는 모습을 보입니다.
 async function placeInSlot(at){
@@ -5241,7 +5245,7 @@ async function placeInSlot(at){
   if(shiftBy)await regen(0);
   if(kids.length)try{await api(`/books/${book.id}/sibling-order`,'PUT',{orders:was});}catch{}
  }});
- siblingNote(`${pickName(me)} — ${parents.map(pickName).join('·')}의 ${at+1}번째 자녀로 옮겼습니다.`);
+ siblingNote(`${pickName(me)} — ${parents.map(pickName).join('·')}의 ${at+1}번째 자녀로 이동 완료`);
  await showMoved(me.id,from&&{x:from.x-treeShown.nodeW/2,y:from.y-treeShown.nodeH/2});
  // 옮긴 모습을 보인 뒤 바로 확인 창으로 저장할지 묻습니다(2026-12-24 사장님).
  await settleMoves();
@@ -5259,8 +5263,8 @@ function pickSpouseCard(id){
  const kidLinks=asHusband?book.relations.filter(r=>r.kind==='parent'&&book.relations.some(x=>x.kind==='parent'&&x.source_id===me.id&&x.target_id===r.target_id)):[];
  const kids=[...new Set(kidLinks.map(r=>r.target_id))].map(id=>book.persons.find(p=>p.id===id)).filter(Boolean);
  const moving=kids.length?[me]:pickMoving(me),shiftBy=mate.generation-me.generation;
- if(pickMoving(me).some(p=>p.id===mate.id))return siblingNote(`${pickName(mate)} — 자손은 배우자로 고를 수 없습니다.`,[['취소',()=>endSiblingPick()]]);
- if(sameSex(me,mate))return siblingNote(`${pickName(mate)} — 같은 성별은 배우자로 둘 수 없습니다.`,[['취소',()=>endSiblingPick()]]);
+ if(pickMoving(me).some(p=>p.id===mate.id))return siblingNote(`${pickName(mate)} — 자손은 배우자로 선택 불가`,[['취소',()=>endSiblingPick()]]);
+ if(sameSex(me,mate))return siblingNote(`${pickName(mate)} — 같은 성별은 배우자 불가`,[['취소',()=>endSiblingPick()]]);
  const to=pickCenter(mate.id),end=pick.line.querySelector('line');
  end.setAttribute('x2',to.x);end.setAttribute('y2',to.y);
  document.querySelectorAll('.pick-hover,.pick-parent').forEach(n=>n.classList.remove('pick-hover','pick-parent'));
@@ -5280,7 +5284,7 @@ function pickSpouseCard(id){
   box.append(slot);return slot;
  });
  showPickSlots(pick.slots);
- siblingNote(`${pickName(me)} — 옮길 자리를 누르십시오.`,[['취소',()=>endSiblingPick()]]);
+ siblingNote(`${pickName(me)} — 옮길 자리 선택`,[['취소',()=>endSiblingPick()]]);
 }
 // 끊었던 부모-자녀 관계를 되살립니다(입양 표시도 함께).
 async function relinkParent(r){
@@ -5314,7 +5318,7 @@ async function placeSpouse(at){
   if(shiftBy)await regen(0);
   for(const r of kidLinks)await relinkParent(r).catch(()=>{});
  }});
- siblingNote(`${pickName(me)} — ${pickName(mate)}의 ${{first:'본처',later:'후처',only:'배우자'}[at]}로 옮겼습니다.`);
+ siblingNote(`${pickName(me)} — ${pickName(mate)}의 ${{first:'본처',later:'후처',only:'배우자'}[at]}로 이동 완료`);
  await showMoved(me.id,from&&{x:from.x-treeShown.nodeW/2,y:from.y-treeShown.nodeH/2});
  await settleMoves();
 }
@@ -5325,19 +5329,19 @@ function showMoveUndo(text){
  moveUndo=pendingMoves();
  if(!moveUndo.length){if(text)siblingNote(text,[],3500);else siblingNote();return;}
  siblingNote(text||moveUndo.map(step=>step.name).join('·')+' 옮김',[
-  ['취소',async()=>{const names=moveUndo.map(step=>step.name).join('·');siblingNote('취소 중…');while(moveUndo.length)await moveUndo.pop().run();await refresh();siblingNote(`${names} — 취소했습니다.`,[],3000);}],
-  ['저장',()=>{const names=moveUndo.map(step=>step.name).join('·');moveUndo=[];siblingNote(`${names} — 저장했습니다.`,[],3000);}]]);
+  ['취소',async()=>{const names=moveUndo.map(step=>step.name).join('·');siblingNote('취소 중…');while(moveUndo.length)await moveUndo.pop().run();await refresh();siblingNote(`${names} — 취소 완료`,[],3000);}],
+  ['저장',()=>{const names=moveUndo.map(step=>step.name).join('·');moveUndo=[];siblingNote(`${names} — 저장 완료`,[],3000);}]]);
 }
 async function settleMoves(next){
  moveUndo=pendingMoves();
  if(!moveUndo.length)return;
  const names=moveUndo.map(step=>step.name).join('·');
  const notes=moveUndo.map(step=>step.note).filter(Boolean);
- if(await ask(`${names} — 옮긴 위치를 저장하시겠습니까?${notes.length?'\n'+notes.join('\n'):''}`,'저장',true)){moveUndo=[];siblingNote(`${names} — 저장했습니다.`,[],3000);return;}
+ if(await ask(`${names} — 옮긴 위치 저장${notes.length?'\n'+notes.join('\n'):''}`,'저장',true)){moveUndo=[];siblingNote(`${names} — 저장 완료`,[],3000);return;}
  siblingNote('취소 중…');
  while(moveUndo.length)await moveUndo.pop().run();
  await refresh();
- siblingNote(`${names} — 취소했습니다.`,[],3000);
+ siblingNote(`${names} — 취소 완료`,[],3000);
 }
 // 함께 세대가 바뀌는 사람: 본인과 자손, 그리고 그들의 배우자 중 부모가 족보에 없는(혼인으로 들어온) 사람.
 function pickMoving(me){
@@ -5364,9 +5368,9 @@ document.addEventListener('pointerdown',event=>{
  const mateOf=looseSpouseAdd(event.target),kind=mateOf?'spouse':'parent';
  const add=mateOf?event.target.closest('.tree-add'):event.target.closest?.('#view .tree-add.off[data-add="sibling"]');if(!add)return;
  const me=book.persons.find(p=>p.id===Number(add.dataset.person));
- if(!me||parentsOfPerson(me.id).length)return;
+ if(!me||parentsOfPerson(me.id).length||(kind==='parent'&&marriedIn(me)))return;
  event.preventDefault();
- if(kind==='parent'&&spouseOut().has(me.id)){siblingNote(`${pickName(me)} — 오른쪽 [+]를 누르십시오.`,[],4000);return;}
+ if(kind==='parent'&&spouseOut().has(me.id)){siblingNote(`${pickName(me)} — 오른쪽 [+] 누르기`,[],4000);return;}
  // 앞서 옮긴 것을 저장하지 않았으면 먼저 저장할지 묻고, 저장한 뒤에 다음 사람을 옮깁니다(2026-12-24 사장님).
  const moves=pendingMoves();
  if(moves.length){
@@ -5546,16 +5550,19 @@ function applySiblings(orders){
  redrawTreeStill();
 }
 // 카드를 들고 있지 않을 때의 안내. 저장하지 않은 것이 있으면 [취소]와 [저장]을 늘 보입니다.
+// [저장]하면 바꾸기도 끝나 점선 박스가 사라집니다(2026-12-25 사장님: 저장했는데 점선이 남음).
 function siblingRest(text=''){
  if(!hasSiblingEdits()&&pendingMoves().length){showMoveUndo(text);return;}
- if(hasSiblingEdits())siblingNote(text||'저장하지 않은 형제 순서가 있습니다.',[['취소',undoSibling],['저장',async()=>{await saveSiblings();siblingNote('형제 순서를 저장했습니다.',[],3000);}]]);
+ if(hasSiblingEdits())siblingNote(text||'저장하지 않은 형제 순서가 있습니다.',[['취소',undoSibling],['저장',async()=>{await saveSiblings();setSiblingMode(false);siblingNote('형제 순서 저장 완료',[],3000);}]]);
  else if(text)siblingNote(text,[],3000);
  else siblingNote();
 }
+// [취소]는 저장하지 않은 옮김을 모두 되돌리고 바꾸기를 끝냅니다. [저장]과 같이 누르면 그 일이 끝납니다(2026-12-25 사장님).
 function undoSibling(){
- const was=siblingEdits.steps.pop();
- if(was)applySiblings(was);
- siblingRest('취소했습니다.');
+ while(siblingEdits.steps.length)applySiblings(siblingEdits.steps.pop());
+ siblingEdits={homes:[],steps:[]};
+ setSiblingMode(false);
+ siblingNote('취소 완료',[],3000);
 }
 async function saveSiblings(){
  for(const {home,orders} of siblingHomes()){
@@ -5599,7 +5606,7 @@ document.addEventListener('pointerdown',event=>{
  if(siblingHold){event.stopPropagation();event.preventDefault();return;}
  const node=event.target.closest('.tree-node');if(!node)return;
  const unit=siblingUnitOf(Number(node.dataset.treeNode));
- if(!unit){siblingNote(`${node.querySelector('strong').firstChild.textContent} — 함께 있는 형제가 없어 옮길 수 없습니다.`,[],3500);return;}
+ if(!unit){siblingNote(`${node.querySelector('strong').firstChild.textContent} — 형제 없음 · 옮기기 불가`,[],3500);return;}
  event.stopPropagation();event.preventDefault();
  holdSibling(event,unit);
 },true);
@@ -5621,7 +5628,7 @@ window.addEventListener('pointerup',event=>{
  // 누르기만 했으면 집은 것입니다. 옮긴 다음 한 번 더 누르면 놓습니다.
  Object.assign(hold,{picked:performance.now(),x:event.clientX,y:event.clientY,left:hold.frame.scrollLeft,top:hold.frame.scrollTop});
  const kids=hold.unit.family.children.map(unit=>unit.host);
- siblingNote(`${siblingName(hold.unit)} — 옮길 자리를 누르십시오.`,
+ siblingNote(`${siblingName(hold.unit)} — 옮길 자리 선택`,
   kids.some(p=>siblingStands().tree.has(p.id))?[['이 형제들 처음 순서로',()=>{dropSibling(false);moveSibling(kids.sort(siblingRule),'처음 순서로 돌렸습니다.');}]]:[]);
 });
 window.addEventListener('pointercancel',()=>dropSibling(false));
@@ -5671,10 +5678,36 @@ function marriedIn(p){
  if(!mates.length)return false;
  return p.gender==='여'?mates.some(lineFather):!lineFather(p);
 }
+// 부모·배우자·자녀 추가를 막는 규칙 하나: 오른쪽 클릭 메뉴, 인물 편집 [가족 추가], 가계도 [+]가 모두 이것을 씁니다
+// (2026-12-25 사장님: 메뉴에만 규칙이 있고 인물 편집에서는 아무나 추가되어 족보가 꼬임). 막는 까닭을 돌려주고, 되면 ''.
+function relativeBlock(p,kind){
+ if(!p)return '';
+ if((kind==='parent'||kind==='spouse')&&marriedIn(p))return '혼인으로 들어온 인물';
+ if(kind==='parent'){const ups=parentsOfPerson(p.id);if(ups.some(u=>u.gender!=='여')&&ups.some(u=>u.gender==='여'))return '아버지·어머니 모두 연결됨';}
+ if(kind==='child'&&noChildSide(p))return '자녀는 아버지 쪽에만 연결 가능';
+ return '';
+}
+// 혼인 순서를 묻는 칸: 기준 인물에게 배우자가 있으면 그 사람의 순서, 없고 고른 사람에게 배우자가 있으면
+// 고른 사람의 순서를 묻습니다(2026-12-25 사장님: 본처가 있는 남자에게도 본처·후처로 들어감).
+function paintSpouseOrder(pickedId){
+ const r=pendingRelative;if(!r)return;
+ const picked=pickedId?book.persons.find(p=>p.id===pickedId):null;
+ const host=r.kind!=='spouse'?null:spousesOf(r.anchor.id).length?r.anchor:picked&&spousesOf(picked.id).length?picked:null;
+ if((host?.id??null)!==(r.orderHost??null)){r.order=null;$('#relativeOrder').value='';}
+ r.orderHost=host?.id??null;
+ $('#relativeOrderWrap').hidden=!host;
+ if(!host)return;
+ // 딸에게 남편을 더하면 본처·후처 대신 사위1·사위2로 묻습니다(2026-12-25 사장님).
+ const son=host.gender!=='여',orderBox=$('#relativeOrder').options;
+ orderBox[0].textContent=son?'선택 · 본처 또는 후처':'선택 · 첫째 남편 또는 둘째 남편';
+ orderBox[1].textContent=son?'본처(첫째 부인)':'첫째 남편';
+ orderBox[2].textContent=son?'후처(둘째 이후 부인)':'둘째 이후 남편';
+}
 function addRelative(kind,personId,pickFirst=false){
  const anchor=book.persons.find(p=>p.id===personId);
  if(!anchor)return;
- if(kind==='child'&&noChildSide(anchor)){hint(`${anchor.korean_name} — 자녀는 아버지 쪽에만 둡니다.`);return;}
+ const blocked=relativeBlock(anchor,kind);
+ if(blocked){hint(`${anchor.korean_name} — ${blocked}`);return;}
  if(kind==='sibling'&&!parentsOfPerson(anchor.id).length){
   message(`${anchor.korean_name} — 부모 기록 없음 · 형제자매는 공통 부모로 연결 · 부모 등록 먼저 필요`,'error');
   return;
@@ -5688,13 +5721,7 @@ function addRelative(kind,personId,pickFirst=false){
  $('#relativeMateWrap').hidden=mates.length<1;
  $('#relativeMate').onchange=event=>{pendingRelative.mateId=event.target.value?Number(event.target.value):null;};
  // 배우자가 이미 있으면 본처인지 후처인지 묻습니다(2026-12-25 사장님: 본처를 잘못 적어 나중에 넣는 일도 있음).
- $('#relativeOrderWrap').hidden=!(kind==='spouse'&&spousesOf(anchor.id).length);
- // 딸에게 남편을 더하면 본처·후처 대신 사위1·사위2로 묻습니다(2026-12-25 사장님).
- const son=anchor.gender!=='여',orderBox=$('#relativeOrder').options;
- orderBox[0].textContent=son?'선택 · 본처 또는 후처':'선택 · 사위1 또는 사위2';
- orderBox[1].textContent=son?'본처 · 있던 배우자는 후처로':'사위1(먼저 혼인) · 있던 사위는 뒤로';
- orderBox[2].textContent=son?'후처(재혼)':'사위2(재혼)';
- $('#relativeOrder').value='';
+ paintSpouseOrder(null);
  $('#relativeOrder').onchange=event=>{pendingRelative.order=event.target.value||null;};
  // `기존 인물` 칸은 창을 열 때마다 비웁니다(2026-12-12 사장님: 앞서 다른 창에서 고른 20세대 사람이
  // 10세대 김을광의 자녀 후보로 남아 있었음 — 모르고 연결하면 엉뚱한 사람이 이어짐).
@@ -5728,10 +5755,8 @@ function openPersonMenu(event,id){
  if(!share){
   // 혼인으로 들어온 며느리·사위는 이 집안의 부모·배우자·형제자매를 두지 않습니다. 며느리는 남편과 함께 자녀만 둡니다
   // (2026-12-25 사장님). 아버지·어머니가 다 이어졌으면 부모 추가를 흐리게 합니다.
-  const ups=parentsOfPerson(id),inLaw=marriedIn(p)?'혼인으로 들어온 인물':'';
-  const bothUp=ups.some(u=>u.gender!=='여')&&ups.some(u=>u.gender==='여');
-  items.push('<hr>',item('parent','부모 추가',inLaw||(bothUp?'아버지·어머니 모두 연결됨':'')),item('spouse','배우자 추가',inLaw),
-   item('child','자녀 추가',noChildSide(p)?'자녀는 아버지 쪽에만 둡니다':''));
+  items.push('<hr>',item('parent','부모 추가',relativeBlock(p,'parent')),item('spouse','배우자 추가',relativeBlock(p,'spouse')),
+   item('child','자녀 추가',relativeBlock(p,'child')));
    // 형제자매 추가는 넣지 않습니다(2026-12-25 사장님): 형제는 부모 아래 자녀로 들어가므로 아버지의 [자녀 추가]와 같습니다.
  }
  items.push('<hr>');
@@ -5798,7 +5823,8 @@ const personMenuAct=run(async({act,id})=>{
  }
  // 가계도에서는 칸 옆 [+]를 누른 것과 같게 합니다(혼인으로 들어온 배우자 잇기 등 [+]만의 처리도 그대로).
  const plus=view==='tree'&&document.querySelector(`#view .tree-add[data-add="${act}"][data-person="${id}"]`);
- if(plus&&!plus.classList.contains('off')){moveGuardPass=true;try{plus.click();}finally{moveGuardPass=false;}return;}
+ // 떨어진 사람의 오른쪽 [+]는 끌어서 잇는 점선이라 눌러도 창이 안 뜸 → 메뉴에서는 배우자 등록 창을 바로 엽니다.
+ if(plus&&!plus.classList.contains('off')&&!looseSpouseAdd(plus)){moveGuardPass=true;try{plus.click();}finally{moveGuardPass=false;}return;}
  addRelative(act,id);
 });
 // ── 이 인물 중심으로 보기: 가계도에 그분 집안만 남깁니다 ──
@@ -5881,25 +5907,80 @@ function paintRelativeBanner(){
  relativePicker.refresh();
 }
 // 고를 사람은 그 관계에 맞는 세대(부모는 한 세대 위, 배우자는 같은 세대, 자녀는 한 세대 아래)를 앞에 둡니다.
+// 칸에 글자를 칠 때마다 다시 따지지 않도록, 족보·기준 인물·고른 어머니가 같으면 앞의 목록을 씁니다.
+let relativePoolKept=null;
 function relativePool(){
  if(!pendingRelative||!book)return [];
+ const k=relativePoolKept,r=pendingRelative;
+ if(k&&k.persons===book.persons&&k.relations===book.relations&&k.kind===r.kind&&k.anchor===r.anchor.id&&k.mate===r.mateId)return k.list;
+ const list=relativePoolMake();
+ relativePoolKept={persons:book.persons,relations:book.relations,kind:r.kind,anchor:r.anchor.id,mate:r.mateId,list};
+ return list;
+}
+function relativePoolMake(){
  const {kind,anchor}=pendingRelative;
  const fitting={parent:anchor.generation-1,spouse:anchor.generation,child:anchor.generation+1,sibling:anchor.generation}[kind];
- const others=book.persons.filter(p=>p.id!==anchor.id);
+ let others=book.persons.filter(p=>p.id!==anchor.id);
+ // 자녀·배우자로 고를 사람은 끊어져 있는 인물만: 부모가 없고 기준 인물(과 그 배우자)의 조상도 아닌 사람. 배우자는 배우자도 없어야 함
+ // (2026-12-25 사장님: 이미 이어진 사람을 자녀·배우자로 다시 이을 수 없어야 함). 떨어진 가지의 맨 윗사람은 자손과 함께 이어집니다.
+ if(kind==='child'||kind==='spouse'){
+  const ups=new Map(),mates=new Map();
+  for(const r of book.relations){
+   if(r.kind==='spouse')for(const [x,y] of [[r.source_id,r.target_id],[r.target_id,r.source_id]]){if(!mates.has(x))mates.set(x,[]);mates.get(x).push(y);}
+   else if(r.kind==='parent'){if(!ups.has(r.target_id))ups.set(r.target_id,[]);ups.get(r.target_id).push(r.source_id);}
+  }
+  const anchorMates=mates.get(anchor.id)||[];
+  const above=new Set(),queue=[anchor.id,...anchorMates];
+  while(queue.length){for(const up of ups.get(queue.shift())||[])if(!above.has(up)){above.add(up);queue.push(up);}}
+  const byId=new Map(book.persons.map(p=>[p.id,p]));
+  // 자손과 형제(같은 부모 아래): 배우자로 고르지 않습니다.
+  const blood=new Set(),down=[anchor.id],kidsOf=new Map();
+  for(const [kid,parents] of ups)for(const up of parents){if(!kidsOf.has(up))kidsOf.set(up,[]);kidsOf.get(up).push(kid);}
+  while(down.length){for(const kid of kidsOf.get(down.shift())||[])if(!blood.has(kid)){blood.add(kid);down.push(kid);}}
+  for(const up of ups.get(anchor.id)||[])for(const kid of kidsOf.get(up)||[])blood.add(kid);
+  others=others.filter(p=>{
+   if(above.has(p.id)||anchorMates.includes(p.id))return false;
+   if(kind==='child'&&ups.has(p.id))return false;
+   const mine=mates.get(p.id)||[];
+   // 배우자: 성별이 다르면 됩니다. 이미 배우자가 있어도 그 사람의 본처·후처(사위1·사위2)로 들어갑니다(2026-12-25 사장님).
+   // 자기 조상(위에서 뺌)·자손·형제와 이미 배우자인 사람은 뺍니다.
+   // 여자에게는 남자만, 남자에게는 여자만 보입니다. 성별 미상은 빼고, 기준 인물이 미상이면 남녀 모두.
+   if(kind==='spouse'){
+    if(!(anchor.gender==='여'?p.gender==='남':anchor.gender==='남'?p.gender==='여':p.gender!=='미상')||blood.has(p.id))return false;
+    // 여자는 남편이 없을 때만. 남자는 부인이 있어도 되지만(본처·후처), 이 집안 딸의 남편(사위)은 뺍니다.
+    return p.gender==='여'?!mine.length:!mine.some(m=>byId.get(m)&&clanChild(byId.get(m)));
+   }
+   // 자녀: 부모와 끊어진 사람. 부인·자녀가 있는 떨어진 가지의 맨 윗사람도 나옵니다(2026-12-25 사장님: 부모와 끊은 김지훈이
+   // 안 나옴). 그 배우자 쪽이 이어진 집안 사람이면(며느리·사위로 들어온 사람) 빼고, 부부가 함께 떨어져 있으면 남편만 둡니다.
+   if(!mine.length)return true;
+   if(mine.some(m=>ups.has(m)))return false;
+   return p.gender!=='여'||mine.every(m=>byId.get(m)?.gender==='여');
+  });
+ }
+ // 연결할 때와 같은 검사(relativePlan)를 목록에도 돌려, 골라도 막히는 사람은 처음부터 보이지 않게 합니다
+ // (2026-12-25 사장님: 고르고 나서야 오류가 나면 안 됨). 아주 큰 족보는 시간이 걸리므로 연결할 때만 검사합니다.
+ if(others.length*Math.max(1,book.relations.length)<4e7){
+  const me=book.persons.find(p=>p.id===anchor.id)||anchor,mateId=pendingRelative.mateId==='pick'?null:pendingRelative.mateId;
+  others=others.filter(p=>{try{relativePlan(kind,me,p,mateId);return true;}catch{return false;}});
+ }
  return [...others.filter(p=>p.generation===fitting),...others.filter(p=>p.generation!==fitting)];
 }
-const relativePicker=makePersonPicker($('#relativePickWrap .person-picker'),{pool:relativePool,mode:()=>dialogScriptMode});
+const relativePicker=makePersonPicker($('#relativePickWrap .person-picker'),{pool:relativePool,mode:()=>dialogScriptMode,onPick:p=>{dialogError();paintSpouseOrder(p.id);}});
+// 기존 인물을 고르는 동안 [저장]은 고른 사람으로 잇습니다. 숨은 새 인물 칸의 필수 검사에 걸리지 않게 보내기 전에 가로챕니다.
+$('#savePerson').addEventListener('click',event=>{if($('#relativePickWrap').hidden)return;event.preventDefault();$('#relativeLink').onclick();});
 // Registering someone new and picking someone already recorded are both offered
 // at once; a single toggle kept whichever one it was not showing out of sight.
 function setRelativeMode(pick){
  $('#relativePickWrap').hidden=!pick;
- $('#relativeLink').hidden=!pick;
+ // [이 인물로 연결] 단추는 두지 않고 아래 [저장]으로 잇습니다(2026-12-25 사장님: 단추는 저장·취소만).
+ $('#relativeLink').hidden=true;
  $('#personForm').querySelector('.form-grid').hidden=pick;
  $('#personNoteField').hidden=pick;
  $('#attachments').hidden=pick;
- $('#savePerson').hidden=pick;
+ $('#savePerson').hidden=false;
  $('#relativeNew').setAttribute('aria-pressed',String(!pick));
  $('#relativePickMode').setAttribute('aria-pressed',String(pick));
+ paintSpouseOrder(pick?Number($('#relativePick').value)||null:null);
 }
 $('#relativeNew').onclick=()=>setRelativeMode(false);
 $('#relativePickMode').onclick=()=>setRelativeMode(true);
@@ -5915,12 +5996,12 @@ function relativePlan(kind,me,other,mateId){
  if(kind==='child'||kind==='sibling'){
   let father,mother=null;
   if(kind==='child'){
-   father=childFather(me)||no(`${name(me)} — 자녀는 아버지 쪽에만 둡니다.`);
+   father=childFather(me)||no(`${name(me)} — 자녀는 아버지 쪽에만 연결 가능`);
    mother=me.gender==='여'?me:(mateId?book.persons.find(p=>p.id===mateId)||null:null);
   }else{
-   const ps=parentsOf(me);father=ps.find(lineFather)||no(`${name(me)} — 아버지가 없어 형제를 이을 수 없습니다.`);mother=ps.find(p=>p.id!==father.id)||null;
+   const ps=parentsOf(me);father=ps.find(lineFather)||no(`${name(me)} — 아버지 없음 · 형제자매 연결 불가`);mother=ps.find(p=>p.id!==father.id)||null;
   }
-  if(parentsOf(other).some(p=>p.id!==father.id&&p.id!==mother?.id))no(`${name(other)} — 이미 다른 부모가 있습니다.`);
+  if(parentsOf(other).some(p=>p.id!==father.id&&p.id!==mother?.id))no(`${name(other)} — 이미 다른 부모 있음`);
   edges.push([father,other]);if(mother)edges.push([mother,other]);
   align=[other,father.generation+1];
  }else if(kind==='parent'){
@@ -5929,38 +6010,41 @@ function relativePlan(kind,me,other,mateId){
   if(other.gender==='여'){
    if(other.id>0&&childFather(other)){father=childFather(other);mother=other;}
    else if(!parentsOf(other).length&&oldFather){father=oldFather;mother=other;if(other.id<0||!has(other,spousesOf(father.id)))spouse.push([father,other]);}
-   else if(other.id>0&&parentsOf(other).length)no(`${name(other)} — 자녀는 아버지 쪽에만 둡니다.`);
-   else no(`${name(other)} — 자녀는 아버지 쪽에만 둡니다. 아버지를 먼저 등록하십시오.`);
+   else if(other.id>0&&parentsOf(other).length)no(`${name(other)} — 자녀는 아버지 쪽에만 연결 가능`);
+   else no(`${name(other)} — 아버지 먼저 등록 필요`);
   }else{
-   if(other.id>0&&!lineFather(other))no(`${name(other)} — 자녀는 아버지 쪽에만 둡니다.`);
+   if(other.id>0&&!lineFather(other))no(`${name(other)} — 자녀는 아버지 쪽에만 연결 가능`);
    father=other;
    // 아버지만 고르면 어머니도 함께: 부인이 한 사람이면 그 사람, 여럿이면 가계도에서 어머니를 고르게 합니다.
    const wives=other.id>0?spousesOf(other.id):[];
-   if(wives.length>1&&!was.some(p=>has(p,wives)))no(`${name(other)} — 부인이 여럿입니다. 가계도에서 ${name(me)}의 왼쪽 [+]로 옮기십시오.`);
+   if(wives.length>1&&!was.some(p=>has(p,wives)))no(`${name(other)} — 부인 여럿 · 가계도에서 ${name(me)}의 왼쪽 [+]로 어머니 선택 필요`);
    mother=was.find(p=>has(p,wives))||wives[0]||null;
   }
-  if(oldFather&&oldFather.id!==father.id)no(`${name(me)} — 이미 아버지(${name(oldFather)})가 있습니다.`);
-  if(other.id>0&&has(father,pickMoving(me)))no(`${name(father)} — 자손은 부모로 고를 수 없습니다.`);
+  if(oldFather&&oldFather.id!==father.id)no(`${name(me)} — 이미 아버지(${name(oldFather)}) 있음`);
+  if(other.id>0&&has(father,pickMoving(me)))no(`${name(father)} — 자손은 부모로 선택 불가`);
   if(!was.some(p=>p.id===father.id))edges.push([father,me]);
   if(mother&&!was.some(p=>p.id===mother.id))edges.push([mother,me]);
-  if(was.length&&me.generation!==father.generation+1)no(`${name(me)} — 세대가 맞지 않습니다(아버지 ${father.generation}세대).`);
+  if(was.length&&me.generation!==father.generation+1)no(`${name(me)} — 세대 불일치 (아버지 ${father.generation}세대)`);
   align=[me,father.generation+1];
  }else if(kind==='spouse'){
   // 같은 성별(남·남, 여·여)은 배우자로 잇지 않습니다(2026-12-24 사장님).
-  if(sameSex(me,other))no(`${name(other)} — 같은 성별은 배우자로 둘 수 없습니다.`);
+  if(sameSex(me,other))no(`${name(other)} — 같은 성별은 배우자 불가`);
   else if(!parentsOf(other).length)align=[other,me.generation];
   else if(!parentsOf(me).length)align=[me,other.generation];
-  else if(me.generation!==other.generation)no(`${name(other)} — 세대가 맞지 않습니다(${name(me)} ${me.generation}세대, ${name(other)} ${other.generation}세대).`);
+  else if(me.generation!==other.generation)no(`${name(other)} — 세대 불일치 (${name(me)} ${me.generation}세대, ${name(other)} ${other.generation}세대)`);
   else align=null;
   spouse.push([me,other]);
  }
  return {edges,spouse,align};
 }
-function relativeChoicesOk(){
+// 골라야 할 것을 고르지 않고 [저장]하면 창을 닫지 않고, 있던 확인 창으로 알린 뒤 그 칸으로 돌아갑니다(2026-12-25 사장님:
+// 선택하지 않고 넘어가면 안 됨, 확인 창으로 안내).
+async function needChoice(text,field){await tell(text+' · 저장 안 됨');field?.focus();}
+async function relativeChoicesOk(){
  const r=pendingRelative;
  if(!r)return true;
- if(r.kind==='child'&&r.mateId==='pick'){dialogError('어머니 선택 필요 · 본처 또는 후처',$('#relativeMate'));return false;}
- if(r.kind==='spouse'&&!$('#relativeOrderWrap').hidden&&!r.order){dialogError(r.anchor.gender==='여'?'사위1·사위2 선택 필요':'본처·후처 선택 필요',$('#relativeOrder'));return false;}
+ if(r.kind==='child'&&r.mateId==='pick'){await needChoice('본처·후처 중 어머니를 아직 고르지 않음',$('#relativeMate'));return false;}
+ if(r.kind==='spouse'&&!$('#relativeOrderWrap').hidden&&!r.order){const host=book.persons.find(p=>p.id===r.orderHost)||r.anchor;await needChoice(host.gender==='여'?'첫째·둘째 남편을 아직 고르지 않음':'본처·후처를 아직 고르지 않음',$('#relativeOrder'));return false;}
  return true;
 }
 // 새 배우자의 혼인 순서: 본처면 새 사람이 1, 있던 배우자는 한 자리씩 뒤로. 후처면 있던 배우자 다음(가계도 점선 옮기기와 같음).
@@ -5975,17 +6059,17 @@ async function linkRelative(otherId){
  const {kind,anchor,mateId}=pendingRelative;
  if(!book.persons.some(p=>p.id===otherId))await refresh();
  const me=book.persons.find(p=>p.id===anchor.id)||anchor,other=book.persons.find(p=>p.id===otherId);
- if(!other)throw new Error('인물을 찾을 수 없습니다.');
+ if(!other)throw new Error('인물 없음');
  const {edges,spouse,align}=relativePlan(kind,me,other,mateId);
  // 세대를 먼저 맞춥니다(서버는 자녀가 부모보다 윗세대이면 받지 않습니다). 잇다가 막히면 되돌립니다.
  const [who,to]=align||[null,0],by=who?to-who.generation:0,group=by?pickMoving(who):[];
- if(group.some(p=>p.generation+by<1||p.generation+by>200))throw new Error('세대가 1~200을 벗어납니다.');
+ if(group.some(p=>p.generation+by<1||p.generation+by>200))throw new Error('세대 범위 초과 (1~200)');
  const regen=async back=>{for(const p of group)await api('/persons/'+p.id,'PUT',personPayload(p,{generation:p.generation+(back?0:by)}));};
  const made=[];
  try{
   if(by)await regen(false);
   for(const [a,b] of spouse)made.push((await api('/relations','POST',{source_id:a.id,target_id:b.id,kind:'spouse'})).id);
-  if(kind==='spouse'&&pendingRelative.order&&made.length)await placeNewSpouse(me.id,made[0],pendingRelative.order);
+  if(kind==='spouse'&&pendingRelative.order&&made.length)await placeNewSpouse(pendingRelative.orderHost??me.id,made[0],pendingRelative.order);
   for(const [a,b] of edges){
    try{made.push((await api('/relations','POST',{source_id:a.id,target_id:b.id,kind:'parent'})).id);}
    catch(err){if(!/이미 등록된 관계/.test(err.message))throw err;}
@@ -5999,11 +6083,13 @@ async function linkRelative(otherId){
 $('#relativeLink').onclick=async()=>{
  dialogError();
  const otherId=Number($('#relativePick').value);
- if(!otherId){dialogError('연결할 인물을 이름으로 찾아 고르십시오.',relativePicker.input);return;}
- if(!relativeChoicesOk())return;
+ if(!otherId){await needChoice('연결할 인물을 아직 고르지 않음',relativePicker.input);return;}
+ if(!await relativeChoicesOk())return;
  const {kind,anchor}=pendingRelative;
+ // 기존 인물에서 고른 사람만 목록 규칙으로 다시 봅니다(새로 등록한 사람은 성별 미상이어도 됨).
+ if((kind==='child'||kind==='spouse')&&!relativePool().some(p=>p.id===otherId)){await needChoice('목록에 없는 인물 · 다시 선택 필요',relativePicker.input);return;}
  try{
-  await busy($('#relativeLink'),'연결 중…',()=>linkRelative(otherId));
+  await busy($('#savePerson'),'저장 중…',()=>linkRelative(otherId));
   $('#personDialog').close();
   const also=await settleMarriage(kind,anchor.id,otherId);
   await refresh();
@@ -6026,7 +6112,7 @@ function editPerson(id){
  $('#fileInput').value='';
  pendingFile=null;
  paintPersonFiles(p?id:null);
- familyCuts=new Set();familyCutGroups=new Map();familyAdds=new Map();
+ familyCuts=new Set();familyCutGroups=new Map();familyAdds=new Map();familyOrder=new Map();
  paintPersonFamily(p?id:null);
  setPersonScriptFields(p||{bon_gwan:book.bon_gwan||'',note:''});
  paintDateBoxes(f);
@@ -6065,7 +6151,7 @@ async function deleteRelationLinks(links){
  }
 }
 // × 는 묻지 않고 그 칸에 줄만 긋고, 아래 [저장]을 누를 때 관계를 끊습니다. [취소]면 그대로입니다(2026-12-24 사장님).
-let familyCuts=new Set(),familyCutGroups=new Map(),familyAdds=new Map();
+let familyCuts=new Set(),familyCutGroups=new Map(),familyAdds=new Map(),familyOrder=new Map();
 function familyCutText(){
  const name=id=>book.persons.find(p=>p.id===id)?.korean_name||'';
  return book.relations.filter(r=>familyCuts.has(r.id)).map(r=>r.kind==='spouse'?`${name(r.source_id)}·${name(r.target_id)} 배우자`:`${name(r.source_id)} → ${name(r.target_id)}`).join(', ');
@@ -6100,7 +6186,7 @@ function paintPersonFamily(id){
  // 칸 안에서 한 번 더 묻습니다. 고르면 그 일을 하고, 취소하면 물음만 닫습니다.
  const confirmHere=(text,yes,act)=>{
   askBox.querySelector('p').textContent=text;
-  askBox.querySelector('[data-family-also]')?.remove();
+  askBox.querySelectorAll('[data-family-also]').forEach(x=>x.remove());
   const ok=askBox.querySelector('[data-family-yes]');ok.textContent=yes;ok.className='';ok.hidden=false;
   askBox.hidden=false;
   ok.onclick=run(async()=>{askBox.hidden=true;await act();});
@@ -6108,14 +6194,14 @@ function paintPersonFamily(id){
   setTimeout(()=>{askBox.scrollIntoView({block:'nearest'});askBox.querySelector('[data-family-no]').focus({preventScroll:true});},0);
  };
  const unsaved=()=>personState()!==personSnapshot;
- const leave=(text,act)=>unsaved()?confirmHere('저장하지 않은 내용이 있습니다.','확인',act):run(act)();
+ const leave=(text,act)=>unsaved()?confirmHere('저장 안 한 내용 있음','확인',act):run(act)();
  box.querySelectorAll('[data-family-open]').forEach(button=>button.onclick=()=>{
   const other=byId.get(Number(button.dataset.familyOpen));
   leave(other.korean_name+' 인물 창으로 이동',async()=>editPerson(other.id));
  });
  box.querySelectorAll('[data-family-cut]').forEach(button=>button.onclick=()=>{
   const r=book.relations.find(x=>x.id===Number(button.dataset.familyCut));if(!r)return;
-  if(familyCuts.has(r.id)){for(const x of familyCutGroups.get(r.id)||parentLinksWith(r))familyCuts.delete(x.id);familyCutGroups.delete(r.id);familyAdds.delete(r.id);paintPersonFamily(id);return;}
+  if(familyCuts.has(r.id)){for(const x of familyCutGroups.get(r.id)||parentLinksWith(r))familyCuts.delete(x.id);familyCutGroups.delete(r.id);familyAdds.delete(r.id);familyOrder.delete(r.id);paintPersonFamily(id);return;}
   const take=links=>{for(const x of links)familyCuts.add(x.id);familyCutGroups.set(r.id,links);paintPersonFamily(id);};
   if(r.kind!=='spouse')return take(parentLinksWith(r));
   // 배우자를 빼면 자녀는 늘 아버지(집안 남자) 쪽에 남고, 어머니만 바뀝니다. 남편에게 다른 부인이 있으면
@@ -6124,22 +6210,36 @@ function paintPersonFamily(id){
   const father=lineFather(a)&&a.gender!=='여'?a:lineFather(b)&&b.gender!=='여'?b:(a.gender==='여'?b:a),wife=father===a?b:a;
   const kidLinks=book.relations.filter(x=>x.kind==='parent'&&x.source_id===wife.id&&book.relations.some(y=>y.kind==='parent'&&y.source_id===father.id&&y.target_id===x.target_id));
   const kids=kidLinks.map(x=>byId.get(x.target_id)).filter(Boolean);
-  if(!kids.length)return take([r]);
-  const wives=inMarriageOrder(book.relations.filter(x=>x.kind==='spouse'&&(x.source_id===father.id||x.target_id===father.id)))
-   .map(x=>byId.get(x.source_id===father.id?x.target_id:x.source_id)).filter(Boolean);
+  const wifeLinks=inMarriageOrder(book.relations.filter(x=>x.kind==='spouse'&&(x.source_id===father.id||x.target_id===father.id)&&(x.id===r.id||!familyCuts.has(x.id))));
+  const wives=wifeLinks.map(x=>byId.get(x.source_id===father.id?x.target_id:x.source_id)).filter(Boolean);
   const others=wives.filter(w=>w.id!==wife.id);
-  if(!others.length)return take([r,...kidLinks]);
-  askBox.querySelector('p').textContent=`${kids.map(k=>k.korean_name).join('·')}의 어머니를 고르십시오.`;
-  askBox.querySelectorAll('[data-family-also]').forEach(x=>x.remove());
-  const yes=askBox.querySelector('[data-family-yes]');yes.hidden=true;
-  const choices=others.map(w=>{const btn=document.createElement('button');btn.type='button';btn.dataset.familyAlso='';btn.className='pick-choice';
-   btn.textContent=`${w.korean_name}(${wives.indexOf(w)?'후처':'본처'})`;
-   btn.onclick=()=>{askBox.hidden=true;yes.hidden=false;familyAdds.set(r.id,kids.map(k=>[w.id,k.id]));take([r,...kidLinks]);};
-   return btn;});
-  yes.after(...choices);
-  askBox.hidden=false;
-  askBox.querySelector('[data-family-no]').onclick=()=>{askBox.hidden=true;yes.hidden=false;};
-  setTimeout(()=>{askBox.scrollIntoView({block:'nearest'});choices[0].focus({preventScroll:true});},0);
+  // 본처를 끊고 후처가 둘 이상 남으면, 남은 후처 가운데 누가 본처가 될지도 묻습니다(2026-12-25 사장님: 무조건 첫째가 아님).
+  const bonCut=wives[0]?.id===wife.id&&others.length>=2;
+  const NTH=['첫째','둘째','셋째','넷째','다섯째','여섯째'];
+  const label=w=>bonCut?`${w.korean_name}(후처 ${NTH[others.indexOf(w)]||others.indexOf(w)+1})`:`${w.korean_name}(${wives.indexOf(w)?'후처':'본처'})`;
+  // 칸 안에서 하나를 고르게 합니다. 고르면 다음 일, [취소]면 물음만 닫고 아무것도 끊지 않습니다.
+  const yes=askBox.querySelector('[data-family-yes]');
+  const pickHere=(text,list,done)=>{
+   askBox.querySelector('p').textContent=text;
+   askBox.querySelectorAll('[data-family-also]').forEach(x=>x.remove());
+   yes.hidden=true;
+   const choices=list.map(w=>{const btn=document.createElement('button');btn.type='button';btn.dataset.familyAlso='';btn.className='pick-choice';
+    btn.textContent=label(w);btn.onclick=()=>{askBox.hidden=true;yes.hidden=false;done(w);};return btn;});
+   yes.after(...choices);
+   askBox.hidden=false;
+   askBox.querySelector('[data-family-no]').onclick=()=>{askBox.hidden=true;yes.hidden=false;};
+   setTimeout(()=>{askBox.scrollIntoView({block:'nearest'});choices[0].focus({preventScroll:true});},0);
+  };
+  const finish=(mother,bon)=>{
+   if(mother)familyAdds.set(r.id,kids.map(k=>[mother.id,k.id]));
+   // 남은 부인은 1, 2, 3…으로 다시 매깁니다. 새 본처를 골랐으면 그 사람이 1(남은 부인이 하나면 그 사람이 본처).
+   const rest=wifeLinks.filter(x=>x.id!==r.id),mine=bon&&rest.find(x=>x.source_id===bon.id||x.target_id===bon.id);
+   if(rest.length)familyOrder.set(r.id,(mine?[mine,...rest.filter(x=>x!==mine)]:rest).map(x=>x.id));
+   take(kids.length?[r,...kidLinks]:[r]);
+  };
+  const askBon=mother=>bonCut?pickHere('새 본처 선택',others,bon=>finish(mother,bon)):finish(mother,null);
+  if(kids.length&&others.length)pickHere(`${kids.map(k=>k.korean_name).join('·')}의 어머니 선택`,others,askBon);
+  else askBon(null);
  });
  // [이 분과 후손 인쇄]는 뺐습니다(2026-12-25 사장님): 오른쪽 클릭 [이 인물과 후손 보기] 뒤 가계도 화면 줄 [인쇄 / PDF]로 인쇄합니다.
  box.querySelector('[data-family-tree]').onclick=()=>leave('가계도로 이동',async()=>{
@@ -6166,19 +6266,25 @@ function treeNameDragMark(person){
 // What the form held when it opened, so an unsaved edit is not thrown away
 // silently when the relation window takes the form over.
 let personSnapshot='';
-function personState(){return JSON.stringify([formData($('#personForm')),[...familyCuts].sort(),[...familyAdds.entries()]]);}
+function personState(){return JSON.stringify([formData($('#personForm')),[...familyCuts].sort(),[...familyAdds.entries()],[...familyOrder.entries()]]);}
 let relativeAnchorId=null;
 async function openRelativeKinds(){
  const anchor=book.persons.find(p=>p.id===Number($('#personForm').elements.id.value));
  if(!anchor)return;
  if(personState()!==personSnapshot
-  &&!await ask('저장하지 않은 내용이 있습니다.','확인'))return;
+  &&!await ask('저장 안 한 내용 있음','확인'))return;
  relativeAnchorId=anchor.id;
  $('#relativeKindText').innerHTML=`<strong>${esc(displayName(anchor,dialogScriptMode).primary)}</strong> — 맺을 관계 선택`;
- const hasParents=parentsOfPerson(anchor.id).length>0;
- const sibling=$('#relativeKindList').querySelector('[data-kind="sibling"]');
- sibling.classList.toggle('off',!hasParents);
- sibling.title=hasParents?'형제자매 추가':'부모 등록 먼저';
+ // 오른쪽 클릭 메뉴와 같은 규칙: 막힌 관계는 흐리게 하고 아래 작은 글에 까닭. 형제자매는 메뉴처럼 뺍니다
+ // (부모 아래 [자녀 추가]와 같음, 2026-12-25 사장님).
+ for(const button of $('#relativeKindList').querySelectorAll('[data-kind]')){
+  const kind=button.dataset.kind,small=button.querySelector('small');
+  if(kind==='sibling'){button.hidden=true;continue;}
+  small.dataset.plain??=small.textContent;
+  const blocked=relativeBlock(anchor,kind);
+  button.classList.toggle('off',!!blocked);button.setAttribute('aria-disabled',String(!!blocked));
+  small.textContent=blocked||small.dataset.plain;
+ }
  $('#relativeKindNote').hidden=true;
  $('#relativeKindDialog').showModal();
 }
@@ -6188,12 +6294,7 @@ $('#relativeKindList').querySelectorAll('[data-kind]').forEach(button=>button.on
  const kind=button.dataset.kind;
  // The refusal is written inside this window; a notice on the page would sit
  // behind the dialog that is covering it.
- if(kind==='sibling'&&!parentsOfPerson(relativeAnchorId).length){
-  const note=$('#relativeKindNote');
-  note.textContent='형제자매는 공통 부모로 연결 — 부모 등록 먼저 필요';
-  note.hidden=false;
-  return;
- }
+ if(button.classList.contains('off'))return;
  $('#relativeKindDialog').close();
  addRelative(kind,relativeAnchorId);
 });
@@ -6448,7 +6549,7 @@ for(const button of document.querySelectorAll('[data-clear-date]')){
 }
 $('#personForm').elements.gender.onchange=paintGenderScript;
 $('#newPerson').onclick=()=>editPerson();$('#cancelPerson').onclick=()=>$('#personDialog').close();$('#closePersonDialog').onclick=()=>$('#personDialog').close();
-async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전을 불러오지 못했습니다.');return r.json();});hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}
+async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전 불러오기 실패');return r.json();});hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}
  // 訓, the word a character is taught by (天 하늘 천), per reading from the most
  // used character down (tools/build_hanjahun.py). Without it the picker still
  // works, as it did before, on readings alone.
@@ -6644,7 +6745,7 @@ $('#closeHanja').onclick=()=>{
 $('#convertHanja').onclick=async()=>{
  const form=$('#personForm'),name=form.elements.korean_name.value.trim();
  if(Array.from(name).filter(ch=>/[가-힣]/.test(ch)).length<2){
-  dialogError('한글 성명을 먼저 입력하세요.',form.elements.korean_name);return;
+  dialogError('한글명 입력 필요',form.elements.korean_name);return;
  }
  dialogError();
  // The picker writes into 한자명, so it reads the hangul name through a stand-in.
@@ -6670,7 +6771,7 @@ $('#noteHanja').onclick=async event=>{
  const span=Array.from(text.slice(start,end));
  const syllables=span.filter(ch=>/[가-힣]/.test(ch));
  if(!syllables.length){
-  dialogError('한자로 바꿀 글자를 마우스로 선택하거나, 낱말 바로 뒤에 커서를 두고 [한자 넣기]를 누르세요.',note);
+  dialogError('바꿀 글자 선택 필요 · 마우스로 선택 또는 낱말 바로 뒤에 커서',note);
   return;
  }
  dialogError();
@@ -6695,12 +6796,22 @@ document.querySelectorAll('[data-hanja-field]').forEach(button=>{
   const input=button.parentElement.querySelector('input');
   try{
    const note=await openHanjaPicker([input],button);
-   if(note)message('한글로 먼저 적어 주세요.','error');
+   if(note)message('한글 입력 필요','error');
   }catch(err){message(err.message,'error');}
  };
 });
 $('#personForm').oninput=event=>{if(event.target.name==='bon_gwan')paintReadingFor(event.target);};
 $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogError();
+ // 가족 칸의 물음(어머니 선택 등)에 답하지 않고 [저장]을 누르면 저장하지 않고 알립니다(2026-12-25 사장님: 고르지 않고 저장했더니
+ // "저장 완료"가 뜨고 관계는 그대로 남음).
+ const familyAsk=$('#personFamily .family-ask');
+ // 있던 확인 창으로 알리고, [확인]을 누르면 그 물음 자리로 돌아갑니다.
+ if(familyAsk&&!familyAsk.hidden){
+  const q=familyAsk.querySelector('p').textContent;
+  await tell((q.endsWith('의 어머니 선택')?'본처·후처 중 '+q.replace(/ 선택$/,'를 아직 고르지 않음'):q==='새 본처 선택'?'후처 중 새 본처를 아직 고르지 않음':'가족 칸 물음에 아직 답하지 않음')+' · 저장 안 됨');
+  familyAsk.scrollIntoView({block:'nearest'});familyAsk.querySelector('[data-family-also],[data-family-yes]:not([hidden])')?.focus({preventScroll:true});
+  return;
+ }
  const problem=dateProblem(name=>f.elements[name]);
  if(problem){
   dialogError(problem[1],problem[0]);
@@ -6715,7 +6826,7 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
  if(before&&before.korean_typed!==undefined&&data.korean_name===before.korean_name&&data.hanja_name===before.hanja_name){data.korean_name=before.korean_typed;data.hanja_name=before.hanja_typed;}
  const relative=pendingRelative;
  const who=f.elements.korean_name.value.trim();
- if(!id&&relative&&!relativeChoicesOk())return;
+ if(!id&&relative&&!await relativeChoicesOk())return;
  if(!id&&relative){try{relativePlan(relative.kind,book.persons.find(p=>p.id===relative.anchor.id)||relative.anchor,{...data,id:-1},relative.mateId);}catch(err){dialogError(err.message);return;}}
  // 세대를 바꾸면 배우자(혼인으로 들어온 사람)와 자손도 같은 만큼 함께 바뀝니다(2026-12-24 사장님).
  const shift=before?data.generation-before.generation:0;
@@ -6724,12 +6835,12 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
  if(shift){
   const fathers=parentsOfPerson(before.id),mates=spousesOf(before.id).filter(m=>parentsOfPerson(m.id).length);
   const fixed=fathers.length?[fathers[0],fathers[0].generation+1,'부모']:!fathers.length&&mates.length?[mates[0],mates[0].generation,'배우자']:null;
-  if(fixed&&data.generation!==fixed[1]){await tell(`${who} — ${fixed[2]}(${fixed[0].korean_name} ${fixed[0].generation}세대)가 있어 ${fixed[1]}세대만 됩니다.`);dialogError('',f.elements.generation);return;}
+  if(fixed&&data.generation!==fixed[1]){await tell(`${who} — ${fixed[2]}(${fixed[0].korean_name} ${fixed[0].generation}세대) 있음 · ${fixed[1]}세대만 가능`);dialogError('',f.elements.generation);return;}
  }
  const along=shift?pickMoving(before).filter(p=>p.id!==before.id):[];
- if(along.some(p=>p.generation+shift<1||p.generation+shift>200)){dialogError('함께 바뀌는 가족의 세대가 1~200을 벗어납니다.',f.elements.generation);return;}
+ if(along.some(p=>p.generation+shift<1||p.generation+shift>200)){dialogError('함께 옮길 가족 세대 범위 초과 (1~200)',f.elements.generation);return;}
  const question=relative
-  ?`${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 ${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록`
+  ?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록`
   :id?`${who} — 수정 내용 저장${along.length?`\n세대 함께 변경: ${along.slice(0,3).map(p=>p.korean_name).join('·')}${along.length>3?` 외 ${along.length-3}명`:''}`:''}${familyCuts.size?'\n관계 삭제: '+familyCutText():''}`
   :`${who} — ${data.generation}세대 인물로 신규 등록 · 인물 목록과 가계도에 반영`;
  const calOf=name=>calWord(f.elements[name].disabled?'':f.elements[name].value);
@@ -6739,14 +6850,18 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
  if(!id&&!await ask(dates?`${question}\n\n${dates}`:question,'저장'))return;
  try{const saved=await busy($('#savePerson'),'저장 중…',()=>api(id?'/persons/'+id:'/books/'+book.id+'/persons',id?'PUT':'POST',data));if(!id&&relative){pendingRelative=relative;await linkRelative(saved.id);pendingRelative=null;}
   for(const p of along)await api('/persons/'+p.id,'PUT',personPayload(p,{generation:p.generation+shift}));
-  if(id&&familyCuts.size){const adds=[...familyAdds.values()].flat();await deleteRelationLinks(book.relations.filter(r=>familyCuts.has(r.id)));
+  if(id&&familyCuts.size){const adds=[...familyAdds.values()].flat(),gone=new Set(familyCuts);await deleteRelationLinks(book.relations.filter(r=>familyCuts.has(r.id)));
    for(const [m,k] of adds)await api('/relations','POST',{source_id:m,target_id:k,kind:'parent'}).catch(err=>{if(!/이미 등록된 관계/.test(err.message))throw err;});
-   familyCuts=new Set();familyAdds=new Map();}
+   // 본처를 끊고 새 본처를 골랐으면 그 사람이 1, 나머지 후처는 있던 순서대로 2, 3…
+   for(const ids of familyOrder.values())for(const [i,rid] of ids.filter(x=>!gone.has(x)).entries())await api('/relations/'+rid,'PUT',{marriage_order:i+1});
+   familyCuts=new Set();familyAdds=new Map();familyOrder=new Map();}
   // A photo picked before the person existed goes up now they do.
   let fileNote='';
   if(!id&&pendingFile){try{await sendPersonFile(saved.id,pendingFile);fileNote=' · 첨부파일 저장';}catch(err){fileNote=` · 첨부파일은 올리지 못함(${err.message})`;}pendingFile=null;}
   $('#personDialog').close();
-  const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();(id||$('#marriageDialog').open?hint:message)((id?`${who} — 저장 완료`:relative?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록 완료${alsoTook}`:`${who} — 등록 완료 · 검색어 해제됨`)+fileNote);}catch(err){dialogError(err.message);}};
+  const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();
+  // 완료는 잠깐 안내만 띄웁니다. 확인 창으로 띄우면 저장 뒤에도 창이 하나 남아 닫아야 했습니다(2026-12-25 사장님).
+  hint((id?`${who} — 저장 완료`:relative?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록 완료${alsoTook}`:`${who} — 등록 완료 · 검색어 해제됨`)+fileNote);}catch(err){dialogError(err.message);}};
 $('#deletePerson').onclick=async()=>{if(!await ask(`${$('#personForm').elements.korean_name.value} — 연결된 관계와 첨부파일까지 모두 삭제 · 되돌릴 수 없음`,'삭제'))return;dialogError();try{await busy($('#deletePerson'),'삭제 중…',()=>api('/persons/'+$('#personForm').elements.id.value,'DELETE'));$('#personDialog').close();await refresh();message('삭제 완료');}catch(err){dialogError(err.message);}};
 // Photos and scanned records sit at the top of the window, beside the fields,
 // rather than under the buttons where nobody scrolled to them. Picking a file
@@ -6772,7 +6887,7 @@ $('#fileInput').onchange=async()=>{
  const file=$('#fileInput').files[0];
  $('#fileInput').value='';
  if(!file)return;
- if(file.size>5*1024*1024){dialogError('파일은 5MB 이하만 올릴 수 있습니다.');return;}
+ if(file.size>5*1024*1024){dialogError('5MB 이하 파일만 가능');return;}
  const id=Number($('#personForm').elements.id.value);
  if(!id){pendingFile=file;paintPersonFiles(null);return;}
  try{
@@ -6841,7 +6956,7 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
   list.innerHTML=found.length
    ?found.map(p=>`<li role="option" data-id="${p.id}" aria-selected="false">${line(p)}</li>`).join('')
     +(total>found.length?`<li class="picker-more">${total.toLocaleString('ko-KR')}명 중 ${found.length}명 · 더 좁혀 입력하십시오</li>`:'')
-   :'<li class="picker-more">맞는 사람 없음</li>';
+   :`<li class="picker-more">${all.length?'맞는 사람 없음':'연결할 수 있는 인물 없음'}</li>`;
   list.hidden=false;input.setAttribute('aria-expanded','true');paintActive();
  };
  const set=id=>{
@@ -6935,7 +7050,7 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
  // 본처·후처는 양자처럼 체크 하나로 정합니다. 체크하지 않으면 본처, 체크하면 후처이고,
  // 후처가 여럿이면 등록한 순서대로 섭니다. 예전에 둘째·셋째로 정한 기록은 후처로 읽힙니다.
  const detail=r=>r.kind==='spouse'
-  ?`<label class="relation-detail" title="첫 부인과 사별·이혼한 뒤 다시 혼인한 배우자이면 체크합니다. 족보책과 가계도에서 본처 다음 자리에 섭니다."><input type="checkbox" data-later="${r.id}"${(r.marriage_order||0)>=2?' checked':''}> 후처(재혼)</label>`
+  ?`<label class="relation-detail" title="첫 부인과 사별·이혼한 뒤 다시 혼인한 배우자이면 체크합니다. 족보책과 가계도에서 본처 다음 자리에 섭니다."><input type="checkbox" data-later="${r.id}"${(r.marriage_order||0)>=2?' checked':''}> 후처(둘째 이후 부인)</label>`
   :`<label class="relation-detail" title="친자식이 아니라 대를 잇기 위해 양자·양녀로 들인 경우에만 체크합니다. 체크하면 가계도와 족보책에 양자로 표시됩니다."><input type="checkbox" data-adopted="${r.id}"${r.adopted?' checked':''}> 양자·양녀(입양)</label>`;
  // 두 칸은 특별한 경우에만 쓰므로 평소에는 접어 두고, 정해 둔 것만 작은 표시로 보여 줍니다.
  // [자세히]를 누른 줄만 펼치며, 펼친 줄은 다시 그려도 펼친 채로 둡니다.
@@ -6950,7 +7065,7 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
   const open=openRelationRows.has(r.id)&&hasDetail(r);
   return `<div class="relation-row"><span>${esc(relationName(r.source_id))} ${r.kind==='parent'?'→ 자녀':'↔ 배우자'} ${esc(relationName(r.target_id))}${badge(r)}</span>`
    +(open?detail(r):'')
-   +`<span class="relation-actions">`+(hasDetail(r)?`<button type="button" class="secondary" data-relation-more="${r.id}" aria-expanded="${open}" title="${r.kind==='spouse'?'후처(재혼) 표시하기':'양자·양녀(입양) 표시하기'}">${open?'접기':'자세히'}</button>`:'')
+   +`<span class="relation-actions">`+(hasDetail(r)?`<button type="button" class="secondary" data-relation-more="${r.id}" aria-expanded="${open}" title="${r.kind==='spouse'?'후처 표시하기':'양자·양녀(입양) 표시하기'}">${open?'접기':'자세히'}</button>`:'')
    +`<button class="secondary" data-relation="${r.id}">관계 삭제</button></span></div>`;
  };
  const list=$('#relationList');
@@ -7068,7 +7183,7 @@ function renderLoose(){
   const note=(p.note||'').split('\n').filter(line=>line!==item.line).join('\n');
   const fields=['korean_name','hanja_name','bon_gwan','generation','gender','birth_date','death_date','birth_cal','death_cal'];
   await api('/persons/'+p.id,'PUT',{...Object.fromEntries(fields.map(f=>[f,p[f]])),note});
-  await refresh();message(`${p.korean_name} — 뺀 관계 표시를 지웠습니다.`);
+  await refresh();message(`${p.korean_name} — 뺀 관계 표시 삭제 완료`);
  }));
  const unhide=box.querySelector('[data-loose-unhide]');
  if(unhide)unhide.onclick=()=>{saveHiddenLoose(new Set());renderLoose();};
@@ -7518,7 +7633,7 @@ async function printInBrowser(){
  const odd=keep.filter(n=>n%2===1),even=keep.filter(n=>n%2===0);
  if(manualDuplexOn()&&(choice==='all'||choice==='some')&&odd.length&&even.length){
   await printKeptInBrowser(kind,all,odd);
-  const go=await ask('한쪽 면 인쇄 완료. 나온 종이를 순서 그대로 뒤집어 용지함에 넣은 뒤 [확인]을 누르십시오.','확인',true);
+  const go=await ask('앞면 인쇄 완료 · 나온 종이를 순서 그대로 뒤집어 용지함에 넣은 뒤 [확인]','확인',true);
   if(!go){printStatus('나머지 면 인쇄 취소');return;}
   await printKeptInBrowser(kind,all,even);
   return;
@@ -7608,7 +7723,7 @@ async function startPrint(target,pass=null){
    if(target==='pdf'){printStatus(`저장했습니다 · ${s.file}`,'done');$('#printShow').hidden=false;$('#printShow').onclick=()=>api(`/print/${job.id}/show`,'POST').catch(()=>{});}
    else printStatus(`프린터로 보냈습니다 · ${s.total}장${copies>1?` × ${copies}부`:''}`,'done');
    if(target==='printer'&&pass?.next){
-    const go=await ask('한쪽 면 인쇄 완료. 나온 종이를 순서 그대로 뒤집어 용지함에 넣은 뒤 [확인]을 누르십시오.','확인',true);
+    const go=await ask('앞면 인쇄 완료 · 나온 종이를 순서 그대로 뒤집어 용지함에 넣은 뒤 [확인]','확인',true);
     if(go)startPrint(target,{pages:pass.next,next:''});
     else printStatus('나머지 면 인쇄 취소','done');
    }
@@ -8284,7 +8399,7 @@ async function treePrintBuild(){
  let sheets;
  try{sheets=await treePrintGoing;}finally{treePrintGoing=null;}
  if(!current())return;
- if(!sheets.length){closePrintLayer();message('인쇄할 인물이 없습니다.','error');return;}
+ if(!sheets.length){closePrintLayer();message('인쇄할 인물 없음','error');return;}
  // 미리 세운 장은 그대로 두고 남은 장만 붙입니다. 이미 그린 장은 머리의 `… / 전체`를 고쳐 다시 그립니다.
  if(treeSheetsHeld===sheets&&document.querySelector('.tree-print-pages')){
   treeSheetsGrow(sheets);
@@ -8415,7 +8530,7 @@ function download(path){const a=document.createElement('a');a.href='/api'+path;a
 $('#exportOpen').onclick=run(async()=>{
  if(!await leaveSiblings(false,'저장하지 않은 형제 순서가 있습니다. 저장하고 계속할까요?'))return;
  const all=await api('/books');
- if(!all.length){message('내보낼 족보가 없습니다. 먼저 족보를 만들어 주십시오.','error');return;}
+ if(!all.length){message('내보낼 족보 없음','error');return;}
  $('#exportBook').innerHTML=all.map(b=>`<option value="${b.id}">${esc(headScriptText(b.title))} · ${b.people}명</option>`).join('');
  if(book)$('#exportBook').value=String(book.id);
  $('#exportDialog').showModal();
@@ -8439,7 +8554,7 @@ document.querySelectorAll('[data-export]').forEach(button=>button.onclick=async(
   a.href=url;a.download=named?decodeURIComponent(named[1]):'';document.body.append(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
   $('#exportDialog').close();
-  message(`「${title}」을(를) ${kind}로 내려받았습니다.`);
+  message(`「${title}」 ${kind} 내려받기 완료`);
  }catch(err){$('#exportDialog').close();message(err.message,'error');}
  finally{parts.forEach(el=>el.disabled=false);note.classList.remove('export-working');note.textContent=EXPORT_NOTE;}
 });
@@ -8558,7 +8673,7 @@ async function paintImport(f){
  $('#importTarget').value=importPlan?String(importPlan.id):'';
  $('#importPreview').hidden=false;
  paintImportMode();
- if(f.errors.length)importError('고칠 곳이 있어 저장할 수 없습니다. 아래에 적힌 줄을 파일에서 고친 뒤 다시 골라 주십시오.');
+ if(f.errors.length)importError('고칠 줄 있음 · 아래 줄을 파일에서 고친 뒤 다시 선택');
 }
 function importMode(){return document.querySelector('[name="importMode"]:checked')?.value==='merge'?'merge':'new';}
 // 반영이면 반영할 족보와 바뀌는 내용을, 새 족보면 족보명과 가계도 미리보기를 보여 줍니다.
@@ -8635,28 +8750,28 @@ function importPlanHTML(plan,title){
  return html;
 }
 $('#importSave').onclick=run(async()=>{
- if(!importFamily)return;
+ if(!importFamily){await needChoice('불러올 파일을 아직 고르지 않음',$('#importFile'));return;}
  importError('');
  if(importMode()==='merge'){
-  if(!importPlan){importError('반영할 족보를 골라 주십시오.');return;}
+  if(!importPlan){await needChoice('반영할 족보를 아직 고르지 않음');return;}
   const target=importPlan;
   let r;
-  try{r=await importBusy('반영 중…','족보에 반영하는 중입니다. 인물이 많으면 몇 분 걸립니다.',()=>api(`/books/${target.id}/merge`,'POST',importBody()));}
+  try{r=await importBusy('반영 중…','족보에 반영 중 · 인물이 많으면 몇 분 걸림',()=>api(`/books/${target.id}/merge`,'POST',importBody()));}
   catch(err){if(!err.quiet)importError(err.message);return;}
   $('#importDialog').close();
   await loadBooks(target.id);
-  const done=[r.added?`${r.added}명을 추가했고`:'',r.changed?`${r.changed}명의 기록을 고쳤고`:'',r.erased?`${r.erased}건을 지웠고`:''].filter(Boolean);
-  message(`「${headScriptText(target.title)}」에 반영했습니다. ${done.length?done.join(' ').replace(/고$/,'습니다.'):'바뀐 내용은 없습니다.'} 반영 전의 족보는 백업(${r.backup})에 있습니다.`);
+  const done=[r.added?`추가 ${r.added}명`:'',r.changed?`수정 ${r.changed}명`:'',r.erased?`삭제 ${r.erased}건`:''].filter(Boolean);
+  message(`「${headScriptText(target.title)}」 반영 완료 · ${done.length?done.join(' · '):'바뀐 내용 없음'}\n반영 전 족보 백업: ${r.backup}`);
   return;
  }
  const title=$('#importTitle').value.trim();
- if(!title){importError('족보명을 적어 주십시오.');$('#importTitle').focus();return;}
+ if(!title){importError('족보명 입력 필요');$('#importTitle').focus();return;}
  let r;
  try{r=await importBusy('저장 중…','새 족보로 저장하는 중입니다. 인물이 많으면 몇 분 걸립니다(30만 명은 2분 반쯤).',()=>api('/books/import','POST',importBody({book:{...importFamily.book,title}})));}
  catch(err){if(!err.quiet)importError(err.message);return;}
  $('#importDialog').close();
  await loadBooks(r.id);
- message(`새 족보로 불러왔습니다. 인물은 ${r.people}명입니다.`);
+ message(`새 족보 불러오기 완료 · 인물 ${r.people}명`);
 });
 // Kept so that printing (printPrepare) starts only once the app has opened its
 // own book: else the opening drew over the sheets just made.
@@ -9015,7 +9130,7 @@ for(const kind of ['pointerup','pointercancel'])$('#scanFrame').addEventListener
 $('#scanUpload').onclick=async()=>{
  scanError();
  const file=$('#scanFile').files[0];
- if(!file){scanError('파일 선택 필요',$('#scanFile'));return;}
+ if(!file){await needChoice('올릴 파일을 아직 고르지 않음',$('#scanFile'));return;}
  if(file.size>20*1024*1024){scanError('20MB 초과 — 올릴 수 없음',$('#scanFile'));return;}
  const data=new FormData();
  data.append('file',file);
@@ -9299,11 +9414,11 @@ $('#scanReadClaude').onclick=async()=>{
  scanError();
  let status;
  try{status=await api('/claude');}catch(err){scanError(err.message);return;}
- if(!status.available){scanError('Claude 판독 꾸러미 미설치 — start.bat을 다시 실행해 주세요');return;}
+ if(!status.available){scanError('Claude 판독 꾸러미 미설치 · start.bat 다시 실행 필요');return;}
  if(!status.configured){
   $('#claudeKeyBox').hidden=false;
   $('#claudeKey').focus();
-  scanError('Claude API 키 입력 필요 — 한 번만 넣으면 됩니다');
+  scanError('Claude API 키 입력 필요 · 한 번만 입력');
   return;
  }
  await readScan('claude',$('#scanReadClaude'),'Claude 판독 중… (1~3분)');
@@ -9317,7 +9432,7 @@ $('#claudeKeySave').onclick=async()=>{
  }catch(err){scanError(err.message,$('#claudeKey'));return;}
  $('#claudeKey').value='';
  $('#claudeKeyBox').hidden=true;
- message('Claude API 키 저장 완료 — [Claude로 판독]을 다시 누르세요');
+ message('Claude API 키 저장 완료 · [Claude로 판독] 다시 누르기');
 };
 // Reading a page takes half a minute or more; the dialog says so, counts the
 // seconds and keeps a bar moving, so the wait is not taken for a hang.
@@ -9428,6 +9543,9 @@ async function settleMarriage(kind,anchorId,spouseId){
   }
   return taken?` 자녀 ${taken}명도 두 분의 자녀로 함께 기록`:'';
  }
+ // 고를 자녀가 없으면 창을 띄우지 않습니다(2026-12-25 사장님: 배우자 등록 뒤 빈 자녀 선택 창이 뜸).
+ // 나중에 자녀를 더할 때 [자녀 추가]가 어머니를 묻습니다.
+ if(!childrenOf(anchorId).length)return '';
  openMarriageDialog(anchorId,spouseId);
  return '';
 }
@@ -9442,8 +9560,10 @@ function openMarriageDialog(anchorId,spouseId){
  // "이 혼인" 같은 말 대신 사람 이름과 어머니·아버지로 적습니다(2026-12-25 사장님).
  const {mine,theirs}=marriageRoles(anchor);
  $('#marriageHeading').textContent=`${displayName(spouse,dialogScriptMode).primary}의 자녀 선택`;
- $('#marriageText').innerHTML=`<strong>${name(anchor)}</strong>의 배우자 ${marriageState.mates.length}명 · 자녀마다 ${theirs} 기록 필요 — <strong>${name(spouse)}</strong>의 자녀 선택`;
- $('#marriageNote').textContent=`옮기기 — 선택한 자녀의 ${theirs}: 전 ${theirs} → ${displayName(spouse,dialogScriptMode).primary} · ${mine} ${displayName(anchor,dialogScriptMode).primary} 그대로`;
+ // 한 줄 물음 + 목록 + 바뀌는 것 한 줄(채운 칸)만 둡니다(2026-12-25 사장님: 글이 한눈에 안 들어옴).
+ $('#marriageText').innerHTML=`<strong>${name(anchor)}</strong>의 자녀 중 <strong>${name(spouse)}</strong>의 자녀 선택`;
+ // 바뀌는 것을 따로 풀어 쓴 줄은 두지 않습니다(2026-12-25 사장님: 뜻을 알 수 없는 글). 물음 한 줄이면 됩니다.
+ $('#marriageNote').hidden=true;
  const children=childrenOf(anchorId);
  $('#marriageChildren').innerHTML=children.length?children.map(child=>{
   const others=otherParentsOf(child.id,anchorId).filter(p=>p.id!==spouseId);
@@ -9453,7 +9573,6 @@ function openMarriageDialog(anchorId,spouseId){
    +`<span><strong>${name(child)}</strong> · ${child.generation}세대</span>`
    +`<em>${where}</em></label>`;
  }).join(''):'<p class="muted">기준 인물에게 기록된 자녀 없음</p>';
- $('#marriageMove').disabled=!children.length;
  if(!$('#marriageDialog').open)$('#marriageDialog').showModal();
 }
 $('#closeMarriage').onclick=()=>$('#marriageDialog').close();
@@ -9470,7 +9589,8 @@ $('#marriageNew').onclick=()=>{
 };
 $('#marriageMove').onclick=async()=>{
  const picked=[...document.querySelectorAll('#marriageChildren input:checked')].map(box=>Number(box.value));
- if(!picked.length){hint('옮길 자녀 선택 필요');return;}
+ // 아무도 고르지 않고 [확인]이면 닫지 않고 확인 창으로 알립니다. 옮길 자녀가 없으면 [취소](2026-12-25 사장님).
+ if(!picked.length){await needChoice('자녀를 아직 고르지 않음',document.querySelector('#marriageChildren input'));return;}
  const {anchorId,spouseId,mates}=marriageState;
  const names=picked.map(id=>displayName(book.persons.find(p=>p.id===id),dialogScriptMode).primary).join(', ');
  const spouse=displayName(book.persons.find(p=>p.id===spouseId),dialogScriptMode).primary;
@@ -9478,7 +9598,7 @@ $('#marriageMove').onclick=async()=>{
  // 창 위에 창이 겹치지 않게 바로 옮깁니다(2026-12-25 사장님: 창은 하나씩).
  const {theirs}=marriageRoles(book.persons.find(p=>p.id===anchorId));
  try{
-  await busy($('#marriageMove'),'옮기는 중…',async()=>{
+  await busy($('#marriageMove'),'저장 중…',async()=>{
    for(const childId of picked){
     // Only the anchor's other marriages are let go of; a parent recorded outside
     // them is nothing to do with this choice.

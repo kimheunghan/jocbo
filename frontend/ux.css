@@ -1941,7 +1941,7 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 }
 
 #relativeKindDialog {
-  width: min(420px, 94vw);
+  width: min(520px, 94vw);
 }
 
 #relativeKindText {
@@ -1951,9 +1951,13 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 
 .relative-kinds {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, 1fr);
   gap: 10px;
   margin-bottom: 14px;
+}
+
+.relative-kinds button[hidden] {
+  display: none;
 }
 
 .relative-kinds button {
@@ -1981,14 +1985,22 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
   border-color: var(--green);
 }
 
-/* A sibling needs a parent to share, so that choice says so before it is taken. */
+/* 막힌 관계(메뉴와 같은 규칙)는 흐리게, 아래 작은 글에 까닭. */
 .relative-kinds button.off {
-  border-style: dashed;
+  cursor: not-allowed;
+  background: var(--paper);
 }
 
-.relative-kinds button.off strong,
-.relative-kinds button.off small {
+.relative-kinds button.off:hover {
+  border-color: var(--line);
+}
+
+.relative-kinds button.off strong {
   color: var(--ink-faint);
+}
+
+.relative-kinds button.off small {
+  color: var(--ink-soft);
 }
 
 #relativeKindNote {
@@ -2688,9 +2700,32 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 }
 
 #marriageText {
-  margin: 0 0 14px;
-  font-size: 13px;
-  line-height: 1.7;
+  margin: 0 0 12px;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+/* 무엇이 바뀌는지: 채운 바탕에 진한 글씨 한 줄. */
+#marriageNote {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+#marriageNote b {
+  font-weight: 400;
+}
+
+#marriageNote span {
+  color: var(--ink-soft);
 }
 
 .marriage-children {
@@ -2706,10 +2741,12 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
   align-items: center;
   gap: 10px;
   margin: 0;
-  padding: 9px 12px;
+  padding: 11px 12px;
   border-bottom: 1px solid var(--line-soft);
-  font-size: 13px;
+  color: var(--ink);
+  font-size: 15px;
   font-weight: 400;
+  cursor: pointer;
 }
 
 .marriage-child:last-child {
@@ -2731,8 +2768,8 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 /* Which marriage it is under now, so a move is a known change. */
 .marriage-child em {
   flex: none;
-  color: var(--ink-faint);
-  font-size: 11.5px;
+  color: var(--ink-soft);
+  font-size: 13px;
   font-style: normal;
 }
 
@@ -4768,3 +4805,12 @@ body.print-preview .book-making-bar {
   line-height: 1.5;
   word-break: keep-all;
 }
+
+/* 후손 보기·관계 인물 보기의 인쇄 단추: 흰 단추·남색 단추와 다른 청록 바탕(2026-12-25 사장님) */
+.zoom-bar button.zoom-print-focus {
+  background: #17695a;
+  border: 1px solid #17695a;
+  color: #fff;
+  font-weight: 700;
+}
+.zoom-bar button.zoom-print-focus:hover { background: #0f5246; border-color: #0f5246; }
