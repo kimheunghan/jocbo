@@ -191,6 +191,36 @@
     .price small { display: block; margin-top: 4px; }
     .plan { padding: 24px 20px; }
   }
+
+  /* 꾸밈(2026-12-25): 첫 화면 빛, 새 기능 띠, 기능 번호와 체크 표시 */
+  .hero { background: radial-gradient(900px 480px at 85% 10%, #2a4580 0%, transparent 60%), radial-gradient(700px 400px at 0% 100%, #1c3466 0%, transparent 60%), linear-gradient(180deg, var(--navy) 0%, var(--navy-deep) 100%); }
+  .hero .chips { display: flex; flex-wrap: wrap; gap: 10px; margin: 0 0 22px; padding: 0; list-style: none; }
+  .hero .chips li { padding: 6px 14px; border-radius: 999px; background: #ffffff12; border: 1px solid #ffffff26; color: #e6ebf5; font-size: 14px; }
+  .hero .chips li::before { content: "✓"; margin-right: 6px; color: var(--gold); font-weight: 900; }
+  .hero .shot { box-shadow: 0 -10px 60px #d8bf8533, 0 -4px 30px #0008; }
+  .spot { background: linear-gradient(180deg, #fff 0%, var(--paper-raised) 100%); border-bottom: 1px solid var(--line); text-align: center; padding: 96px 0; }
+  .spot .pill { display: inline-block; margin: 0 0 16px; padding: 5px 16px; border-radius: 999px; background: var(--seal); color: #fff; font-size: 13px; font-weight: 700; letter-spacing: .04em; }
+  .spot h2 { font-size: clamp(28px, 4vw, 42px); margin-bottom: 12px; }
+  .spot .sub { margin: 0 auto 40px; font-size: 18px; }
+  .spot .big { max-width: 1000px; margin: 0 auto; padding: 18px; border-radius: 22px; background: linear-gradient(135deg, #e9dcc0, #f6efe1 50%, #dfe6f3); box-shadow: 0 30px 70px #13254a2e; }
+  .spot .big img { border-radius: 12px; border: 1px solid var(--line); }
+  .spot .points { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 28px; margin: 34px 0 0; padding: 0; list-style: none; color: var(--navy); font-weight: 700; }
+  .spot .points li::before { content: "✓"; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; background: var(--navy); color: var(--gold); font-size: 12px; }
+  #features .head { text-align: center; }
+  #features .head .sub { margin-left: auto; margin-right: auto; margin-bottom: 72px; }
+  #features .wrap { counter-reset: feat; }
+  .feature { gap: 64px; margin-bottom: 110px; }
+  .feature .text::before { counter-increment: feat; content: counter(feat, decimal-leading-zero); display: block; margin-bottom: 6px;
+                           font-family: "Noto Serif KR", serif; font-size: 44px; font-weight: 900; line-height: 1; color: var(--gold); opacity: .8; }
+  .feature h3 { font-size: 28px; margin-bottom: 12px; }
+  .feature p { font-size: 17px; margin-bottom: 18px; }
+  .feature ul { list-style: none; padding: 0; }
+  .feature li { position: relative; padding: 4px 0 4px 32px; }
+  .feature li::before { content: "✓"; position: absolute; left: 0; top: 7px; display: grid; place-items: center; width: 22px; height: 22px;
+                        border-radius: 50%; background: #13254a14; color: var(--navy); font-size: 12px; font-weight: 900; }
+  .feature .pic:not(.phone) { padding: 14px; background: linear-gradient(135deg, #e9dcc0, #fdfaf3 55%, #dfe6f3); border: 0; border-radius: 20px; box-shadow: 0 24px 56px #13254a26; }
+  .feature .pic:not(.phone) img { border-radius: 10px; border: 1px solid var(--line); }
+  @media (max-width: 860px) { .feature { gap: 22px; margin-bottom: 64px; } .spot { padding: 64px 0; } }
 </style>
 </head>
 <body>
@@ -208,6 +238,7 @@
     <p class="tagline">흩어진 집안의 기록을 한곳에, 영원히.</p>
     <h1>족보 정리와 가계도 만들기를<br><em>한 번에.</em></h1>
     <p class="lead">족보 사진을 올리면 한자 이름·세대·생몰일을 판독해 입력하고, 가계도와 세로쓰기 족보책을 자동으로 만듭니다. 가족에게는 링크 하나로 공유합니다.</p>
+    <ul class="chips"><li>족보 사진 판독</li><li>가계도 자동 생성</li><li>세로쓰기 족보책</li><li>링크 하나로 공유</li></ul>
     <div class="actions" id="download">
       <a class="btn btn-primary" href="#" data-store>Microsoft Store에서 무료로 받기</a>
       <a class="btn btn-outline" href="#" data-buy>정식판 구매하기 ₩32,000</a>
@@ -217,6 +248,16 @@
     <img class="shot" src="/img/tree.jpg" alt="가계도 보기 화면 — 세대별로 부부와 자녀가 이어진 가계도">
   </div>
 </div>
+
+<section class="spot" id="new">
+  <div class="wrap">
+    <p class="pill">NEW · 12.10 업데이트</p>
+    <h2>가족 관계, 마우스로 바로잡기</h2>
+    <p class="sub">카드의 <b>+</b>를 끌어 가족을 다시 잇고, <b>1·2·3</b> 번호로 몇 번째 자녀인지 정합니다.</p>
+    <div class="big"><img src="/img/rel-move-slots.jpg" alt="김민재를 김태호에게 연결할 때 자녀 사이에 1·2·3 번호가 표시된 가계도 화면" loading="lazy"></div>
+    <ul class="points"><li>배우자·자손까지 함께 이동</li><li>본처·후처 중 어머니 선택</li><li>족보책에 그대로 반영</li></ul>
+  </div>
+</section>
 
 <section class="video-section" id="video">
   <div class="wrap">
@@ -233,9 +274,11 @@
 
 <section id="features">
   <div class="wrap">
+    <div class="head">
     <p class="eyebrow">FEATURES</p>
     <h2>족보 정리, 이 프로그램 하나로 충분합니다</h2>
     <p class="sub">사진 판독부터 가계도, 족보책 인쇄, 가족 공유까지 한 프로그램에서 처리합니다.</p>
+    </div>
 
     <div class="feature">
       <div class="text">
@@ -246,14 +289,6 @@
       <div class="pic"><img src="/img/scan.jpg" alt="족보 이미지 판독 화면" loading="lazy"></div>
     </div>
 
-    <div class="feature">
-      <div class="text">
-        <h3>가족 관계, 마우스로 바로잡기 <span class="new-badge">NEW</span></h3>
-        <p>카드의 <b>+</b>를 끌어 가족을 다시 잇고, <b>1·2·3</b> 번호로 몇 번째 자녀인지 정합니다.</p>
-        <ul><li>배우자·자손까지 가족 전체 이동, 세대 자동 변경</li><li>본처·후처 중 어머니 선택</li><li>수정한 관계는 족보책에 그대로 반영</li></ul>
-      </div>
-      <div class="pic"><img src="/img/rel-move-slots.jpg" alt="김민재를 김태호에게 연결할 때 자녀 사이에 1·2·3 번호가 표시된 가계도 화면" loading="lazy"></div>
-    </div>
 
     <div class="feature">
       <div class="text">
@@ -275,7 +310,7 @@
 
     <div class="feature">
       <div class="text">
-        <h3>엑셀·GEDCOM으로 불러오기와 내보내기</h3>
+        <h3>엑셀·GEDCOM 주고받기</h3>
         <p>세대별 열에 이름을 적는 익숙한 엑셀 양식으로 족보를 작성하고 불러옵니다.</p>
         <ul><li>작성 예시와 안내가 든 엑셀 양식</li><li>엑셀에서 고친 내용 반영, 반영 전 자동 백업</li><li>Gramps·MyHeritage·Ancestry와 GEDCOM 주고받기</li></ul>
       </div>
