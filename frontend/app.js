@@ -9451,6 +9451,9 @@ async function settleMarriage(kind,anchorId,spouseId){
   }
   return taken?` 자녀 ${taken}명도 두 분의 자녀로 함께 기록`:'';
  }
+ // 고를 자녀가 없으면 창을 띄우지 않습니다(2026-12-25 사장님: 배우자 등록 뒤 빈 자녀 선택 창이 뜸).
+ // 나중에 자녀를 더할 때 [자녀 추가]가 어머니를 묻습니다.
+ if(!childrenOf(anchorId).length)return '';
  openMarriageDialog(anchorId,spouseId);
  return '';
 }
@@ -9465,8 +9468,9 @@ function openMarriageDialog(anchorId,spouseId){
  // "이 혼인" 같은 말 대신 사람 이름과 어머니·아버지로 적습니다(2026-12-25 사장님).
  const {mine,theirs}=marriageRoles(anchor);
  $('#marriageHeading').textContent=`${displayName(spouse,dialogScriptMode).primary}의 자녀 선택`;
- $('#marriageText').innerHTML=`<strong>${name(anchor)}</strong>의 배우자 ${marriageState.mates.length}명 · 자녀마다 ${theirs} 기록 필요 — <strong>${name(spouse)}</strong>의 자녀 선택`;
- $('#marriageNote').textContent=`옮기기 — 선택한 자녀의 ${theirs}: 전 ${theirs} → ${displayName(spouse,dialogScriptMode).primary} · ${mine} ${displayName(anchor,dialogScriptMode).primary} 그대로`;
+ // 한 줄 물음 + 목록 + 바뀌는 것 한 줄(채운 칸)만 둡니다(2026-12-25 사장님: 글이 한눈에 안 들어옴).
+ $('#marriageText').innerHTML=`<strong>${name(anchor)}</strong>의 자녀 중 <strong>${name(spouse)}</strong>의 자녀 선택`;
+ $('#marriageNote').innerHTML=`<b>선택한 자녀의 ${theirs} → <strong>${name(spouse)}</strong></b><span>${mine} ${name(anchor)} 그대로</span>`;
  const children=childrenOf(anchorId);
  $('#marriageChildren').innerHTML=children.length?children.map(child=>{
   const others=otherParentsOf(child.id,anchorId).filter(p=>p.id!==spouseId);

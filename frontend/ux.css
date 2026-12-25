@@ -2700,9 +2700,32 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 }
 
 #marriageText {
-  margin: 0 0 14px;
-  font-size: 13px;
-  line-height: 1.7;
+  margin: 0 0 12px;
+  color: var(--ink);
+  font-size: 16px;
+  line-height: 1.6;
+}
+
+/* 무엇이 바뀌는지: 채운 바탕에 진한 글씨 한 줄. */
+#marriageNote {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0 0 16px;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+}
+
+#marriageNote b {
+  font-weight: 400;
+}
+
+#marriageNote span {
+  color: var(--ink-soft);
 }
 
 .marriage-children {
@@ -2718,10 +2741,12 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
   align-items: center;
   gap: 10px;
   margin: 0;
-  padding: 9px 12px;
+  padding: 11px 12px;
   border-bottom: 1px solid var(--line-soft);
-  font-size: 13px;
+  color: var(--ink);
+  font-size: 15px;
   font-weight: 400;
+  cursor: pointer;
 }
 
 .marriage-child:last-child {
@@ -2743,8 +2768,8 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 /* Which marriage it is under now, so a move is a known change. */
 .marriage-child em {
   flex: none;
-  color: var(--ink-faint);
-  font-size: 11.5px;
+  color: var(--ink-soft);
+  font-size: 13px;
   font-style: normal;
 }
 
