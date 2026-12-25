@@ -5920,16 +5920,19 @@ function relativePool(){
  }
  return [...others.filter(p=>p.generation===fitting),...others.filter(p=>p.generation!==fitting)];
 }
-const relativePicker=makePersonPicker($('#relativePickWrap .person-picker'),{pool:relativePool,mode:()=>dialogScriptMode});
+const relativePicker=makePersonPicker($('#relativePickWrap .person-picker'),{pool:relativePool,mode:()=>dialogScriptMode,onPick:()=>dialogError()});
+// 기존 인물을 고르는 동안 [저장]은 고른 사람으로 잇습니다. 숨은 새 인물 칸의 필수 검사에 걸리지 않게 보내기 전에 가로챕니다.
+$('#savePerson').addEventListener('click',event=>{if($('#relativePickWrap').hidden)return;event.preventDefault();$('#relativeLink').onclick();});
 // Registering someone new and picking someone already recorded are both offered
 // at once; a single toggle kept whichever one it was not showing out of sight.
 function setRelativeMode(pick){
  $('#relativePickWrap').hidden=!pick;
- $('#relativeLink').hidden=!pick;
+ // [이 인물로 연결] 단추는 두지 않고 아래 [저장]으로 잇습니다(2026-12-25 사장님: 단추는 저장·취소만).
+ $('#relativeLink').hidden=true;
  $('#personForm').querySelector('.form-grid').hidden=pick;
  $('#personNoteField').hidden=pick;
  $('#attachments').hidden=pick;
- $('#savePerson').hidden=pick;
+ $('#savePerson').hidden=false;
  $('#relativeNew').setAttribute('aria-pressed',String(!pick));
  $('#relativePickMode').setAttribute('aria-pressed',String(pick));
 }
@@ -6036,7 +6039,7 @@ $('#relativeLink').onclick=async()=>{
  if(!relativeChoicesOk())return;
  const {kind,anchor}=pendingRelative;
  try{
-  await busy($('#relativeLink'),'연결 중…',()=>linkRelative(otherId));
+  await busy($('#savePerson'),'저장 중…',()=>linkRelative(otherId));
   $('#personDialog').close();
   const also=await settleMarriage(kind,anchor.id,otherId);
   await refresh();
