@@ -5063,7 +5063,8 @@ function looseSpouseAdd(el){
  if(!me||parentsOfPerson(me.id).length||spousesOf(me.id).length)return null;
  if(me.gender==='여'&&book.relations.some(r=>r.kind==='parent'&&r.source_id===me.id))return null;
  // 이 집안(족보와 같은 성·본관) 남자는 남의 배우자 자리로 잇지 않습니다. 오른쪽 [+]는 부인 추가 창을 엽니다(2026-12-25 사장님: 김태준).
- if(me.gender!=='여'&&clanMan(me))return null;
+ // 다만 배우자에게서 떨어진 사람(김도윤: 김해김씨 사위)은 성·본관이 같아도 오른쪽 [+]로 배우자 자리에 다시 잇습니다(2026-12-25 사장님).
+ if(me.gender!=='여'&&clanMan(me)&&!spouseOut().has(me.id))return null;
  return me;
 }
 // 점선이 나오는 [+]에 마우스를 올리면, 누르기 전에도 카드 둘레 점선을 함께 보입니다(2026-12-24 사장님).
@@ -5072,7 +5073,8 @@ function pickReadyAdd(el){
  const add=el?.closest?.('#view .tree-add.off[data-add="sibling"]');if(!add)return null;
  const me=book?.persons.find(p=>p.id===Number(add.dataset.person));
  // 혼인으로 들어온 사람(며느리·사위)에게는 점선을 걸지 않습니다. 부모에게서 끊어진 사람은 배우자·자녀가 있어도 겁니다(2026-12-25 사장님).
- return me&&!parentsOfPerson(me.id).length&&(!spouseOut().has(me.id)||clanMan(me))&&!marriedIn(me)?me:null;
+ // 배우자에게서 떨어진 사람은 성·본관과 상관없이 오른쪽 [+]만(김지민·김도윤, 2026-12-25 사장님). 기록만으로는 집안 아들과 같은 성의 사위를 가를 수 없습니다.
+ return me&&!parentsOfPerson(me.id).length&&!spouseOut().has(me.id)&&!marriedIn(me)?me:null;
 }
 document.addEventListener('pointerover',event=>{
  if(view!=='tree'||siblingPick)return;
@@ -5379,8 +5381,8 @@ document.addEventListener('pointerdown',event=>{
  const me=book.persons.find(p=>p.id===Number(add.dataset.person));
  if(!me||parentsOfPerson(me.id).length||(kind==='parent'&&marriedIn(me)))return;
  event.preventDefault();
- // 배우자 자리에서 떼어낸 사람은 배우자 자리로 다시 잇게 합니다. 이 집안 남자는 부모 쪽(왼쪽 [+])으로 잇습니다(2026-12-25 사장님: 김태준).
- if(kind==='parent'&&spouseOut().has(me.id)&&!clanMan(me)){siblingNote(`${pickName(me)} — 오른쪽 [+] 누르기`,[],4000);return;}
+ // 배우자 자리에서 떼어낸 사람은 오른쪽 [+]로만 다시 잇습니다. 왼쪽 [+]는 점선이 나오지 않습니다(2026-12-25 사장님: 김지민·김도윤).
+ if(kind==='parent'&&spouseOut().has(me.id))return;
  // 앞서 옮긴 것을 저장하지 않았으면 먼저 저장할지 묻고, 저장한 뒤에 다음 사람을 옮깁니다(2026-12-24 사장님).
  const moves=pendingMoves();
  if(moves.length){
