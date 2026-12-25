@@ -108,6 +108,8 @@
   .feature ul { margin: 0; padding-left: 18px; color: var(--ink-soft); }
   .feature .pic { border-radius: var(--radius); overflow: hidden; border: 1px solid var(--line);
                   box-shadow: 0 14px 36px #13254a22; background: #fff; }
+  .new-badge { display: inline-block; margin-left: 6px; padding: 1px 9px; border-radius: 999px; background: var(--seal); color: #fff;
+               font-family: "Noto Sans KR", sans-serif; font-size: 12px; font-weight: 700; vertical-align: 4px; }
   .feature .pic.phone { max-width: 300px; justify-self: center; border-radius: 28px; border: 8px solid var(--navy); }
 
   /* 가격 */
@@ -210,8 +212,8 @@
       <a class="btn btn-primary" href="#" data-store>Microsoft Store에서 무료로 받기</a>
       <a class="btn btn-outline" href="#" data-buy>정식판 구매하기 ₩32,000</a>
     </div>
-    <p class="note">족보 작성은 Windows 10·11 PC에서 합니다(맥·휴대폰에서는 공유 링크로 보기만 할 수 있습니다) · 인물 20명까지 무료, 초과 등록 시 유료 라이선스가 필요합니다 · 회원 가입은 PC 안에서만 · 기록은 내 PC에 저장</p>
-    <p class="note exe-line"><a href="#" data-exe>Microsoft Store를 쓸 수 없는 경우: 설치 파일(.exe) 직접 받기</a><br><small>2026.11.11부터는 새 판이 나오면 프로그램이 알려 주고, [지금 업데이트]를 누르면 스스로 설치합니다. 그 전 판을 쓰고 계시면 이 설치 파일을 한 번만 받아 설치해 주십시오. 족보 자료는 그대로 남습니다.</small></p>
+    <p class="note">Windows 10·11 PC용 · 인물 20명까지 무료 · 기록은 내 PC에 저장</p>
+    <p class="note exe-line"><a href="#" data-exe>Microsoft Store를 쓸 수 없는 경우: 설치 파일(.exe) 직접 받기</a></p>
     <img class="shot" src="/img/tree.jpg" alt="가계도 보기 화면 — 세대별로 부부와 자녀가 이어진 가계도">
   </div>
 </div>
@@ -233,22 +235,31 @@
   <div class="wrap">
     <p class="eyebrow">FEATURES</p>
     <h2>족보 정리, 이 프로그램 하나로 충분합니다</h2>
-    <p class="sub">족보 작성을 위해 족보책을 손으로 옮겨 적을 필요가 없습니다. 사진을 찍어 올리면 프로그램이 족보를 판독해 입력합니다. 인물 기록, 가족 관계 연결, 가계도와 족보책 인쇄, 엑셀·GEDCOM 불러오기와 내보내기, 가족과의 공유를 모두 이 족보 만들기 프로그램에서 처리합니다.</p>
+    <p class="sub">사진 판독부터 가계도, 족보책 인쇄, 가족 공유까지 한 프로그램에서 처리합니다.</p>
 
     <div class="feature">
       <div class="text">
         <h3>족보 사진 판독</h3>
-        <p>족보 쪽을 찍어 올리면 한자 이름, 세대, 생몰일, 字·號·墓 같은 기록을 판독해 항목마다 입력합니다.</p>
-        <ul><li>번체·간체를 함께 학습한 판독 모델이 PC 안에서 동작합니다.</li><li>판독 결과는 원본과 나란히 대조해 고친 뒤 한꺼번에 등록합니다.</li><li>필요하면 Claude로 한 번 더 정밀하게 판독할 수 있습니다(선택).</li></ul>
+        <p>족보 쪽을 찍어 올리면 한자 이름·세대·생몰일·기록을 판독해 입력합니다.</p>
+        <ul><li>PC 안에서 판독</li><li>원본과 나란히 대조 후 한꺼번에 등록</li><li>Claude 정밀 판독(선택)</li></ul>
       </div>
       <div class="pic"><img src="/img/scan.jpg" alt="족보 이미지 판독 화면" loading="lazy"></div>
     </div>
 
     <div class="feature">
       <div class="text">
+        <h3>가족 관계, 마우스로 바로잡기 <span class="new-badge">NEW</span></h3>
+        <p>카드의 <b>+</b>를 끌어 가족을 다시 잇고, <b>1·2·3</b> 번호로 몇 번째 자녀인지 정합니다.</p>
+        <ul><li>배우자·자손까지 가족 전체 이동, 세대 자동 변경</li><li>본처·후처 중 어머니 선택</li><li>수정한 관계는 족보책에 그대로 반영</li></ul>
+      </div>
+      <div class="pic"><img src="/img/rel-move-slots.jpg" alt="김민재를 김태호에게 연결할 때 자녀 사이에 1·2·3 번호가 표시된 가계도 화면" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
         <h3>가계도 자동 생성</h3>
-        <p>부모·배우자·자녀를 연결하면 세대별 가계도가 자동으로 그려집니다. 재혼한 경우에는 배우자별로 자녀 선이 나뉩니다.</p>
-        <ul><li>카드의 <b>+</b> 버튼으로 그 자리에서 가족을 추가합니다.</li><li>관계를 끊은 사람은 카드의 <b>+</b>에서 나오는 점선으로 부모 밑이나 배우자 옆에 다시 잇습니다. 8촌 이내 혈족은 배우자로 고르지 않습니다.</li><li>인물을 <b style="color:var(--seal)">마우스 오른쪽 버튼으로 누르면</b> 인물 편집, 부모·배우자·자녀 추가, <b>이 인물과 후손 보기</b>, <b>이 인물 중심 관계 인물 보기</b> 메뉴가 나옵니다.</li><li>후손 보기·관계 인물 보기에서 <b>[후손 인쇄]</b>·<b>[관계인물 인쇄]</b>를 누르면 화면에 보이는 사람만 인쇄합니다.</li><li>재혼한 경우 본처는 왼쪽, 후처는 오른쪽에 혼인 순서대로 놓입니다. 자녀를 추가할 때 본처·후처 중 어머니를 선택합니다.</li><li>[형제순서 바꾸기]로 형제자매의 차례를 바꿉니다.</li><li>세대·본관·생몰일·나이·사진 등 표시할 항목을 선택하고, 항목별 글자 크기와 정렬(가운데·왼쪽)을 정합니다.</li><li>A4·A3 용지, 가로·세로 방향으로 인쇄하거나 PDF로 저장합니다. 첫 장은 전체, 다음 장부터는 가족별로 나뉩니다.</li><li>인쇄 창의 [세대] 칸에 4-6처럼 적으면 그 세대만 인쇄합니다.</li></ul>
+        <p>부모·배우자·자녀를 연결하면 세대별 가계도가 자동으로 그려집니다.</p>
+        <ul><li>카드의 <b>+</b>로 그 자리에서 가족 추가</li><li><b style="color:var(--seal)">마우스 오른쪽 버튼</b>으로 후손·관계 인물만 보기와 인쇄</li><li>A4·A3, 가로·세로 인쇄와 PDF 저장</li></ul>
       </div>
       <div class="pic"><img src="/img/tree-menu.jpg" alt="가계도에서 인물을 마우스 오른쪽 버튼으로 눌러 연 메뉴 — 인물 편집, 부모·배우자·자녀 추가, 이 인물과 후손 보기, 이 인물 중심 관계 인물 보기" loading="lazy"></div>
     </div>
@@ -256,8 +267,8 @@
     <div class="feature">
       <div class="text">
         <h3>세로쓰기 족보책</h3>
-        <p>입력한 기록을 전통 족보 양식에 따라 한 면에 여섯 세대 칸을 두고 세로쓰기 한자로 조판합니다. 인쇄하거나 PDF로 저장해 배포할 수 있습니다.</p>
-        <ul><li><b>족보책 글자 편집</b>: [편집하기]를 누르고 원하는 글자를 드래그해 크기·자간·줄간격·굵게를 바꿉니다.</li><li>생몰일과 기록에서는 원하는 자리에서 줄을 나누거나 공백을 넣을 수 있습니다.</li><li>저장한 모양은 인쇄와 PDF에도 그대로 나옵니다. <a href="/guide/edit">편집 방법 보기</a></li><li>본문과 함께 표지·속지·뒷지를 인쇄합니다.</li><li>자동 양면이 없는 프린터는 <b>양면 수동</b>으로 앞면을 먼저 인쇄하고 종이를 뒤집어 넣어 뒷면을 인쇄합니다.</li><li>장 머리에 인쇄한 날짜를 넣을 수 있습니다.</li></ul>
+        <p>전통 족보 양식에 따라 한 면에 여섯 세대를 세로쓰기 한자로 조판합니다.</p>
+        <ul><li>글자를 드래그해 크기·자간·줄간격 편집 <a href="/guide/edit">편집 방법</a></li><li>표지·속지·뒷지 함께 인쇄</li><li>양면 수동 인쇄와 PDF 저장</li></ul>
       </div>
       <div class="pic"><img src="/img/edit.jpg" alt="족보책에서 글자를 드래그해 크기를 바꾸는 편집 화면" loading="lazy"></div>
     </div>
@@ -265,8 +276,8 @@
     <div class="feature">
       <div class="text">
         <h3>엑셀·GEDCOM으로 불러오기와 내보내기</h3>
-        <p>족보를 엑셀 가계도나 GEDCOM 파일로 내보내고, 다시 불러올 수 있습니다. 엑셀에서는 세대별 열에 이름을 적는 익숙한 모양으로 족보를 작성합니다.</p>
-        <ul><li>엑셀 양식에는 작성 예시와 작성 안내가 들어 있어, 처음 작성하는 분도 따라 적을 수 있습니다.</li><li>엑셀에서 고친 내용을 기존 족보에 반영할 수 있습니다. 바뀐 내용을 미리 보여 드리고, 반영 직전의 족보는 백업해 둡니다.</li><li>GEDCOM은 Gramps, MyHeritage, Ancestry 같은 다른 족보 프로그램과 족보를 주고받는 국제 표준 파일입니다.</li><li>빠진 쪽이나 잘못 옮겨 적은 곳이 있는 족보도 불러옵니다. 세대가 맞지 않는 관계는 빼고 불러온 뒤 누구의 어떤 관계인지 알려 드리므로, 프로그램 안에서 원본과 맞춰 고칠 수 있습니다. AI로 족보 사진을 옮겨 만든 GEDCOM 파일도 불러옵니다.</li><li>부모나 배우자와 이어지지 않아 따로 떨어진 사람은 "관계선 없는 인물"로 모아 보여 드리고, 그 자리에서 바로 이을 수 있습니다.</li></ul>
+        <p>세대별 열에 이름을 적는 익숙한 엑셀 양식으로 족보를 작성하고 불러옵니다.</p>
+        <ul><li>작성 예시와 안내가 든 엑셀 양식</li><li>엑셀에서 고친 내용 반영, 반영 전 자동 백업</li><li>Gramps·MyHeritage·Ancestry와 GEDCOM 주고받기</li></ul>
       </div>
       <div class="pic"><img src="/img/excel.jpg" alt="엑셀로 내보낸 가계도 양식" loading="lazy"></div>
     </div>
@@ -274,8 +285,8 @@
     <div class="feature">
       <div class="text">
         <h3>한글로 쓰고 한자로 고르기</h3>
-        <p>한글명을 입력하면 글자마다 한자 후보를 뜻과 함께 보여 줍니다(天 하늘 천). "뜻으로 찾기"에 "길"을 넣으면 永(길 영)이 나옵니다. 화면 전체를 한글 보기와 한자 보기로 즉시 전환할 수 있습니다. 인쇄 창에서도 바로 전환합니다.</p>
-        <ul><li>字·初名·號, 본관, 생몰일, 묘소 기록을 입력합니다. 기록에서도 고를 글자만 선택해 뜻을 보며 한자로 바꿉니다.</li><li>吕처럼 잘 쓰지 않는 한자도 빈 네모(□) 없이 나오도록 드문 한자 글꼴을 함께 씁니다.</li><li>인물 사진과 원문 자료를 첨부합니다.</li><li>이름으로 인물을 검색합니다. 모르는 글자는 김?웅, 김*웅처럼 ?와 *로 찾습니다. 자·호와 기록은 족보책과 가계도에서 찾습니다.</li></ul>
+        <p>한글명을 입력하면 글자마다 한자 후보를 뜻과 함께 보여 줍니다(天 하늘 천).</p>
+        <ul><li>"뜻으로 찾기"에 "길" → 永(길 영)</li><li>화면 전체를 한글·한자 보기로 전환</li><li>吕 같은 드문 한자도 빈 네모 없이 표시</li></ul>
       </div>
       <div class="pic"><img src="/img/hanja.jpg" alt="한자명 고르기 화면 — 한자마다 뜻이 함께 보임" loading="lazy"></div>
     </div>
@@ -283,8 +294,8 @@
     <div class="feature">
       <div class="text">
         <h3>가족에게는 링크 하나로</h3>
-        <p><b>공유 시작</b>을 누르면 그 족보의 링크가 만들어집니다. 링크를 받은 가족은 휴대폰이나 PC 브라우저에서 바로 가계도를 봅니다. 설치나 가입은 필요하지 않습니다.</p>
-        <ul><li>PC에서 수정한 내용은 몇 초 뒤 링크에도 반영됩니다.</li><li>PC를 꺼도 링크는 계속 열립니다.</li><li>앱에서 정한 표시 항목·글자 크기·한글/한자 보기 그대로 열립니다.</li><li>[공유 설정]에서 인쇄·PDF 막기, 관리자 연락처 표시, 살아 계신 분의 생년월일 숨기기를 정합니다.</li><li>보기 전용이며, 언제든 공유를 끝낼 수 있습니다.</li></ul>
+        <p><b>공유 시작</b>을 누르면 링크가 만들어집니다. 가족은 휴대폰에서 설치·가입 없이 가계도를 봅니다.</p>
+        <ul><li>PC에서 고친 내용은 몇 초 뒤 반영</li><li>PC를 꺼도 링크는 계속 열림</li><li>인쇄 막기·생년월일 숨기기 설정</li></ul>
       </div>
       <div class="pic phone"><img src="/img/share-mobile.jpg" alt="휴대폰에서 연 공유 링크" loading="lazy"></div>
     </div>
@@ -354,10 +365,10 @@
     <h2>사용 순서</h2>
     <p class="sub">설치부터 정식판 전환까지 여섯 단계입니다.</p>
     <ol class="steps">
-      <li><strong>설치</strong><span>Microsoft Store에서 무료로 받아 설치합니다. 설치 파일(exe)을 직접 받아 실행할 수도 있습니다. 파이썬 등 별도로 설치할 프로그램은 없습니다. 새 판은 Store판은 Store가, 설치 파일판은 프로그램이 스스로 받아 설치합니다.</span></li>
-      <li><strong>가입과 로그인</strong><span>처음 한 번 이메일로 가입합니다. 계정은 내 PC 안에만 만들어집니다. 먼저 둘러보려면 데모 계정(demo@example.test / DemoFamily123!)으로 로그인하십시오.</span></li>
-      <li><strong>기록하기</strong><span>족보 사진을 올려 판독하거나, 인물을 하나씩 등록하고 가족 관계를 연결합니다. 엑셀 양식에 적은 족보나 다른 족보 프로그램의 GEDCOM 파일을 불러올 수도 있습니다. 예제 족보를 먼저 둘러볼 수도 있습니다.</span></li>
-      <li><strong>20명까지 무료</strong><span>21번째 인물을 등록하려고 하면 정식판 안내가 표시됩니다. 그 전까지는 모든 기능을 사용할 수 있습니다.</span></li>
+      <li><strong>설치</strong><span>Microsoft Store에서 무료로 받아 설치합니다. 새 판은 Store가 자동으로 설치합니다.</span></li>
+      <li><strong>가입과 로그인</strong><span>처음 한 번 이메일로 가입합니다. 계정은 내 PC 안에만 만들어집니다.</span></li>
+      <li><strong>기록하기</strong><span>족보 사진을 판독하거나 인물을 등록하고, 엑셀·GEDCOM을 불러옵니다.</span></li>
+      <li><strong>20명까지 무료</strong><span>20명까지는 모든 기능을 사용할 수 있습니다.</span></li>
       <li><strong>구매</strong><span>정식판을 구매하면 라이선스 키가 결제 화면과 이메일로 발송됩니다.</span></li>
       <li><strong>키 입력</strong><span>프로그램에 키를 붙여 넣으면 즉시 인원 제한이 해제됩니다(인터넷 연결 필요).</span></li>
     </ol>
