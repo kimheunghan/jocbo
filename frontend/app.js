@@ -5895,17 +5895,28 @@ function relativePool(){
  const {kind,anchor}=pendingRelative;
  const fitting={parent:anchor.generation-1,spouse:anchor.generation,child:anchor.generation+1,sibling:anchor.generation}[kind];
  let others=book.persons.filter(p=>p.id!==anchor.id);
- // 자녀·배우자로 고를 사람은 끊어져 있는 인물만: 부모도 배우자도 없고, 기준 인물(과 그 배우자)의 조상도 아닌 사람
+ // 자녀·배우자로 고를 사람은 끊어져 있는 인물만: 부모가 없고 기준 인물(과 그 배우자)의 조상도 아닌 사람. 배우자는 배우자도 없어야 함
  // (2026-12-25 사장님: 이미 이어진 사람을 자녀·배우자로 다시 이을 수 없어야 함). 떨어진 가지의 맨 윗사람은 자손과 함께 이어집니다.
  if(kind==='child'||kind==='spouse'){
-  const tied=new Set(),ups=new Map();
+  const ups=new Map(),mates=new Map();
   for(const r of book.relations){
-   if(r.kind==='spouse'){tied.add(r.source_id);tied.add(r.target_id);}
-   else if(r.kind==='parent'){tied.add(r.target_id);if(!ups.has(r.target_id))ups.set(r.target_id,[]);ups.get(r.target_id).push(r.source_id);}
+   if(r.kind==='spouse')for(const [x,y] of [[r.source_id,r.target_id],[r.target_id,r.source_id]]){if(!mates.has(x))mates.set(x,[]);mates.get(x).push(y);}
+   else if(r.kind==='parent'){if(!ups.has(r.target_id))ups.set(r.target_id,[]);ups.get(r.target_id).push(r.source_id);}
   }
-  const above=new Set(),queue=[anchor.id,...spousesOf(anchor.id).map(p=>p.id)];
+  const anchorMates=mates.get(anchor.id)||[];
+  const above=new Set(),queue=[anchor.id,...anchorMates];
   while(queue.length){for(const up of ups.get(queue.shift())||[])if(!above.has(up)){above.add(up);queue.push(up);}}
-  others=others.filter(p=>!tied.has(p.id)&&!above.has(p.id));
+  const byId=new Map(book.persons.map(p=>[p.id,p]));
+  others=others.filter(p=>{
+   if(ups.has(p.id)||above.has(p.id)||anchorMates.includes(p.id))return false;
+   const mine=mates.get(p.id)||[];
+   if(kind==='spouse')return !mine.length;
+   // 자녀: 부모와 끊어진 사람. 부인·자녀가 있는 떨어진 가지의 맨 윗사람도 나옵니다(2026-12-25 사장님: 부모와 끊은 김지훈이
+   // 안 나옴). 그 배우자 쪽이 이어진 집안 사람이면(며느리·사위로 들어온 사람) 빼고, 부부가 함께 떨어져 있으면 남편만 둡니다.
+   if(!mine.length)return true;
+   if(mine.some(m=>ups.has(m)))return false;
+   return p.gender!=='여'||mine.every(m=>byId.get(m)?.gender==='여');
+  });
  }
  return [...others.filter(p=>p.generation===fitting),...others.filter(p=>p.generation!==fitting)];
 }
