@@ -4819,3 +4819,33 @@ body.print-preview .book-making-bar {
   font-weight: 700;
 }
 .zoom-bar button.zoom-print-focus:hover { background: #0f5246; border-color: #0f5246; }
+
+/* 원문 자료 크게 보기: 족보 창 안에서 화면 가득 보고 오른쪽 위 ×(또는 Esc, 바깥 누르기)로 닫습니다. */
+#fileView { width: auto; height: fit-content; min-width: 360px; max-width: 96vw; max-height: 96vh; padding: 0; overflow: hidden; display: none; }
+#fileView[open] { display: flex; flex-direction: column; }
+#fileView .file-view-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--line, #e4dccb); }
+#fileView .file-view-name { flex: 1; font-weight: 700; color: var(--navy, #13254a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#fileView .dialog-close { position: static; float: none; margin: 0; width: 34px; height: 34px; font-size: 24px; }
+#fileView .file-view-body { display: flex; align-items: center; justify-content: center; background: #f4f1ea; }
+#fileView .file-view-body img { display: block; max-width: 96vw; max-height: calc(96vh - 56px); object-fit: contain; }
+#fileView:has(iframe) { width: 96vw; }
+#fileView .file-view-body iframe { width: 96vw; height: calc(96vh - 56px); border: 0; background: #fff; }
+
+#personPortrait img[data-view-file] { cursor: zoom-in; }
+
+/* 창 아래에 붙는 가로 스크롤바: 보기 칸의 아래 끝이 창 밖일 때만 보입니다. */
+.zoom-hbar { position: sticky; bottom: 0; z-index: 6; height: 18px; overflow-x: auto; overflow-y: hidden;
+  background: var(--paper-raised, #fdfaf3); border: 1px solid var(--line, #e4dccb); border-radius: 0 0 8px 8px; box-shadow: 0 -2px 8px #0000001a; }
+.zoom-hbar[hidden] { display: none; }
+.zoom-hbar > div { height: 1px; }
+
+/* 대표 사진 표시(2026-12-25): 사진이 둘 이상일 때 대표인 줄에 붙습니다. */
+#fileList .file-row .file-main { flex: none; width: 28px; min-width: 28px; height: 28px; padding: 0; margin: 0; border: 0; border-radius: 6px;
+  background: transparent; color: #c9bfa9; font-size: 22px; line-height: 1; cursor: pointer; box-shadow: none; }
+#fileList .file-row .file-main:hover { color: #d4a017; background: #fff8e1; }
+#fileList .file-row .file-main.on { color: #d4a017; }
+#fileList .file-row .file-main.auto { color: #e6c766; }
+#fileList .file-row .file-main:focus-visible { outline: 2px solid var(--gold, #d8bf85); outline-offset: 1px; }
+#fileHint .file-main-note { color: var(--navy, #13254a); font-weight: 700; }
+#fileList .file-row a { flex: 1; min-width: 0; }
+
