@@ -5312,7 +5312,13 @@ async function placeSpouse(at){
  const from=pickCenter(me.id);
  endSiblingPick('',true);
  await refresh();
+ // 첫 혼인이면 배우자 추가와 같이, 어머니(아버지) 기록이 없는 자녀를 두 분의 자녀로 함께 기록합니다(2026-12-25 사장님:
+ // 점선으로 이은 본처의 자녀가 어머니 없이 남아, 후처를 더하자 김태호가 본처 아들이 아닌 것처럼 그려짐).
+ const before=new Set(book.relations.filter(r=>r.kind==='parent').map(r=>r.id));
+ await settleMarriage('spouse',mate.id,me.id).catch(()=>{});
+ const took=book.relations.filter(r=>r.kind==='parent'&&!before.has(r.id)).map(r=>r.id);
  moveUndo.push({book:book.id,name:pickName(me),note:kids.length?`자녀 ${kids.map(pickName).join('·')}와의 관계는 끊어집니다.`:'',run:async()=>{
+  for(const id of took)await api('/relations/'+id,'DELETE').catch(()=>{});
   await api('/relations/'+made,'DELETE');markSpouseOut(me.id,true);
   for(const [id,order] of was)await api('/relations/'+id,'PUT',{marriage_order:order});
   if(shiftBy)await regen(0);
