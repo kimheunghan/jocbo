@@ -7632,7 +7632,10 @@ function coverParts(){
  const named=raw(book.bon_gwan)&&raw(book.clan_name)&&raw(book.branch_name);
  // 한글 보기는 말마다 읽습니다(例示派 → 예시파; 이어 읽으면 "례시파").
  // 파명 칸에 이미 譜(보)까지 적은 족보는 한 번 더 붙이지 않습니다(2026-12-25 손님 메일: 표지에 譜가 두 번).
- const joined=hangul?[book.bon_gwan,book.clan_name,book.branch_name].map(v=>scriptText(raw(v))).join(''):`${raw(book.bon_gwan)}${raw(book.clan_name)}${raw(book.branch_name)}`;
+ // 본관·성씨·파명 칸에 앞 칸 글자를 다시 적은 족보(예: 파명 "金海金氏例示派", 본관 "金海金氏")도 氏·본관이 두 번 나오지 않게 합칩니다
+ // (2026-12-25 사장님: 氏도 중복 제거). 앞 글의 끝과 뒤 칸의 처음이 두 글자 이상 같으면 그만큼 한 번만 씁니다.
+ const glue=(sum,part)=>{if(!part||sum.endsWith(part))return sum;for(let k=Math.min(sum.length,part.length);k>=2;k--)if(sum.endsWith(part.slice(0,k)))return sum+part.slice(k);return part.includes(sum)&&sum?part:sum+part;};
+ const joined=[book.bon_gwan,book.clan_name,book.branch_name].map(v=>hangul?scriptText(raw(v)):raw(v)).reduce(glue,'');
  const title=named?(/[譜보]$/.test(joined)?joined:joined+(hangul?'보':'譜')):scriptText(raw(book.title));
  const v=raw(book.volume),num=/^\d+$/.test(v)?Number(v):0;
  const volume=!v?'':hangul?(num?`${num}권`:scriptText(v)):num?`卷${hanjaNumber(num)}`:v;
