@@ -5067,7 +5067,8 @@ function pickReadyAdd(el){
  const mate=looseSpouseAdd(el);if(mate)return mate;
  const add=el?.closest?.('#view .tree-add.off[data-add="sibling"]');if(!add)return null;
  const me=book?.persons.find(p=>p.id===Number(add.dataset.person));
- return me&&!parentsOfPerson(me.id).length&&!spouseOut().has(me.id)?me:null;
+ // 점선은 끊어진 사람만: 배우자로 이어진 사람(며느리·사위, 맨 위 조상)에게는 걸지 않습니다(2026-12-25 사장님).
+ return me&&!parentsOfPerson(me.id).length&&!spouseOut().has(me.id)&&!spousesOf(me.id).length?me:null;
 }
 document.addEventListener('pointerover',event=>{
  if(view!=='tree'||siblingPick)return;
@@ -5365,7 +5366,7 @@ document.addEventListener('pointerdown',event=>{
  const mateOf=looseSpouseAdd(event.target),kind=mateOf?'spouse':'parent';
  const add=mateOf?event.target.closest('.tree-add'):event.target.closest?.('#view .tree-add.off[data-add="sibling"]');if(!add)return;
  const me=book.persons.find(p=>p.id===Number(add.dataset.person));
- if(!me||parentsOfPerson(me.id).length)return;
+ if(!me||parentsOfPerson(me.id).length||(kind==='parent'&&spousesOf(me.id).length))return;
  event.preventDefault();
  if(kind==='parent'&&spouseOut().has(me.id)){siblingNote(`${pickName(me)} — 오른쪽 [+] 누르기`,[],4000);return;}
  // 앞서 옮긴 것을 저장하지 않았으면 먼저 저장할지 묻고, 저장한 뒤에 다음 사람을 옮깁니다(2026-12-24 사장님).
