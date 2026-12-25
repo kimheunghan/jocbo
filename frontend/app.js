@@ -5820,7 +5820,8 @@ const personMenuAct=run(async({act,id})=>{
  }
  // 가계도에서는 칸 옆 [+]를 누른 것과 같게 합니다(혼인으로 들어온 배우자 잇기 등 [+]만의 처리도 그대로).
  const plus=view==='tree'&&document.querySelector(`#view .tree-add[data-add="${act}"][data-person="${id}"]`);
- if(plus&&!plus.classList.contains('off')){moveGuardPass=true;try{plus.click();}finally{moveGuardPass=false;}return;}
+ // 떨어진 사람의 오른쪽 [+]는 끌어서 잇는 점선이라 눌러도 창이 안 뜸 → 메뉴에서는 배우자 등록 창을 바로 엽니다.
+ if(plus&&!plus.classList.contains('off')&&!looseSpouseAdd(plus)){moveGuardPass=true;try{plus.click();}finally{moveGuardPass=false;}return;}
  addRelative(act,id);
 });
 // ── 이 인물 중심으로 보기: 가계도에 그분 집안만 남깁니다 ──
