@@ -4840,7 +4840,16 @@ body.print-preview .book-making-bar {
 .zoom-hbar > div { height: 1px; }
 
 /* 대표 사진 표시(2026-12-25): 사진이 둘 이상일 때 대표인 줄에 붙습니다. */
-#fileList .file-row .file-main { flex: none; width: 16px; height: 16px; margin: 0; cursor: pointer; }
+#fileList .file-row .file-main { flex: none; appearance: none; -webkit-appearance: none; display: inline-grid; place-content: center;
+  box-sizing: border-box; width: 20px; min-width: 20px; max-width: 20px; height: 20px; padding: 0; margin: 0; border: 1.5px solid #b9ad95; border-radius: 6px; background: #fff; cursor: pointer;
+  transition: background .15s, border-color .15s; }
+#fileList .file-row .file-main::after { content: ""; width: 10px; height: 6px; margin-top: -2px; border: solid transparent;
+  border-width: 0 0 2.5px 2.5px; transform: rotate(-45deg); }
+#fileList .file-row .file-main:hover { border-color: var(--navy, #13254a); }
+#fileList .file-row .file-main:checked { background: var(--navy, #13254a); border-color: var(--navy, #13254a); }
+#fileList .file-row .file-main:checked::after { border-color: #fff; }
+#fileList .file-row .file-main:focus-visible { outline: 2px solid var(--gold, #d8bf85); outline-offset: 2px; }
 #fileList .file-main-note { margin: 2px 0 0; color: var(--navy, #13254a); font-size: 12px; font-weight: 700; }
 #fileList .file-row a { flex: 1; min-width: 0; }
-#fileList .file-row .file-main.auto { opacity: .4; }
+#fileList .file-row .file-main.auto { opacity: 1; background: #e9e4d8; border-color: #c9bfa9; }
+#fileList .file-row .file-main.auto::after { border-color: #8f8572; }
