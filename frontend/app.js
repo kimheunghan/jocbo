@@ -5547,16 +5547,19 @@ function applySiblings(orders){
  redrawTreeStill();
 }
 // 카드를 들고 있지 않을 때의 안내. 저장하지 않은 것이 있으면 [취소]와 [저장]을 늘 보입니다.
+// [저장]하면 바꾸기도 끝나 점선 박스가 사라집니다(2026-12-25 사장님: 저장했는데 점선이 남음).
 function siblingRest(text=''){
  if(!hasSiblingEdits()&&pendingMoves().length){showMoveUndo(text);return;}
- if(hasSiblingEdits())siblingNote(text||'저장하지 않은 형제 순서가 있습니다.',[['취소',undoSibling],['저장',async()=>{await saveSiblings();siblingNote('형제 순서 저장 완료',[],3000);}]]);
+ if(hasSiblingEdits())siblingNote(text||'저장하지 않은 형제 순서가 있습니다.',[['취소',undoSibling],['저장',async()=>{await saveSiblings();setSiblingMode(false);siblingNote('형제 순서 저장 완료',[],3000);}]]);
  else if(text)siblingNote(text,[],3000);
  else siblingNote();
 }
+// [취소]는 저장하지 않은 옮김을 모두 되돌리고 바꾸기를 끝냅니다. [저장]과 같이 누르면 그 일이 끝납니다(2026-12-25 사장님).
 function undoSibling(){
- const was=siblingEdits.steps.pop();
- if(was)applySiblings(was);
- siblingRest('취소했습니다.');
+ while(siblingEdits.steps.length)applySiblings(siblingEdits.steps.pop());
+ siblingEdits={homes:[],steps:[]};
+ setSiblingMode(false);
+ siblingNote('취소 완료',[],3000);
 }
 async function saveSiblings(){
  for(const {home,orders} of siblingHomes()){
