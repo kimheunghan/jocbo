@@ -458,6 +458,11 @@ button.busy {
   box-shadow: var(--shadow-lift);
 }
 
+/* 부모·배우자·자녀 등록 창의 [기존 인물에서 고르기]: 창이 낮으면 목록이 창 안에서 잘려 세 사람만 보였습니다.
+   목록을 칸 아래에 끼워 넣어 창이 목록만큼 늘어나게 합니다(2026-12-25 사장님). */
+/* 다섯 명 높이까지만 펼치고, 더 많으면 목록 안에서 스크롤합니다(창이 너무 높아지지 않게). */
+#relativePickWrap .picker-list { position: static; margin-top: 4px; max-height: 180px; overflow-y: auto; }
+
 .picker-list li[data-id] {
   display: flex;
   align-items: baseline;
