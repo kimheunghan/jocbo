@@ -6998,8 +6998,9 @@ $('#fileInput').onchange=async()=>{
  }catch(err){dialogError(err.message);}
 };
 // Each attachment with a 삭제 beside it; a wrong photo is taken off again.
+// 파일 이름은 새 창으로 엽니다. 같은 창에서 열면 족보 창이 사진으로 바뀌고, 그 창을 닫으면 프로그램이 닫힙니다(2026-12-25 손님 알림).
 function fileListHTML(id){
- return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="/api/files/${x.id}">${esc(x.name)}</a>`
+ return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="/api/files/${x.id}" target="_blank" rel="noopener">${esc(x.name)}</a>`
   +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('');
 }
 $('#fileList').onclick=async event=>{
