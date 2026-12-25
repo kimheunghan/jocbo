@@ -6022,7 +6022,9 @@ function relativePoolMake(){
   const kin=kind==='spouse'?kinWithin(anchor.id):new Set();
   others=others.filter(p=>{
    if(above.has(p.id)||anchorMates.includes(p.id))return false;
-   if(kind==='child'&&ups.has(p.id))return false;
+   // 단, 배우자에게만 이어진 자녀(예: '배우자 없이'로 아버지에게만 등록한 자녀)는 고를 수 있습니다: 어머니 쪽 선만 더 잇습니다
+   // (2026-12-25 손님 메일: 처음 기본값 '배우자 없이'로 자녀를 많이 등록함).
+   if(kind==='child'&&ups.has(p.id)&&!ups.get(p.id).every(up=>anchorMates.includes(up)))return false;
    const mine=mates.get(p.id)||[];
    // 배우자: 성별이 다르면 됩니다. 이미 배우자가 있어도 그 사람의 본처·후처(사위1·사위2)로 들어갑니다(2026-12-25 사장님).
    // 자기 조상(위에서 뺌)·자손·형제와 이미 배우자인 사람은 뺍니다.
