@@ -7051,12 +7051,12 @@ $('#fileInput').onchange=async()=>{
 // 파일 이름을 누르면 족보 창 안에서 크게 보고 오른쪽 위 ×로 닫습니다. 예전에는 족보 창 자체가 사진으로 바뀌어,
 // 그 창의 ×를 누르면 프로그램이 닫혔습니다(2026-12-25 손님 알림, 사장님: 크게 보기 후 ×로 닫기).
 function fileListHTML(id){
- // 사진(PNG·JPG)이 둘 이상이면 줄마다 체크 칸 하나, 아래에 "※ 체크한 사진: 대표 사진" 한 줄(사장님: 글씨는 짧게).
+ // 사진(PNG·JPG)이 둘 이상이면 줄마다 ★(대표)·☆, 아래에 안내 한 줄(사장님: 별표, 글씨는 짧게).
  const photos=book.files.filter(x=>x.person_id===id&&/\.(png|jpe?g)$/i.test(x.name)),chosen=photos.some(x=>x.main),auto=chosen?null:latestPhoto(id);
  return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="${fileSrc(x)}" data-view-file="${x.id}">${esc(x.name)}</a>`
-  +(photos.length>1&&photos.includes(x)?`<input type="checkbox" class="file-main${x===auto?' auto':''}" title="${x===auto?'대표 사진(자동: 마지막에 올린 사진) · 누르면 대표 지정':'대표 사진'}" aria-label="${esc(x.name)} 대표 사진" data-main-file="${x.id}"${x.main||x===auto?' checked':''}>`:'')
+  +(photos.length>1&&photos.includes(x)?`<button type="button" class="file-main${x.main?' on':x===auto?' auto':''}" title="${x.main?'대표 사진 · 누르면 해제(마지막 사진이 대표)':x===auto?'대표 사진(마지막에 올린 사진) · 누르면 고정':'누르면 대표 사진'}" aria-label="${esc(x.name)} 대표 사진" aria-pressed="${x.main||x===auto?'true':'false'}" data-main-file="${x.id}">${x.main||x===auto?'★':'☆'}</button>`:'')
   +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('')
-  +(photos.length>1?'<p class="file-main-note">※ 대표: 마지막 사진 · 체크로 변경</p>':'');
+  +(photos.length>1?'<p class="file-main-note">★ 대표 사진 · ☆ 눌러 변경</p>':'');
 }
 function viewFile(file){
  const box=$('#fileView .file-view-body'),url=fileSrc(file);
@@ -7080,11 +7080,11 @@ $('#fileList').onclick=async event=>{
  if(pick){
   // 체크하면 그 사진이 대표, 체크를 풀면 다시 맨 마지막에 올린 사진이 대표입니다(대표 체크는 원할 때만).
   const file=book.files.find(x=>x.id===Number(pick.dataset.mainFile));if(!file)return;
-  // 흐린 체크(자동 대표)를 누르면 풀리지 않고 그 사진을 대표로 지정합니다.
-  const on=pick.classList.contains('auto')||pick.checked;if(on)pick.checked=true;
+  // ☆·흐린 ★(자동 대표)를 누르면 그 사진을 대표로 정하고, 진한 ★를 누르면 풀어 다시 마지막 사진이 대표입니다.
+  const on=!pick.classList.contains('on');
   dialogError();
   try{pick.disabled=true;await api('/files/'+file.id+'/main',on?'PUT':'DELETE');await refresh();paintPersonFiles(file.person_id);const el=$('#personError');el.textContent=on?'대표 사진 지정 완료':'대표 사진 해제 · 마지막에 올린 사진 표시';el.hidden=false;el.classList.add('success');}
-  catch(err){pick.checked=!on;pick.disabled=false;dialogError(err.message);}
+  catch(err){pick.disabled=false;dialogError(err.message);}
   return;
  }
  const button=event.target.closest('[data-remove-file]');
