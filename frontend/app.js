@@ -5825,7 +5825,7 @@ const personMenuAct=run(async({act,id})=>{
  if(act==='focus'||act==='desc'){await showTreeFocus(id,act);return;}
  // 가계도에서 옮긴 칸을 저장하지 않았으면, 편집·추가·삭제 전에 지금처럼 먼저 묻습니다.
  if(pendingMoves().length)await settleMoves(pickName(p));
- if(act==='edit'){editPerson(id);return;}
+ if(act==='edit'){editPerson(id,true);return;}
  if(act==='delete'){
   if(!await ask(`${p.korean_name} — 연결된 관계와 첨부파일까지 모두 삭제 · 되돌릴 수 없음`,'삭제'))return;
   await api('/persons/'+id,'DELETE');
@@ -6190,7 +6190,7 @@ function cutDoneText(links,subject){
   if(k)lines.push(`${iga(k)} ${ps.length>1?'부모':ps[0]?.gender==='여'?'어머니':'아버지'} ${ps.map(pickName).join('·')}에게서 끊어졌습니다`);}
  return lines.join('\n')||'관계가 끊어졌습니다';
 }
-function editPerson(id){
+function editPerson(id,toFamily=false){
  const f=$('#personForm');
  f.reset();dialogError();
  pendingRelative=null;
@@ -6214,7 +6214,12 @@ function editPerson(id){
  // The relation window reopens this one in place, so it may already be up.
  if(!$('#personDialog').open)$('#personDialog').showModal();
  personSnapshot=personState();
- setTimeout(()=>f.elements.korean_name.focus(),0);
+ // 가계도 오른쪽 클릭 메뉴 [인물 편집]으로 열면 창 안 스크롤을 맨 아래(가족 칸)까지 내려 보입니다. 이름 칸에 커서를 두어도 위로 올라가지 않게 합니다(2026-12-25 사장님).
+ setTimeout(()=>{
+  f.elements.korean_name.focus({preventScroll:!!(p&&toFamily)});
+  const down=!!(p&&toFamily);
+  for(let el=$('#personFamily').parentElement;el&&el!==document.body;el=el.parentElement)if(el.scrollHeight>el.clientHeight+1)el.scrollTop=down?el.scrollHeight:0;
+ },0);
 }
 // 인물 창의 가족 칸: 부모·배우자·자녀를 보이고, 이름을 누르면 그 사람 창으로, ×를 누르면 관계를 지우고,
 // [가계도 위치로 이동](12-25 [가계도에서 보기]에서 이름 바꿈)은 가계도에서 그 사람을 가운데에 둡니다(2026-12-24 사장님, 손님 요청 ⑥).
