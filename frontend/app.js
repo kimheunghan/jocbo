@@ -7558,7 +7558,9 @@ function coverParts(){
  const hangul=scriptMode==='hangul',raw=v=>String(v||'').trim();
  const named=raw(book.bon_gwan)&&raw(book.clan_name)&&raw(book.branch_name);
  // 한글 보기는 말마다 읽습니다(例示派 → 예시파; 이어 읽으면 "례시파").
- const title=named?(hangul?[book.bon_gwan,book.clan_name,book.branch_name].map(v=>scriptText(raw(v))).join('')+'보':`${raw(book.bon_gwan)}${raw(book.clan_name)}${raw(book.branch_name)}譜`):scriptText(raw(book.title));
+ // 파명 칸에 이미 譜(보)까지 적은 족보는 한 번 더 붙이지 않습니다(2026-12-25 손님 메일: 표지에 譜가 두 번).
+ const joined=hangul?[book.bon_gwan,book.clan_name,book.branch_name].map(v=>scriptText(raw(v))).join(''):`${raw(book.bon_gwan)}${raw(book.clan_name)}${raw(book.branch_name)}`;
+ const title=named?(/[譜보]$/.test(joined)?joined:joined+(hangul?'보':'譜')):scriptText(raw(book.title));
  const v=raw(book.volume),num=/^\d+$/.test(v)?Number(v):0;
  const volume=!v?'':hangul?(num?`${num}권`:scriptText(v)):num?`卷${hanjaNumber(num)}`:v;
  const founder=raw(book.founder)?(hangul?'시조 ':'始祖 ')+scriptText(raw(book.founder)):'';
