@@ -4821,7 +4821,7 @@ body.print-preview .book-making-bar {
 .zoom-bar button.zoom-print-focus:hover { background: #0f5246; border-color: #0f5246; }
 
 /* 원문 자료 크게 보기: 족보 창 안에서 화면 가득 보고 오른쪽 위 ×(또는 Esc, 바깥 누르기)로 닫습니다. */
-#fileView { width: auto; height: auto; min-width: 360px; max-width: 96vw; max-height: 96vh; padding: 0; overflow: hidden; display: none; }
+#fileView { width: auto; height: fit-content; min-width: 360px; max-width: 96vw; max-height: 96vh; padding: 0; overflow: hidden; display: none; }
 #fileView[open] { display: flex; flex-direction: column; }
 #fileView .file-view-head { display: flex; align-items: center; gap: 12px; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--line, #e4dccb); }
 #fileView .file-view-name { flex: 1; font-weight: 700; color: var(--navy, #13254a); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

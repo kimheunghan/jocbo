@@ -220,3 +220,12 @@
   .share-mode #peopleTools .people-sort-pick { display: block; width: auto; height: 34px; margin: 0; padding: 0 30px 0 12px; font-size: 15px; line-height: 32px; }
 }
 
+
+/* 휴대폰에서도 가계도 [표시 항목]은 보입니다. 사진은 처음에 꺼져 있어, 감추면 휴대폰에서는 켤 방법이 없었습니다
+   (2026-12-25 손님: PC에서는 사진이 보이는데 휴대폰에서는 안 보임). 크기·형제 순서·정렬 단추는 그대로 감춥니다. */
+@media (max-width: 700px) {
+  .share-mode .view-bar > #treeOptions { display: flex !important; order: 2; flex: 1 1 100%; flex-wrap: wrap; row-gap: 4px; }
+  .share-mode #treeOptions .tree-size,
+  .share-mode #treeOptions .sibling-button,
+  .share-mode #treeOptions .align-switch { display: none !important; }
+}
