@@ -6956,7 +6956,8 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
  const input=box.querySelector('.picker-input'),hidden=box.querySelector('input[type="hidden"]'),list=box.querySelector('.picker-list');
  let shown=[],active=-1,typed=false,held='';
  const label=p=>`${bothNames(p,mode())} (${p.generation}세대)`;
- const line=p=>{const f=pickFather(p.id);return `<strong>${esc(bothNames(p,mode()))}</strong><small>${p.generation}세대${f?' · 父 '+esc(bothNames(f,mode())):''}</small>`;};
+ // 목록 줄은 이름과 세대만(2026-12-25 사장님: "김문수(金文秀) 25세대"만).
+ const line=p=>`<strong>${esc(bothNames(p,mode()))}</strong><small>${p.generation}세대</small>`;
  const close=()=>{list.hidden=true;input.setAttribute('aria-expanded','false');active=-1;};
  const paintActive=()=>list.querySelectorAll('li[data-id]').forEach((li,i)=>{li.setAttribute('aria-selected',String(i===active));if(i===active)li.scrollIntoView({block:'nearest'});});
  const open=()=>{
