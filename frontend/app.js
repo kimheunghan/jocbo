@@ -5885,7 +5885,19 @@ function relativePool(){
  if(!pendingRelative||!book)return [];
  const {kind,anchor}=pendingRelative;
  const fitting={parent:anchor.generation-1,spouse:anchor.generation,child:anchor.generation+1,sibling:anchor.generation}[kind];
- const others=book.persons.filter(p=>p.id!==anchor.id);
+ let others=book.persons.filter(p=>p.id!==anchor.id);
+ // 자녀·배우자로 고를 사람은 끊어져 있는 인물만: 부모도 배우자도 없고, 기준 인물(과 그 배우자)의 조상도 아닌 사람
+ // (2026-12-25 사장님: 이미 이어진 사람을 자녀·배우자로 다시 이을 수 없어야 함). 떨어진 가지의 맨 윗사람은 자손과 함께 이어집니다.
+ if(kind==='child'||kind==='spouse'){
+  const tied=new Set(),ups=new Map();
+  for(const r of book.relations){
+   if(r.kind==='spouse'){tied.add(r.source_id);tied.add(r.target_id);}
+   else if(r.kind==='parent'){tied.add(r.target_id);if(!ups.has(r.target_id))ups.set(r.target_id,[]);ups.get(r.target_id).push(r.source_id);}
+  }
+  const above=new Set(),queue=[anchor.id,...spousesOf(anchor.id).map(p=>p.id)];
+  while(queue.length){for(const up of ups.get(queue.shift())||[])if(!above.has(up)){above.add(up);queue.push(up);}}
+  others=others.filter(p=>!tied.has(p.id)&&!above.has(p.id));
+ }
  return [...others.filter(p=>p.generation===fitting),...others.filter(p=>p.generation!==fitting)];
 }
 const relativePicker=makePersonPicker($('#relativePickWrap .person-picker'),{pool:relativePool,mode:()=>dialogScriptMode});
@@ -5976,6 +5988,7 @@ async function linkRelative(otherId){
  if(!book.persons.some(p=>p.id===otherId))await refresh();
  const me=book.persons.find(p=>p.id===anchor.id)||anchor,other=book.persons.find(p=>p.id===otherId);
  if(!other)throw new Error('인물을 찾을 수 없습니다.');
+ if((kind==='child'||kind==='spouse')&&!relativePool().some(p=>p.id===other.id))throw new Error(`${other.korean_name||''} — 이미 다른 인물과 연결됨`);
  const {edges,spouse,align}=relativePlan(kind,me,other,mateId);
  // 세대를 먼저 맞춥니다(서버는 자녀가 부모보다 윗세대이면 받지 않습니다). 잇다가 막히면 되돌립니다.
  const [who,to]=align||[null,0],by=who?to-who.generation:0,group=by?pickMoving(who):[];
@@ -6841,7 +6854,7 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
   list.innerHTML=found.length
    ?found.map(p=>`<li role="option" data-id="${p.id}" aria-selected="false">${line(p)}</li>`).join('')
     +(total>found.length?`<li class="picker-more">${total.toLocaleString('ko-KR')}명 중 ${found.length}명 · 더 좁혀 입력하십시오</li>`:'')
-   :'<li class="picker-more">맞는 사람 없음</li>';
+   :`<li class="picker-more">${all.length?'맞는 사람 없음':'연결할 수 있는 인물 없음'}</li>`;
   list.hidden=false;input.setAttribute('aria-expanded','true');paintActive();
  };
  const set=id=>{
