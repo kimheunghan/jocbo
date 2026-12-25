@@ -3191,7 +3191,7 @@ function saveTreeOptions(){try{localStorage.setItem('jocbo.tree',JSON.stringify(
 // [항목, 이름, 처음 크기, 한 번에 바뀌는 크기, 가장 작게, 가장 크게]. 1px로는 바뀐 줄 몰라 모두 2px씩(사장님: 변화가 없네).
 // 세대·이름 병기·본관·출생일·사망일·나이도 따로따로이고, 이름은 [표시 항목]과 같게 적습니다(2026-12-20 사장님: 다 따로따로). 사진은 높이(px)이고 폭은 78:94 비율로 따라갑니다.
 // 글자는 한 번에 0.5씩(2026-12-24 사장님: 2씩이 아니고 0.5씩), 사진은 10씩.
-const TREE_SIZES=[['level','왼쪽 세대',12,0.5,-4,12],['name','이름',16,0.5,-4,12],['gen','세대',11.5,0.5,-2,12],['alt','이름 병기',11.5,0.5,-2,12],['bon','본관',11.5,0.5,-2,12],['birth','출생일',11.5,0.5,-2,12],['death','사망일',11.5,0.5,-2,12],['age','나이',11.5,0.5,-2,12],['photo','사진',94,10,-40,80],['note','기록/생애',11,0.5,-2,12]];
+const TREE_SIZES=[['level','왼쪽 세대',12,0.5,-4,12],['name','이름',16,0.5,-4,12],['gen','세대',11.5,0.5,-2,12],['alt','이름 병기',11.5,0.5,-2,12],['bon','본관',11.5,0.5,-2,12],['birth','출생일',11.5,0.5,-2,12],['death','사망일',11.5,0.5,-2,12],['age','나이',11.5,0.5,-2,12],['photo','사진',94,10,-40,60],['note','기록/생애',11,0.5,-2,12]];
 function treeSizeStep(item,way){const [,,,by,least,most]=TREE_SIZES.find(([name])=>name===item);return Math.max(least,Math.min(most,treeSizes[item]+way*by));}
 // 이 항목들을 한 번 누른 뒤의 크기. 카드가 넓어지거나 세대 줄이 밀려날 크기면 키우지 않습니다(null).
 // 2026-12-20 사장님: "크기+-를 누를때 자꾸 위치 이동하면 사람눈에 혼동이 온다고".
@@ -3227,7 +3227,9 @@ function treeCardSize(sizes){
  const needH=Math.ceil(23+(16+sizes.name)*1.3+row(Math.max(px('gen'),px('alt')))+row(px('bon'))+(dateBreak?row(px('birth'))+row(px('death')):row(Math.max(px('birth'),px('death'))))+row(px('age'))
   +(treeOptions.photo?96+sizes.photo:0)+(treeOptions.note?4+treeNoteLines(sizes.note)*(11+sizes.note)*1.35:0));
  const nodeW=Math.ceil(Math.max(baseW,...widths)),nodeH=Math.max(baseH,needH);
- return {nodeW,nodeH,rowGap:Math.max(36,pitch-nodeH),fits:nodeW===baseW&&nodeH+36<=pitch,dateBreak};
+ // 사진은 154(+60)까지 키울 수 있게, 사진을 크게 둘 때는 세대 줄 사이를 16까지 줄여 씁니다. 카드 자리는 그대로입니다(2026-12-25 사장님: 134는 작음, 154까지).
+ const gap=sizes.photo>40?16:36;
+ return {nodeW,nodeH,rowGap:Math.max(gap,pitch-nodeH),fits:nodeW===baseW&&nodeH+gap<=pitch,dateBreak};
 }
 // 이 족보에서 가장 긴 이름·병기·본관의 폭(글자 크기의 몇 배, 여섯 글자까지). 한글·한자는 한 글자가 1, 나머지는 0.6.
 // 가계도를 다시 그릴 때마다 새로 셉니다(treeSizeHTML). 인쇄는 장마다 부르므로 센 것을 다시 씁니다.
@@ -7064,9 +7066,9 @@ function viewFile(file){
  const box=$('#fileView .file-view-body'),url=fileSrc(file);
  box.innerHTML=/\.pdf$/i.test(file.name)?`<iframe src="${url}" title="${esc(file.name)}"></iframe>`:`<img src="${url}" alt="${esc(file.name)}">`;
  $('#fileView .file-view-name').textContent=file.name;
- // 사진은 비율을 지켜 화면의 80%(가로)·86%(세로)까지 키우고, 창은 사진 크기에 맞춥니다(사장님: 창은 크고 사진은 작음).
+ // 사진은 비율을 지켜 화면의 96%(가로·세로)까지 키우고(2026-12-25 사장님: 좀 더 확대), 창은 사진 크기에 맞춥니다(사장님: 창은 크고 사진은 작음).
  const img=box.querySelector('img');
- if(img)img.onload=()=>{const k=Math.min(innerWidth*.8/img.naturalWidth,(innerHeight*.86-56)/img.naturalHeight);
+ if(img)img.onload=()=>{const k=Math.min(innerWidth*.96/img.naturalWidth,(innerHeight*.96-56)/img.naturalHeight);
   const w=Math.max(360,Math.round(img.naturalWidth*k));img.style.width=w+'px';img.style.height=Math.round(img.naturalHeight*k)+'px';$('#fileView').style.width=w+'px';};
  $('#fileView').showModal();
 }
