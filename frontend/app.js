@@ -5926,6 +5926,12 @@ function relativePool(){
  relativePoolKept={persons:book.persons,relations:book.relations,kind:r.kind,anchor:r.anchor.id,mate:r.mateId,list};
  return list;
 }
+// 같은 집안: 한글 성(이름 첫 글자)과 본관이 같은 사람. 본관이 비었으면 족보의 본관으로 봅니다.
+function sameClan(a,b){
+ const sur=p=>(p.korean_name||'')[0]||'';
+ const bon=p=>String(p.bon_gwan||book.bon_gwan||'').trim();
+ return !!sur(a)&&sur(a)===sur(b)&&!!bon(a)&&bon(a)===bon(b);
+}
 function relativePoolMake(){
  const {kind,anchor}=pendingRelative;
  const fitting={parent:anchor.generation-1,spouse:anchor.generation,child:anchor.generation+1,sibling:anchor.generation}[kind];
@@ -5956,6 +5962,8 @@ function relativePoolMake(){
    // 여자에게는 남자만, 남자에게는 여자만 보입니다. 성별 미상은 빼고, 기준 인물이 미상이면 남녀 모두.
    if(kind==='spouse'){
     if(!(anchor.gender==='여'?p.gender==='남':anchor.gender==='남'?p.gender==='여':p.gender!=='미상')||blood.has(p.id))return false;
+    // 같은 성·같은 본관(같은 집안)끼리는 배우자로 고르지 않습니다(2026-12-25 사장님: 김태준이 같은 김씨 집안 여자의 남편으로 들어가지 않음).
+    if(sameClan(anchor,p))return false;
     // 여자는 남편이 없을 때만. 남자는 부인이 있어도 되지만(본처·후처), 이 집안 딸의 남편(사위)은 뺍니다.
     return p.gender==='여'?!mine.length:!mine.some(m=>byId.get(m)&&clanChild(byId.get(m)));
    }
