@@ -1277,6 +1277,17 @@ def choose_main_photo(fid: int, uid=Depends(auth)):
         c.execute(files.update().where(files.c.id == fid).values(main=1))
     return {'ok': True}
 
+@app.delete('/api/files/{fid}/main')
+def clear_main_photo(fid: int, uid=Depends(auth)):
+    """대표 체크를 풉니다. 그 인물은 다시 맨 마지막에 올린 사진이 대표입니다."""
+    with engine.begin() as c:
+        row = c.execute(select(files).where(files.c.id == fid)).mappings().first()
+        if not row:
+            raise HTTPException(404, '파일이 없습니다.')
+        own_person(c, row['person_id'], uid)
+        c.execute(files.update().where(files.c.person_id == row['person_id']).values(main=0))
+    return {'ok': True}
+
 @app.delete('/api/files/{fid}')
 def remove_file(fid: int, uid=Depends(auth)):
     with engine.begin() as c:

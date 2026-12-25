@@ -4843,3 +4843,4 @@ body.print-preview .book-making-bar {
 #fileList .file-row .file-main { flex: none; width: 16px; height: 16px; margin: 0; cursor: pointer; }
 #fileList .file-main-note { margin: 2px 0 0; color: var(--navy, #13254a); font-size: 12px; font-weight: 700; }
 #fileList .file-row a { flex: 1; min-width: 0; }
+#fileList .file-row .file-main.auto { opacity: .4; }
