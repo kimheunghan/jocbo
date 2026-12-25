@@ -7266,7 +7266,10 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
    +`<button class="secondary" data-relation="${r.id}">관계 삭제</button></span></div>`;
  };
  const list=$('#relationList');
- if(!shown.length){
+ // 관계 목록은 기준 인물을 찾아 고른 때만 그 사람의 직계 관계를 보입니다. 고르지 않으면 목록을 두지 않습니다
+ // (2026-12-25 손님 메일·사장님: 가계도 아래 목록이 너무 김, 검색해서 나오는 것만).
+ if(!chosen){dropPager(list);list.innerHTML='';}
+ else if(!shown.length){
   dropPager(list);
   list.innerHTML=book.persons.length<2?'<p class="muted">인물 2명 이상 등록 후 관계 지정 가능</p>':'<p class="muted">등록된 관계 없음</p>';
  }else showInPages(list,shown,row,nodes=>bindRelationRows(nodes,spouseCount),'relations','건');
@@ -7419,11 +7422,6 @@ function directLine(id){
 // button opens the same registration the tree cards use, already set to the one
 // that was picked — so a new person can be entered or an existing one chosen.
 // Choosing someone in the box narrows the list to them at once.
-// '가족 관계' 칸은 평소에 제목만 두고 접어 둡니다. 제목을 누르면 펼치고, 펼침·접힘은 이 PC에 기억합니다
-// (2026-12-25 손님 메일: 가계도 아래 칸이 늘 보여 화면이 김). 떨어진 사람 안내(looseBox)는 접어도 보입니다.
-function paintRelationsOpen(open){$('#relationsBody').hidden=!open;$('#relationsToggle').setAttribute('aria-expanded',open?'true':'false');}
-paintRelationsOpen((()=>{try{return localStorage.getItem('jocbo.relationsOpen')==='1';}catch{return false;}})());
-$('#relationsToggle').onclick=()=>{const open=$('#relationsBody').hidden;paintRelationsOpen(open);try{localStorage.setItem('jocbo.relationsOpen',open?'1':'0');}catch{}};
 const sourcePicker=makePersonPicker($('#relationForm .person-picker'),{
  pool:()=>book?inBookOrder(book.persons):[],mode:()=>headScriptMode,onPick:()=>renderRelations(),
  hint:()=>$('#search').value});

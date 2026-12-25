@@ -4849,8 +4849,3 @@ body.print-preview .book-making-bar {
 #fileHint .file-main-note { color: var(--navy, #13254a); font-weight: 700; }
 #fileList .file-row a { flex: 1; min-width: 0; }
 
-/* 가족 관계: 제목을 눌러 펼치고 접습니다. 제목은 다른 칸 제목과 같은 크기·색입니다. */
-.relations-toggle { display: inline-flex; align-items: center; gap: 10px; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
-.relations-toggle span { font-size: .7em; color: var(--ink-faint, #8a8170); transition: transform .15s; }
-.relations-toggle[aria-expanded="true"] span { transform: rotate(90deg); }
-.relations-toggle:hover { color: var(--navy, #13254a); }
