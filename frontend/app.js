@@ -7051,11 +7051,12 @@ $('#fileInput').onchange=async()=>{
 // 파일 이름을 누르면 족보 창 안에서 크게 보고 오른쪽 위 ×로 닫습니다. 예전에는 족보 창 자체가 사진으로 바뀌어,
 // 그 창의 ×를 누르면 프로그램이 닫혔습니다(2026-12-25 손님 알림, 사장님: 크게 보기 후 ×로 닫기).
 function fileListHTML(id){
- // 사진(PNG·JPG)이 둘 이상이면 줄마다 [대표] 체크 칸. 체크한 사진이 대표(사장님: 글씨는 짧게).
+ // 사진(PNG·JPG)이 둘 이상이면 줄마다 체크 칸 하나, 아래에 "※ 체크한 사진: 대표 사진" 한 줄(사장님: 글씨는 짧게).
  const photos=book.files.filter(x=>x.person_id===id&&/\.(png|jpe?g)$/i.test(x.name)),main=latestPhoto(id);
  return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="${fileSrc(x)}" data-view-file="${x.id}">${esc(x.name)}</a>`
-  +(photos.length>1&&photos.includes(x)?`<label class="file-main" title="대표 사진"><input type="checkbox" data-main-file="${x.id}"${x===main?' checked':''}>대표</label>`:'')
-  +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('');
+  +(photos.length>1&&photos.includes(x)?`<input type="checkbox" class="file-main" title="대표 사진" aria-label="${esc(x.name)} 대표 사진" data-main-file="${x.id}"${x===main?' checked':''}>`:'')
+  +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('')
+  +(photos.length>1?'<p class="file-main-note">※ 체크한 사진: 대표 사진</p>':'');
 }
 function viewFile(file){
  const box=$('#fileView .file-view-body'),url=fileSrc(file);
