@@ -5267,6 +5267,7 @@ function pickSpouseCard(id){
  const moving=kids.length?[me]:pickMoving(me),shiftBy=mate.generation-me.generation;
  if(pickMoving(me).some(p=>p.id===mate.id))return siblingNote(`${pickName(mate)} — 자손은 배우자로 선택 불가`,[['취소',()=>endSiblingPick()]]);
  if(sameSex(me,mate))return siblingNote(`${pickName(mate)} — 같은 성별은 배우자 불가`,[['취소',()=>endSiblingPick()]]);
+ if(kinWithin(me.id).has(mate.id))return siblingNote(`${pickName(mate)} — 8촌 이내 혈족은 배우자 불가`,[['취소',()=>endSiblingPick()]]);
  const to=pickCenter(mate.id),end=pick.line.querySelector('line');
  end.setAttribute('x2',to.x);end.setAttribute('y2',to.y);
  document.querySelectorAll('.pick-hover,.pick-parent').forEach(n=>n.classList.remove('pick-hover','pick-parent'));
@@ -5937,10 +5938,21 @@ function clanMan(p){
  const sur=(!!hanja&&(p.hanja_name||'')[0]===hanja)||(!!korean&&(p.korean_name||'')[0]===korean);
  return sur&&(!book.bon_gwan||bon===String(book.bon_gwan).trim());
 }
-function sameClan(a,b){
- const sur=p=>(p.korean_name||'')[0]||'';
- const bon=p=>String(p.bon_gwan||book.bon_gwan||'').trim();
- return !!sur(a)&&sur(a)===sur(b)&&!!bon(a)&&bon(a)===bon(b);
+// 8촌 이내 혈족(민법 혼인 금지 범위): 공통 조상까지 올라간 칸 + 내려간 칸 ≤ 8. 같은 집안이라도 그보다 먼 사람은 배우자가 될 수 있습니다(2026-12-25 사장님).
+function kinWithin(id,limit=8){
+ const ups=new Map(),downs=new Map();
+ for(const r of book.relations)if(r.kind==='parent'){
+  if(!ups.has(r.target_id))ups.set(r.target_id,[]);ups.get(r.target_id).push(r.source_id);
+  if(!downs.has(r.source_id))downs.set(r.source_id,[]);downs.get(r.source_id).push(r.target_id);
+ }
+ const upAt=new Map([[id,0]]),queue=[id];
+ while(queue.length){const x=queue.shift(),d=upAt.get(x);if(d>=limit)continue;for(const u of ups.get(x)||[])if(!upAt.has(u)){upAt.set(u,d+1);queue.push(u);}}
+ const best=new Map();
+ for(const [top,d] of upAt){
+  if(!(best.get(top)<=d))best.set(top,d);let row=[top];
+  for(let step=d+1;step<=limit&&row.length;step++){const next=[];for(const x of row)for(const k of downs.get(x)||[])if(!(best.get(k)<=step)){best.set(k,step);next.push(k);}row=next;}
+ }
+ best.delete(id);return new Set(best.keys());
 }
 function relativePoolMake(){
  const {kind,anchor}=pendingRelative;
@@ -5963,6 +5975,7 @@ function relativePoolMake(){
   for(const [kid,parents] of ups)for(const up of parents){if(!kidsOf.has(up))kidsOf.set(up,[]);kidsOf.get(up).push(kid);}
   while(down.length){for(const kid of kidsOf.get(down.shift())||[])if(!blood.has(kid)){blood.add(kid);down.push(kid);}}
   for(const up of ups.get(anchor.id)||[])for(const kid of kidsOf.get(up)||[])blood.add(kid);
+  const kin=kind==='spouse'?kinWithin(anchor.id):new Set();
   others=others.filter(p=>{
    if(above.has(p.id)||anchorMates.includes(p.id))return false;
    if(kind==='child'&&ups.has(p.id))return false;
@@ -5972,8 +5985,8 @@ function relativePoolMake(){
    // 여자에게는 남자만, 남자에게는 여자만 보입니다. 성별 미상은 빼고, 기준 인물이 미상이면 남녀 모두.
    if(kind==='spouse'){
     if(!(anchor.gender==='여'?p.gender==='남':anchor.gender==='남'?p.gender==='여':p.gender!=='미상')||blood.has(p.id))return false;
-    // 같은 성·같은 본관(같은 집안)끼리는 배우자로 고르지 않습니다(2026-12-25 사장님: 김태준이 같은 김씨 집안 여자의 남편으로 들어가지 않음).
-    if(sameClan(anchor,p))return false;
+    // 같은 집안이라도 8촌 밖이면 됩니다. 8촌 이내 혈족(삼촌·조카, 사촌 등)만 뺍니다(2026-12-25 사장님).
+    if(kin.has(p.id))return false;
     // 여자는 남편이 없을 때만. 남자는 부인이 있어도 되지만(본처·후처), 이 집안 딸의 남편(사위)은 뺍니다.
     return p.gender==='여'?!mine.length:!mine.some(m=>byId.get(m)&&clanChild(byId.get(m)));
    }
