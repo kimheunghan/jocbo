@@ -4691,8 +4691,10 @@ function treeLayout(people){
  // With one marriage there is one family: a child with only the father on
  // record and a brother with both belong to the same couple, and splitting them
  // put the brother apart from the rest.
+ // 자녀가 모두 '배우자 없이'로 등록되어 있어도 같습니다: 배우자가 한 분이면 선은 부부 사이에서 내려옵니다
+ // (2026-12-25 손님 메일: 처음 기본값 '배우자 없이'로 자녀를 많이 등록함).
  for(const unit of units.values()){
-  if(unit.members.length===2&&unit.families.length>1){
+  if(unit.members.length===2&&(unit.families.length>1||unit.families.length===1&&!unit.families[0].mate)){
    const mate=unit.members.find(m=>m!==unit.host);
    unit.families=[{mate,children:unit.families.flatMap(family=>family.children)}];
   }
