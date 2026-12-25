@@ -4840,4 +4840,6 @@ body.print-preview .book-making-bar {
 .zoom-hbar > div { height: 1px; }
 
 /* 대표 사진 표시(2026-12-25): 사진이 둘 이상일 때 대표인 줄에 붙습니다. */
-.file-row .file-main { padding: 0 5px; border: 1px solid var(--navy, #13254a); border-radius: 3px; background: #fff; color: var(--navy, #13254a); font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap; }
+.file-row .file-main { display: inline-flex; align-items: center; gap: 4px; margin: 0; color: var(--navy, #13254a); font-size: 12px; font-weight: 700; white-space: nowrap; cursor: pointer; }
+.file-row .file-main input { width: 15px; height: 15px; margin: 0; cursor: pointer; }
+#fileList .file-row a { flex: 1; min-width: 0; }

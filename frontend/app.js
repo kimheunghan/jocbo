@@ -7051,10 +7051,10 @@ $('#fileInput').onchange=async()=>{
 // 파일 이름을 누르면 족보 창 안에서 크게 보고 오른쪽 위 ×로 닫습니다. 예전에는 족보 창 자체가 사진으로 바뀌어,
 // 그 창의 ×를 누르면 프로그램이 닫혔습니다(2026-12-25 손님 알림, 사장님: 크게 보기 후 ×로 닫기).
 function fileListHTML(id){
- // 사진(PNG·JPG)이 둘 이상이면 줄마다 대표 표시: 지금 대표는 [대표], 나머지는 [대표로 지정].
+ // 사진(PNG·JPG)이 둘 이상이면 줄마다 [대표] 체크 칸. 체크한 사진이 대표(사장님: 글씨는 짧게).
  const photos=book.files.filter(x=>x.person_id===id&&/\.(png|jpe?g)$/i.test(x.name)),main=latestPhoto(id);
  return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="${fileSrc(x)}" data-view-file="${x.id}">${esc(x.name)}</a>`
-  +(photos.length>1&&photos.includes(x)?(x===main?'<span class="file-main">대표</span>':`<button type="button" class="secondary small" data-main-file="${x.id}">대표로 지정</button>`):'')
+  +(photos.length>1&&photos.includes(x)?`<label class="file-main" title="대표 사진"><input type="checkbox" data-main-file="${x.id}"${x===main?' checked':''}>대표</label>`:'')
   +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('');
 }
 function viewFile(file){
@@ -7077,10 +7077,12 @@ $('#fileList').onclick=async event=>{
  if(link){event.preventDefault();const file=book.files.find(x=>x.id===Number(link.dataset.viewFile));if(file)viewFile(file);return;}
  const pick=event.target.closest('[data-main-file]');
  if(pick){
+  // 이미 대표인 칸은 체크를 풀지 않습니다(대표는 늘 하나). 다른 칸을 체크하면 그 사진이 대표입니다.
+  if(!pick.checked){pick.checked=true;return;}
   const file=book.files.find(x=>x.id===Number(pick.dataset.mainFile));if(!file)return;
   dialogError();
-  try{await busy(pick,'지정 중…',()=>api('/files/'+file.id+'/main','PUT'));await refresh();paintPersonFiles(file.person_id);message('대표 사진 지정 완료');}
-  catch(err){dialogError(err.message);}
+  try{pick.disabled=true;await api('/files/'+file.id+'/main','PUT');await refresh();paintPersonFiles(file.person_id);const el=$('#personError');el.textContent='대표 사진 지정 완료';el.hidden=false;el.classList.add('success');}
+  catch(err){pick.checked=false;pick.disabled=false;dialogError(err.message);}
   return;
  }
  const button=event.target.closest('[data-remove-file]');
