@@ -7419,6 +7419,11 @@ function directLine(id){
 // button opens the same registration the tree cards use, already set to the one
 // that was picked — so a new person can be entered or an existing one chosen.
 // Choosing someone in the box narrows the list to them at once.
+// '가족 관계' 칸은 평소에 제목만 두고 접어 둡니다. 제목을 누르면 펼치고, 펼침·접힘은 이 PC에 기억합니다
+// (2026-12-25 손님 메일: 가계도 아래 칸이 늘 보여 화면이 김). 떨어진 사람 안내(looseBox)는 접어도 보입니다.
+function paintRelationsOpen(open){$('#relationsBody').hidden=!open;$('#relationsToggle').setAttribute('aria-expanded',open?'true':'false');}
+paintRelationsOpen((()=>{try{return localStorage.getItem('jocbo.relationsOpen')==='1';}catch{return false;}})());
+$('#relationsToggle').onclick=()=>{const open=$('#relationsBody').hidden;paintRelationsOpen(open);try{localStorage.setItem('jocbo.relationsOpen',open?'1':'0');}catch{}};
 const sourcePicker=makePersonPicker($('#relationForm .person-picker'),{
  pool:()=>book?inBookOrder(book.persons):[],mode:()=>headScriptMode,onPick:()=>renderRelations(),
  hint:()=>$('#search').value});
