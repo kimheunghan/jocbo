@@ -5902,7 +5902,8 @@ function paintRelativeBanner(){
  $('#relativeMateWrap').firstChild.textContent=kind==='parent'?'어머니':'다른 부모';
  mate.innerHTML=(mates.length>1?'<option value="pick" disabled>어머니 선택 · 본처 또는 후처</option>':'')
   +(wives.length?wives.map(id=>mates.find(m=>m.id===id)).filter(Boolean):mates).map(m=>`<option value="${m.id}">${name(m)}${wives.length?(wives.indexOf(m.id)?' (후처)':' (본처)'):''}</option>`).join('')
-  +(kind==='parent'?'<option value="0">어머니 없이 (아버지만)</option>':'<option value="">배우자 없이 (이 사람만)</option>');
+  // 부인이 둘 이상이면 어머니는 그 가운데 한 사람이므로 "없이"를 두지 않습니다(2026-12-25 사장님).
+  +(mates.length>1?'':'<option value="">배우자 없이 (이 사람만)</option>');
  // 고른 값은 pendingRelative가 들고 있어, 다시 그려도 그대로 둡니다.
  mate.value=pendingRelative.mateId==null?'':String(pendingRelative.mateId);
  // 고른 사람은 그대로 두고 이름만 창의 표기로 다시 씁니다.
