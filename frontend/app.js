@@ -7022,6 +7022,9 @@ function paintPersonFiles(id){
  const photo=latestPhoto(id);
  $('#personPortrait').innerHTML=photo?`<img src="${fileSrc(photo,240)}" alt="${esc(photo.name)} 크게 보기" title="크게 보기" data-view-file="${photo.id}">`:'<span>사진 없음</span>';
  $('#fileList').innerHTML=id?fileListHTML(id):'';
+ // 별표 안내는 파일 안내와 한 줄로(사장님: 두 줄을 한 줄로).
+ const photos=files.filter(x=>/\.(png|jpe?g)$/i.test(x.name)).length;
+ $('#fileHint').innerHTML=(photos>1?'<b class="file-main-note">★ 대표 · ☆ 변경</b> · ':'')+'PNG, JPG, PDF · 최대 5MB';
  const waiting=$('#pendingFile');
  waiting.hidden=!pendingFile;
  waiting.textContent=pendingFile?`${pendingFile.name} — 저장하면 함께 올라갑니다`:'';
@@ -7055,8 +7058,7 @@ function fileListHTML(id){
  const photos=book.files.filter(x=>x.person_id===id&&/\.(png|jpe?g)$/i.test(x.name)),chosen=photos.some(x=>x.main),auto=chosen?null:latestPhoto(id);
  return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="${fileSrc(x)}" data-view-file="${x.id}">${esc(x.name)}</a>`
   +(photos.length>1&&photos.includes(x)?`<button type="button" class="file-main${x.main?' on':x===auto?' auto':''}" title="${x.main?'대표 사진 · 누르면 해제(마지막 사진이 대표)':x===auto?'대표 사진(마지막에 올린 사진) · 누르면 고정':'누르면 대표 사진'}" aria-label="${esc(x.name)} 대표 사진" aria-pressed="${x.main||x===auto?'true':'false'}" data-main-file="${x.id}">${x.main||x===auto?'★':'☆'}</button>`:'')
-  +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('')
-  +(photos.length>1?'<p class="file-main-note">★ 대표 사진 · ☆ 눌러 변경</p>':'');
+  +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('');
 }
 function viewFile(file){
  const box=$('#fileView .file-view-body'),url=fileSrc(file);
@@ -7082,8 +7084,12 @@ $('#fileList').onclick=async event=>{
   const file=book.files.find(x=>x.id===Number(pick.dataset.mainFile));if(!file)return;
   // ☆·흐린 ★(자동 대표)를 누르면 그 사진을 대표로 정하고, 진한 ★를 누르면 풀어 다시 마지막 사진이 대표입니다.
   const on=!pick.classList.contains('on');
-  dialogError();
-  try{pick.disabled=true;await api('/files/'+file.id+'/main',on?'PUT':'DELETE');await refresh();paintPersonFiles(file.person_id);const el=$('#personError');el.textContent=on?'대표 사진 지정 완료':'대표 사진 해제 · 마지막에 올린 사진 표시';el.hidden=false;el.classList.add('success');}
+  // 별표만 바뀌고 화면은 그대로: 위쪽 안내 글을 띄우지 않고, 누른 별표가 있던 높이와 포커스를 지킵니다(사장님: 별표 누를 때마다 화면이 튐).
+  const top=pick.getBoundingClientRect().top;
+  try{pick.disabled=true;await api('/files/'+file.id+'/main',on?'PUT':'DELETE');await refresh();paintPersonFiles(file.person_id);
+   const again=$(`#fileList [data-main-file="${file.id}"]`);
+   if(again){let box=again.parentElement;while(box&&!(box.scrollHeight>box.clientHeight&&/auto|scroll/.test(getComputedStyle(box).overflowY)))box=box.parentElement;
+    if(box)box.scrollTop+=again.getBoundingClientRect().top-top;again.focus({preventScroll:true});}}
   catch(err){pick.disabled=false;dialogError(err.message);}
   return;
  }

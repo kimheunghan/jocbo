@@ -4846,5 +4846,5 @@ body.print-preview .book-making-bar {
 #fileList .file-row .file-main.on { color: #d4a017; }
 #fileList .file-row .file-main.auto { color: #e6c766; }
 #fileList .file-row .file-main:focus-visible { outline: 2px solid var(--gold, #d8bf85); outline-offset: 1px; }
-#fileList .file-main-note { margin: 2px 0 0; color: var(--navy, #13254a); font-size: 12px; font-weight: 700; }
+#fileHint .file-main-note { color: var(--navy, #13254a); font-weight: 700; }
 #fileList .file-row a { flex: 1; min-width: 0; }
