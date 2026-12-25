@@ -5931,6 +5931,8 @@ function relativePool(){
 }
 // 같은 집안: 한글 성(이름 첫 글자)과 본관이 같은 사람. 본관이 비었으면 족보의 본관으로 봅니다.
 function clanMan(p){
+ // 집안 남자만: 배우자에서 떨어진 여자는 성이 같아도 오른쪽 [+]로 다시 잇습니다(2026-12-25 사장님).
+ if(p.gender==='여')return false;
  const {hanja,korean}=clanSurname(),bon=String(p.bon_gwan||book.bon_gwan||'').trim();
  const sur=(!!hanja&&(p.hanja_name||'')[0]===hanja)||(!!korean&&(p.korean_name||'')[0]===korean);
  return sur&&(!book.bon_gwan||bon===String(book.bon_gwan).trim());
