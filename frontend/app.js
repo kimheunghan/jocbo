@@ -5896,11 +5896,13 @@ function paintRelativeBanner(){
   : `<strong>${name(anchor)}</strong>의 ${RELATIVE_LABELS[kind]}로 등록`;
  // Repainting must not quietly move either choice, so each is put back.
  const mate=$('#relativeMate');
- const mates=kind==='child'?spousesOf(anchor.id):[];
- const wives=mates.length>1?inMarriageOrder(book.relations.filter(r=>r.kind==='spouse'&&(r.source_id===anchor.id||r.target_id===anchor.id))).map(r=>r.source_id===anchor.id?r.target_id:r.source_id):[];
+ const host=kind==='parent'?pendingRelative.motherOf:anchor.id;
+ const mates=kind==='child'||(kind==='parent'&&host)?spousesOf(host):[];
+ const wives=mates.length>1?inMarriageOrder(book.relations.filter(r=>r.kind==='spouse'&&(r.source_id===host||r.target_id===host))).map(r=>r.source_id===host?r.target_id:r.source_id):[];
+ $('#relativeMateWrap').firstChild.textContent=kind==='parent'?'어머니':'다른 부모';
  mate.innerHTML=(mates.length>1?'<option value="pick" disabled>어머니 선택 · 본처 또는 후처</option>':'')
   +(wives.length?wives.map(id=>mates.find(m=>m.id===id)).filter(Boolean):mates).map(m=>`<option value="${m.id}">${name(m)}${wives.length?(wives.indexOf(m.id)?' (후처)':' (본처)'):''}</option>`).join('')
-  +'<option value="">배우자 없이 (이 사람만)</option>';
+  +(kind==='parent'?'<option value="0">어머니 없이 (아버지만)</option>':'<option value="">배우자 없이 (이 사람만)</option>');
  // 고른 값은 pendingRelative가 들고 있어, 다시 그려도 그대로 둡니다.
  mate.value=pendingRelative.mateId==null?'':String(pendingRelative.mateId);
  // 고른 사람은 그대로 두고 이름만 창의 표기로 다시 씁니다.
@@ -5960,12 +5962,22 @@ function relativePoolMake(){
  // 연결할 때와 같은 검사(relativePlan)를 목록에도 돌려, 골라도 막히는 사람은 처음부터 보이지 않게 합니다
  // (2026-12-25 사장님: 고르고 나서야 오류가 나면 안 됨). 아주 큰 족보는 시간이 걸리므로 연결할 때만 검사합니다.
  if(others.length*Math.max(1,book.relations.length)<4e7){
-  const me=book.persons.find(p=>p.id===anchor.id)||anchor,mateId=pendingRelative.mateId==='pick'?null:pendingRelative.mateId;
+  const me=book.persons.find(p=>p.id===anchor.id)||anchor,mateId=kind==='parent'?'any':pendingRelative.mateId==='pick'?null:pendingRelative.mateId;
   others=others.filter(p=>{try{relativePlan(kind,me,p,mateId);return true;}catch{return false;}});
  }
  return [...others.filter(p=>p.generation===fitting),...others.filter(p=>p.generation!==fitting)];
 }
-const relativePicker=makePersonPicker($('#relativePickWrap .person-picker'),{pool:relativePool,mode:()=>dialogScriptMode,onPick:p=>{dialogError();paintSpouseOrder(p.id);}});
+const relativePicker=makePersonPicker($('#relativePickWrap .person-picker'),{pool:relativePool,mode:()=>dialogScriptMode,onPick:p=>{dialogError();paintSpouseOrder(p.id);paintParentMother(p);}});
+// 부모 추가에서 아버지를 골랐는데 부인이 여럿이면 어머니 칸을 열어 본처·후처 중 고르게 합니다(2026-12-25 사장님: 김지훈에 김문수가 안 나옴).
+function paintParentMother(p){
+ const r=pendingRelative;if(!r||r.kind!=='parent')return;
+ const wives=p&&p.gender!=='여'?spousesOf(p.id):[];
+ const known=parentsOfPerson(r.anchor.id).some(x=>wives.some(w=>w.id===x.id));
+ const ask=wives.length>1&&!known;
+ r.motherOf=ask?p.id:null;r.mateId=ask?'pick':null;
+ $('#relativeMateWrap').hidden=!ask;
+ paintRelativeBanner();
+}
 // 기존 인물을 고르는 동안 [저장]은 고른 사람으로 잇습니다. 숨은 새 인물 칸의 필수 검사에 걸리지 않게 보내기 전에 가로챕니다.
 $('#savePerson').addEventListener('click',event=>{if($('#relativePickWrap').hidden)return;event.preventDefault();$('#relativeLink').onclick();});
 // Registering someone new and picking someone already recorded are both offered
@@ -5981,6 +5993,7 @@ function setRelativeMode(pick){
  $('#relativeNew').setAttribute('aria-pressed',String(!pick));
  $('#relativePickMode').setAttribute('aria-pressed',String(pick));
  paintSpouseOrder(pick?Number($('#relativePick').value)||null:null);
+ if(pendingRelative?.kind==='parent')paintParentMother(pick?book.persons.find(p=>p.id===Number($('#relativePick').value))||null:null);
 }
 $('#relativeNew').onclick=()=>setRelativeMode(false);
 $('#relativePickMode').onclick=()=>setRelativeMode(true);
@@ -6017,8 +6030,10 @@ function relativePlan(kind,me,other,mateId){
    father=other;
    // 아버지만 고르면 어머니도 함께: 부인이 한 사람이면 그 사람, 여럿이면 가계도에서 어머니를 고르게 합니다.
    const wives=other.id>0?spousesOf(other.id):[];
-   if(wives.length>1&&!was.some(p=>has(p,wives)))no(`${name(other)} — 부인 여럿 · 가계도에서 ${name(me)}의 왼쪽 [+]로 어머니 선택 필요`);
-   mother=was.find(p=>has(p,wives))||wives[0]||null;
+   // 부인이 여럿이면 창의 어머니 칸에서 고른 사람(0이면 어머니 없이). 목록을 만들 때('any')는 묻지 않습니다(2026-12-25 사장님).
+   const chosen=typeof mateId==='number'&&mateId>0?wives.find(w=>w.id===mateId)||null:null;
+   if(wives.length>1&&!was.some(p=>has(p,wives))&&mateId!=='any'&&mateId!==0&&!chosen)no(`${name(other)} — 부인 여럿 · 어머니 선택 필요`);
+   mother=was.find(p=>has(p,wives))||chosen||(mateId===0?null:wives.length>1?null:wives[0]||null);
   }
   if(oldFather&&oldFather.id!==father.id)no(`${name(me)} — 이미 아버지(${name(oldFather)}) 있음`);
   if(other.id>0&&has(father,pickMoving(me)))no(`${name(father)} — 자손은 부모로 선택 불가`);
@@ -6043,7 +6058,7 @@ async function needChoice(text,field){await tell(text+' · 저장 안 됨');fiel
 async function relativeChoicesOk(){
  const r=pendingRelative;
  if(!r)return true;
- if(r.kind==='child'&&r.mateId==='pick'){await needChoice('본처·후처 중 어머니를 아직 고르지 않음',$('#relativeMate'));return false;}
+ if((r.kind==='child'||r.kind==='parent')&&r.mateId==='pick'){await needChoice('본처·후처 중 어머니를 아직 고르지 않음',$('#relativeMate'));return false;}
  if(r.kind==='spouse'&&!$('#relativeOrderWrap').hidden&&!r.order){const host=book.persons.find(p=>p.id===r.orderHost)||r.anchor;await needChoice(host.gender==='여'?'첫째·둘째 남편을 아직 고르지 않음':'본처·후처를 아직 고르지 않음',$('#relativeOrder'));return false;}
  return true;
 }
