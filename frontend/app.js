@@ -7133,7 +7133,7 @@ function pickFather(id){
  }
  return pickFathers.of.get(id)||null;
 }
-function makePersonPicker(box,{pool,mode,onPick,hint}){
+function makePersonPicker(box,{pool,mode,onPick,hint,onClear}){
  const input=box.querySelector('.picker-input'),hidden=box.querySelector('input[type="hidden"]'),list=box.querySelector('.picker-list');
  let shown=[],active=-1,typed=false,held='';
  const label=p=>`${bothNames(p,mode())} (${p.generation}세대)`;
@@ -7179,7 +7179,8 @@ function makePersonPicker(box,{pool,mode,onPick,hint}){
   waitTimer=setTimeout(()=>{waitTimer=0;if(document.activeElement===input)open();},300);
  };
  const now=()=>{if(waitTimer){clearTimeout(waitTimer);waitTimer=0;open();}};
- input.addEventListener('input',()=>{typed=true;if(searchAsTyped())open();else later();});
+ // 칸을 다 지우면 고른 사람도 풉니다(2026-12-25 사장님: 검색 칸을 지워도 목록이 그대로).
+ input.addEventListener('input',()=>{typed=true;if(!input.value.trim()&&(hidden.value||held)){hidden.value='';held='';onClear&&onClear();}if(searchAsTyped())open();else later();});
  input.addEventListener('keydown',event=>{
   if(event.isComposing)return;
   if(event.key==='ArrowDown'||event.key==='ArrowUp'||event.key==='Enter')now();
@@ -7204,10 +7205,13 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
  // starts from them rather than from the first name in the book.
  // 위 검색어가 바뀌었을 때만 그 첫 사람으로 바꿉니다. 아래 칸에서 다른 사람을 고르면 그대로 둡니다.
  const q=$('#search').value.toLowerCase().trim();
+ const searchWas=relationSearchSeen.q!==undefined&&relationSearchSeen.q!==q&&!!relationSearchSeen.q;
  const fresh=q!==relationSearchSeen.q||book!==relationSearchSeen.book;
  relationSearchSeen={q,book};
  // 위 검색어가 바뀌면 그 글자를 기준 인물 칸에 그대로 넣습니다(전에는 찾은 첫 사람을 골라 넣었음).
+ // 위 검색어를 다 지우면 기준 인물도 비웁니다(2026-12-25 사장님: 검색 칸을 지워도 목록이 그대로).
  if(fresh&&q)sourcePicker.query($('#search').value.trim());
+ else if(!q&&searchWas)sourcePicker.set('');
  else if(!(fresh===false&&!anchor.value&&sourcePicker.input.value))sourcePicker.set(kept&&personById(Number(kept))?kept:'');
  $('#relationForm').querySelector('button').disabled=!book.persons.length;
  // A search is about one family. The book holds other branches that never meet
@@ -7216,8 +7220,11 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
  // 23,519 people it took twelve seconds over a search.
  const chosenId=Number(anchor.value);
  const chosen=book.persons.find(p=>p.id===chosenId);
- const kin=chosen?directLine(chosen.id):null;
- let shown=(kin?book.relations.filter(r=>kin.has(r.source_id)&&kin.has(r.target_id)):book.relations).slice();
+ // 기준 인물의 부모·배우자·형제자매·자녀 관계만 보입니다(2026-12-25 사장님). 조상·후손 전체는 너무 깁니다.
+ // 형제자매는 같은 부모에서 내려온 줄(부모 → 형제)로 나옵니다.
+ const kin=chosen?(()=>{const ups=new Set(book.relations.filter(r=>r.kind==='parent'&&r.target_id===chosen.id).map(r=>r.source_id));
+  return new Set(book.relations.filter(r=>r.source_id===chosen.id||r.target_id===chosen.id||r.kind==='parent'&&ups.has(r.source_id)));})():null;
+ let shown=(kin?book.relations.filter(r=>kin.has(r)):book.relations).slice();
  // The list was in the order the relations happened to be entered, so a forebear
  // registered late sat under his own descendants. It reads like the book now:
  // the oldest generation first, and each person's marriage before their issue.
@@ -7242,7 +7249,7 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
   if(!kin)relationsKept={relations:book.relations,persons:book.persons,list:shown.slice()};
  }
  $('#relationScope').hidden=!chosen;
- if(chosen)$('#relationScope').textContent=`${bothNames(chosen,headScriptMode)} 직계 · 관계 ${shown.length}건 (전체 ${book.relations.length}건)`;
+ if(chosen)$('#relationScope').textContent=`${bothNames(chosen,headScriptMode)} 부모·배우자·형제·자녀 · 관계 ${shown.length}건 (전체 ${book.relations.length}건)`;
  // 배우자 관계에는 혼인 순서(본처·후처)를, 부모-자녀 관계에는 입양 여부를 정하는 칸을 둡니다.
  // 본처·후처는 양자처럼 체크 하나로 정합니다. 체크하지 않으면 본처, 체크하면 후처이고,
  // 후처가 여럿이면 등록한 순서대로 섭니다. 예전에 둘째·셋째로 정한 기록은 후처로 읽힙니다.
@@ -7423,7 +7430,7 @@ function directLine(id){
 // that was picked — so a new person can be entered or an existing one chosen.
 // Choosing someone in the box narrows the list to them at once.
 const sourcePicker=makePersonPicker($('#relationForm .person-picker'),{
- pool:()=>book?inBookOrder(book.persons):[],mode:()=>headScriptMode,onPick:()=>renderRelations(),
+ pool:()=>book?inBookOrder(book.persons):[],mode:()=>headScriptMode,onPick:()=>renderRelations(),onClear:()=>renderRelations(),
  hint:()=>$('#search').value});
 $('#relationForm').onsubmit=e=>{
  e.preventDefault();
@@ -7641,7 +7648,8 @@ function coverParts(){
  // 파명 칸에 이미 譜(보)까지 적은 족보는 한 번 더 붙이지 않습니다(2026-12-25 손님 메일: 표지에 譜가 두 번).
  // 본관·성씨·파명 칸에 앞 칸 글자를 다시 적은 족보(예: 파명 "金海金氏例示派", 본관 "金海金氏")도 氏·본관이 두 번 나오지 않게 합칩니다
  // (2026-12-25 사장님: 氏도 중복 제거). 앞 글의 끝과 뒤 칸의 처음이 두 글자 이상 같으면 그만큼 한 번만 씁니다.
- const glue=(sum,part)=>{if(!part||sum.endsWith(part))return sum;for(let k=Math.min(sum.length,part.length);k>=2;k--)if(sum.endsWith(part.slice(0,k)))return sum+part.slice(k);return part.includes(sum)&&sum?part:sum+part;};
+ // 한 글자만 같은 것은 합치지 않습니다(尙州+周 → 상주+주: 성씨가 빠지면 안 됨).
+ const glue=(sum,part)=>{if(!part)return sum;for(let k=Math.min(sum.length,part.length);k>=2;k--)if(sum.endsWith(part.slice(0,k)))return sum+part.slice(k);return part.includes(sum)&&sum?part:sum+part;};
  const joined=[book.bon_gwan,book.clan_name,book.branch_name].map(v=>hangul?scriptText(raw(v)):raw(v)).reduce(glue,'');
  const title=named?(/[譜보]$/.test(joined)?joined:joined+(hangul?'보':'譜')):scriptText(raw(book.title));
  const v=raw(book.volume),num=/^\d+$/.test(v)?Number(v):0;
