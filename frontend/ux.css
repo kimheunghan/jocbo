@@ -4838,3 +4838,6 @@ body.print-preview .book-making-bar {
   background: var(--paper-raised, #fdfaf3); border: 1px solid var(--line, #e4dccb); border-radius: 0 0 8px 8px; box-shadow: 0 -2px 8px #0000001a; }
 .zoom-hbar[hidden] { display: none; }
 .zoom-hbar > div { height: 1px; }
+
+/* 대표 사진 표시(2026-12-25): 사진이 둘 이상일 때 대표인 줄에 붙습니다. */
+.file-row .file-main { padding: 0 5px; border: 1px solid var(--navy, #13254a); border-radius: 3px; background: #fff; color: var(--navy, #13254a); font-size: 11px; font-weight: 700; line-height: 18px; white-space: nowrap; }

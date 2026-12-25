@@ -2462,11 +2462,11 @@ function searchMatches(person,query,namesOnly=false){
  return kept.text.includes(q)||kept.bare.includes(q.replace(/\s+/g,''));
 }
 function personCard(person){
- const photo=book.files.find(file=>file.person_id===person.id&&/\.(png|jpe?g)$/i.test(file.name));
+ const photo=latestPhoto(person.id);
  const tone=person.gender==='남'?' male':person.gender==='여'?' female':'';
  const dates=[person.birth_date?shownDate(person.birth_date,person.birth_cal):person.birth_hidden?'출생일 비공개':'출생일 미상',person.death_date?'~ '+shownDate(person.death_date,person.death_cal):''].filter(Boolean).join(' ');
  return `<button type="button" class="person-card${tone}" data-person="${person.id}">`
-  +`<span class="person-portrait">${photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:esc(person.korean_name.slice(0,1))}</span>`
+  +`<span class="person-portrait">${photo?`<img src="${fileSrc(photo,240)}" alt="">`:esc(person.korean_name.slice(0,1))}</span>`
   +'<span class="person-body">'
   +`<strong>${esc(displayName(person).primary)}</strong>`
   +`<span class="person-hanja">${esc(displayName(person).other||'한자명 미등록')}</span>`
@@ -4827,7 +4827,7 @@ function treeLayout(people){
  }).filter(Boolean);
  const lines=[...parentLines,...marriedInLines,...mateLines];
  const labels=levels.map((generation,index)=>`<text class="level-label" x="16" y="${padY+index*(nodeH+rowGap)+34}">${generation}세대</text>`).join('');
- const photoOf=id=>treeOptions.photo?book.files.find(file=>file.person_id===id&&/\.(png|jpe?g)$/i.test(file.name)):null;
+ const photoOf=id=>treeOptions.photo?latestPhoto(id):null;
  // A sibling is reached through a shared parent, so the handle says up front when
  // there is no parent to share.
  const addButton=(id,kind,glyph,unavailable)=>{
@@ -4845,7 +4845,7 @@ function treeLayout(people){
    +(outside.has(p.id)?' outside':'')+(treeShown.found===p.id?' found':'');
   return `<div class="tree-node" data-tree-node="${p.id}" style="left:${at.x-shiftX}px;top:${at.y}px;width:${nodeW}px;height:${nodeH}px">`
    +`<div class="tree-card${tone}" data-tree-person="${p.id}" role="button" tabindex="0">`
-   +(treeOptions.photo?`<span class="tree-photo"${treeSizes.photo?` style="width:${treePhotoW(treeSizes.photo)}px;height:${94+treeSizes.photo}px"`:''}>${photo?`<img src="/api/files/${photo.id}?size=240" alt="">`:''}</span>`:'')
+   +(treeOptions.photo?`<span class="tree-photo"${treeSizes.photo?` style="width:${treePhotoW(treeSizes.photo)}px;height:${94+treeSizes.photo}px"`:''}>${photo?`<img src="${fileSrc(photo,240)}" alt="">`:''}</span>`:'')
    +`<strong>${esc(displayName(p).primary)}${roles.has(p.id)?`<em class="tree-role">${esc(roles.get(p.id))}</em>`:''}</strong>`
    +treeDetails(p,outside.has(p.id)).map((row,i)=>treeLineHTML(row,lineItems[i],dateBreak)).join('')
    +(treeOptions.note?`<small>${esc(noteText(p.note||''))}</small>`:'')
@@ -7004,11 +7004,23 @@ $('#deletePerson').onclick=async()=>{if(!await ask(`${$('#personForm').elements.
 // Photos and scanned records sit at the top of the window, beside the fields,
 // rather than under the buttons where nobody scrolled to them. Picking a file
 // sends it at once; for someone not yet saved it waits and goes with 저장.
+// 인물의 대표 사진은 맨 마지막에 올린 사진입니다(번호가 가장 큰 것). 예전에는 처음 올린 사진이 계속
+// 나와, 새 사진을 올려도 바뀌지 않았습니다(2026-12-25 사장님).
+function fileSrc(file,size){return '/api/files/'+file.id+'?'+(size?'size='+size+'&':'')+'v='+encodeURIComponent(file.v||'');}
+// 대표로 정한 사진이 있으면 그 사진, 없으면 맨 마지막에 올린 사진입니다(2026-12-25 사장님).
+function latestPhoto(id){
+ let last=null;
+ for(const file of book.files)if(file.person_id===id&&/\.(png|jpe?g)$/i.test(file.name)){
+  if(file.main)return file;
+  if(!last||file.id>last.id)last=file;
+ }
+ return last;
+}
 let pendingFile=null;
 function paintPersonFiles(id){
  const files=id?book.files.filter(x=>x.person_id===id):[];
- const photo=files.find(x=>/\.(png|jpe?g)$/i.test(x.name));
- $('#personPortrait').innerHTML=photo?`<img src="/api/files/${photo.id}?size=240" alt="${esc(photo.name)} 크게 보기" title="크게 보기" data-view-file="${photo.id}">`:'<span>사진 없음</span>';
+ const photo=latestPhoto(id);
+ $('#personPortrait').innerHTML=photo?`<img src="${fileSrc(photo,240)}" alt="${esc(photo.name)} 크게 보기" title="크게 보기" data-view-file="${photo.id}">`:'<span>사진 없음</span>';
  $('#fileList').innerHTML=id?fileListHTML(id):'';
  const waiting=$('#pendingFile');
  waiting.hidden=!pendingFile;
@@ -7039,11 +7051,14 @@ $('#fileInput').onchange=async()=>{
 // 파일 이름을 누르면 족보 창 안에서 크게 보고 오른쪽 위 ×로 닫습니다. 예전에는 족보 창 자체가 사진으로 바뀌어,
 // 그 창의 ×를 누르면 프로그램이 닫혔습니다(2026-12-25 손님 알림, 사장님: 크게 보기 후 ×로 닫기).
 function fileListHTML(id){
- return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="/api/files/${x.id}" data-view-file="${x.id}">${esc(x.name)}</a>`
+ // 사진(PNG·JPG)이 둘 이상이면 줄마다 대표 표시: 지금 대표는 [대표], 나머지는 [대표로 지정].
+ const photos=book.files.filter(x=>x.person_id===id&&/\.(png|jpe?g)$/i.test(x.name)),main=latestPhoto(id);
+ return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="${fileSrc(x)}" data-view-file="${x.id}">${esc(x.name)}</a>`
+  +(photos.length>1&&photos.includes(x)?(x===main?'<span class="file-main">대표</span>':`<button type="button" class="secondary small" data-main-file="${x.id}">대표로 지정</button>`):'')
   +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('');
 }
 function viewFile(file){
- const box=$('#fileView .file-view-body'),url='/api/files/'+file.id;
+ const box=$('#fileView .file-view-body'),url=fileSrc(file);
  box.innerHTML=/\.pdf$/i.test(file.name)?`<iframe src="${url}" title="${esc(file.name)}"></iframe>`:`<img src="${url}" alt="${esc(file.name)}">`;
  $('#fileView .file-view-name').textContent=file.name;
  // 사진은 비율을 지켜 화면의 80%(가로)·86%(세로)까지 키우고, 창은 사진 크기에 맞춥니다(사장님: 창은 크고 사진은 작음).
@@ -7060,6 +7075,14 @@ $('#personPortrait').onclick=event=>{const img=event.target.closest('[data-view-
 $('#fileList').onclick=async event=>{
  const link=event.target.closest('[data-view-file]');
  if(link){event.preventDefault();const file=book.files.find(x=>x.id===Number(link.dataset.viewFile));if(file)viewFile(file);return;}
+ const pick=event.target.closest('[data-main-file]');
+ if(pick){
+  const file=book.files.find(x=>x.id===Number(pick.dataset.mainFile));if(!file)return;
+  dialogError();
+  try{await busy(pick,'지정 중…',()=>api('/files/'+file.id+'/main','PUT'));await refresh();paintPersonFiles(file.person_id);message('대표 사진 지정 완료');}
+  catch(err){dialogError(err.message);}
+  return;
+ }
  const button=event.target.closest('[data-remove-file]');
  if(!button)return;
  const file=book.files.find(x=>x.id===Number(button.dataset.removeFile));

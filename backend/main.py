@@ -47,7 +47,9 @@ books = Table('family_books', meta, Column('id', Integer, primary_key=True), Col
 persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), Column('birth_cal', String(10), nullable=False, server_default=''), Column('death_cal', String(10), nullable=False, server_default=''), CheckConstraint('generation > 0'), Column('book_style', Text, nullable=False, server_default=''), Column('sibling_order', Integer, nullable=False, server_default='0'))
 relations = Table('relations', meta, Column('id', Integer, primary_key=True), Column('source_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('target_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('kind', String(20), nullable=False), Column('marriage_order', Integer, nullable=False, server_default='0'), Column('adopted', Integer, nullable=False, server_default='0'), UniqueConstraint('source_id', 'target_id', 'kind'), CheckConstraint('source_id <> target_id'), CheckConstraint("kind IN ('parent', 'spouse')"))
 scans = Table('scans', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
-files = Table('files', meta, Column('id', Integer, primary_key=True), Column('person_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
+files = Table('files', meta, Column('id', Integer, primary_key=True), Column('person_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True),
+              # 1이면 그 인물의 대표 사진(2026-12-25 사장님). 아무것도 고르지 않으면 맨 마지막에 올린 사진.
+              Column('main', Integer, nullable=False, server_default='0'))
 # A book shown on the share site: where it went, the key to send to it, and
 # what was last sent.
 shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'), Column('print_locked', Integer, nullable=False, server_default='0'), Column('contact_on', Integer, nullable=False, server_default='0'), Column('contact_name', String(100), nullable=False, server_default=''), Column('contact_phone', String(100), nullable=False, server_default=''), Column('contact_email', String(200), nullable=False, server_default=''), Column('view_prefs', Text, nullable=False, server_default=''), Column('living_hidden', Integer, nullable=False, server_default='0'))
@@ -72,6 +74,8 @@ async def lifespan(app):
         'users': {'plan': 'VARCHAR(10)', 'license_key': 'VARCHAR(100)', 'license_instance': 'VARCHAR(100)'},
         # 혼인 순서(0: 등록 순서를 따름)와 입양 여부. 지금 있는 관계는 0으로 시작합니다.
         'relations': {'marriage_order': 'INTEGER', 'adopted': 'INTEGER'},
+        # 인물의 대표 사진(2026-12-25 사장님). 지금 있는 사진은 0(고르지 않음)으로 시작합니다.
+        'files': {'main': 'INTEGER'},
         # 공유 화면에서 인쇄·PDF 막기(2026-12-23 손님 요청). 0은 지금처럼 인쇄할 수 있음.
         'shares': {'print_locked': 'INTEGER',
                    # 공유 화면 하단 오른쪽 관리자 연락처(2026-12-19 손님 요청). 처음에는 꺼 둠(개인정보).
@@ -415,7 +419,8 @@ def book_detail(c, bid, uid):
     # at most 32,766 values in one statement, and a book may hold 100,000 people.
     ids = in_book(bid)
     book['relations'] = rows_of(c.execute(select(relations).where(relations.c.source_id.in_(ids)).order_by(relations.c.id)))
-    book['files'] = rows_of(c.execute(select(files.c.id, files.c.person_id, files.c.name).where(files.c.person_id.in_(ids))))
+    # v: 파일마다 다른 표시. 지운 파일의 번호를 새 파일이 다시 받아도 사진 주소가 달라져, 브라우저가 예전 사진을 쓰지 않습니다.
+    book['files'] = rows_of(c.execute(select(files.c.id, files.c.person_id, files.c.name, files.c.main, func.substr(files.c.storage_key, 1, 8).label('v')).where(files.c.person_id.in_(ids))))
     book['scans'] = rows_of(c.execute(select(scans.c.id, scans.c.name).where(scans.c.book_id == bid).order_by(scans.c.id)))
     # Legacy records may still have the default generation (1).  Derive the
     # displayed generation from parent-child relationships so every view is
@@ -1097,7 +1102,7 @@ def served(row, key_column='storage_key'):
     kinds = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg'}
     if suffix in kinds:
         return FileResponse(UPLOADS / row[key_column], media_type=kinds[suffix],
-                            headers={'X-Content-Type-Options': 'nosniff'})
+                            headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache'})
     return FileResponse(UPLOADS / row[key_column], filename=row['name'],
                         media_type='application/octet-stream',
                         headers={'X-Content-Type-Options': 'nosniff'})
@@ -1226,8 +1231,10 @@ def download(fid: int, size: int = Query(0, ge=0, le=1200), uid=Depends(auth)):
     if size:
         small = thumbnail(row['storage_key'], size)
         if small:
+            # 파일을 지우고 새로 올리면 같은 번호를 다시 쓸 수 있어, 하루 동안 그대로 쓰게 두면 예전 사진이
+            # 남았습니다(2026-12-25). 쓸 때마다 바뀌었는지 물어(ETag) 같으면 보관본을 씁니다.
             return FileResponse(small, media_type='image/jpeg',
-                                headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, max-age=86400'})
+                                headers={'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-cache'})
     return served(row)
 
 
@@ -1255,6 +1262,20 @@ def thumbnail(key, size):
     except Exception:
         return None
     return small
+
+@app.put('/api/files/{fid}/main')
+def choose_main_photo(fid: int, uid=Depends(auth)):
+    """그 인물의 대표 사진으로 정합니다. 같은 인물의 다른 사진은 대표에서 빠집니다."""
+    with engine.begin() as c:
+        row = c.execute(select(files).where(files.c.id == fid)).mappings().first()
+        if not row:
+            raise HTTPException(404, '파일이 없습니다.')
+        own_person(c, row['person_id'], uid)
+        if Path(row['storage_key']).suffix.lower() not in ('.png', '.jpg', '.jpeg'):
+            raise HTTPException(400, '대표 사진은 PNG·JPG만 정할 수 있습니다.')
+        c.execute(files.update().where(files.c.person_id == row['person_id']).values(main=0))
+        c.execute(files.update().where(files.c.id == fid).values(main=1))
+    return {'ok': True}
 
 @app.delete('/api/files/{fid}')
 def remove_file(fid: int, uid=Depends(auth)):
