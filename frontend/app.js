@@ -9560,10 +9560,8 @@ async function settleMarriage(kind,anchorId,spouseId){
   }
   return taken?` 자녀 ${taken}명도 두 분의 자녀로 함께 기록`:'';
  }
- // 고를 자녀가 없으면 창을 띄우지 않습니다(2026-12-25 사장님: 배우자 등록 뒤 빈 자녀 선택 창이 뜸).
- // 나중에 자녀를 더할 때 [자녀 추가]가 어머니를 묻습니다.
- if(!childrenOf(anchorId).length)return '';
- openMarriageDialog(anchorId,spouseId);
+ // 두 번째 배우자부터는 배우자만 잇고 자녀 선택 창을 띄우지 않습니다(2026-12-25 사장님: 배우자만 추가했는데 자녀 선택이 왜 나오나).
+ // 자녀의 어머니는 그 자녀의 인물 편집([가족 추가] → 부모)이나 [자녀 추가]의 어머니 칸에서 정합니다.
  return '';
 }
 // 기준 인물이 남자면 새 배우자는 자녀의 어머니, 여자면 아버지입니다.
