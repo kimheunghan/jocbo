@@ -5696,9 +5696,9 @@ function paintSpouseOrder(pickedId){
  if(!host)return;
  // 딸에게 남편을 더하면 본처·후처 대신 사위1·사위2로 묻습니다(2026-12-25 사장님).
  const son=host.gender!=='여',orderBox=$('#relativeOrder').options;
- orderBox[0].textContent=son?'선택 · 본처 또는 후처':'선택 · 사위1 또는 사위2';
- orderBox[1].textContent=son?'본처 · 있던 배우자는 후처로':'사위1(먼저 혼인) · 있던 사위는 뒤로';
- orderBox[2].textContent=son?'후처(재혼)':'사위2(재혼)';
+ orderBox[0].textContent=son?'선택 · 본처 또는 후처':'선택 · 첫째 남편 또는 둘째 남편';
+ orderBox[1].textContent=son?'본처(첫째 부인)':'첫째 남편';
+ orderBox[2].textContent=son?'후처(둘째 이후 부인)':'둘째 이후 남편';
 }
 function addRelative(kind,personId,pickFirst=false){
  const anchor=book.persons.find(p=>p.id===personId);
@@ -5903,8 +5903,17 @@ function paintRelativeBanner(){
  relativePicker.refresh();
 }
 // 고를 사람은 그 관계에 맞는 세대(부모는 한 세대 위, 배우자는 같은 세대, 자녀는 한 세대 아래)를 앞에 둡니다.
+// 칸에 글자를 칠 때마다 다시 따지지 않도록, 족보·기준 인물·고른 어머니가 같으면 앞의 목록을 씁니다.
+let relativePoolKept=null;
 function relativePool(){
  if(!pendingRelative||!book)return [];
+ const k=relativePoolKept,r=pendingRelative;
+ if(k&&k.persons===book.persons&&k.relations===book.relations&&k.kind===r.kind&&k.anchor===r.anchor.id&&k.mate===r.mateId)return k.list;
+ const list=relativePoolMake();
+ relativePoolKept={persons:book.persons,relations:book.relations,kind:r.kind,anchor:r.anchor.id,mate:r.mateId,list};
+ return list;
+}
+function relativePoolMake(){
  const {kind,anchor}=pendingRelative;
  const fitting={parent:anchor.generation-1,spouse:anchor.generation,child:anchor.generation+1,sibling:anchor.generation}[kind];
  let others=book.persons.filter(p=>p.id!==anchor.id);
@@ -5932,13 +5941,23 @@ function relativePool(){
    // 배우자: 성별이 다르면 됩니다. 이미 배우자가 있어도 그 사람의 본처·후처(사위1·사위2)로 들어갑니다(2026-12-25 사장님).
    // 자기 조상(위에서 뺌)·자손·형제와 이미 배우자인 사람은 뺍니다.
    // 여자에게는 남자만, 남자에게는 여자만 보입니다. 성별 미상은 빼고, 기준 인물이 미상이면 남녀 모두.
-   if(kind==='spouse')return (anchor.gender==='여'?p.gender==='남':anchor.gender==='남'?p.gender==='여':p.gender!=='미상')&&!blood.has(p.id);
+   if(kind==='spouse'){
+    if(!(anchor.gender==='여'?p.gender==='남':anchor.gender==='남'?p.gender==='여':p.gender!=='미상')||blood.has(p.id))return false;
+    // 여자는 남편이 없을 때만. 남자는 부인이 있어도 되지만(본처·후처), 이 집안 딸의 남편(사위)은 뺍니다.
+    return p.gender==='여'?!mine.length:!mine.some(m=>ups.has(m));
+   }
    // 자녀: 부모와 끊어진 사람. 부인·자녀가 있는 떨어진 가지의 맨 윗사람도 나옵니다(2026-12-25 사장님: 부모와 끊은 김지훈이
    // 안 나옴). 그 배우자 쪽이 이어진 집안 사람이면(며느리·사위로 들어온 사람) 빼고, 부부가 함께 떨어져 있으면 남편만 둡니다.
    if(!mine.length)return true;
    if(mine.some(m=>ups.has(m)))return false;
    return p.gender!=='여'||mine.every(m=>byId.get(m)?.gender==='여');
   });
+ }
+ // 연결할 때와 같은 검사(relativePlan)를 목록에도 돌려, 골라도 막히는 사람은 처음부터 보이지 않게 합니다
+ // (2026-12-25 사장님: 고르고 나서야 오류가 나면 안 됨). 아주 큰 족보는 시간이 걸리므로 연결할 때만 검사합니다.
+ if(others.length*Math.max(1,book.relations.length)<4e7){
+  const me=book.persons.find(p=>p.id===anchor.id)||anchor,mateId=pendingRelative.mateId==='pick'?null:pendingRelative.mateId;
+  others=others.filter(p=>{try{relativePlan(kind,me,p,mateId);return true;}catch{return false;}});
  }
  return [...others.filter(p=>p.generation===fitting),...others.filter(p=>p.generation!==fitting)];
 }
@@ -6018,7 +6037,7 @@ function relativeChoicesOk(){
  const r=pendingRelative;
  if(!r)return true;
  if(r.kind==='child'&&r.mateId==='pick'){dialogError('어머니 선택 필요 · 본처 또는 후처',$('#relativeMate'));return false;}
- if(r.kind==='spouse'&&!$('#relativeOrderWrap').hidden&&!r.order){const host=book.persons.find(p=>p.id===r.orderHost)||r.anchor;dialogError(host.gender==='여'?'사위1·사위2 선택 필요':'본처·후처 선택 필요',$('#relativeOrder'));return false;}
+ if(r.kind==='spouse'&&!$('#relativeOrderWrap').hidden&&!r.order){const host=book.persons.find(p=>p.id===r.orderHost)||r.anchor;dialogError(host.gender==='여'?'첫째·둘째 남편 선택 필요':'본처·후처 선택 필요',$('#relativeOrder'));return false;}
  return true;
 }
 // 새 배우자의 혼인 순서: 본처면 새 사람이 1, 있던 배우자는 한 자리씩 뒤로. 후처면 있던 배우자 다음(가계도 점선 옮기기와 같음).
@@ -6997,7 +7016,7 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
  // 본처·후처는 양자처럼 체크 하나로 정합니다. 체크하지 않으면 본처, 체크하면 후처이고,
  // 후처가 여럿이면 등록한 순서대로 섭니다. 예전에 둘째·셋째로 정한 기록은 후처로 읽힙니다.
  const detail=r=>r.kind==='spouse'
-  ?`<label class="relation-detail" title="첫 부인과 사별·이혼한 뒤 다시 혼인한 배우자이면 체크합니다. 족보책과 가계도에서 본처 다음 자리에 섭니다."><input type="checkbox" data-later="${r.id}"${(r.marriage_order||0)>=2?' checked':''}> 후처(재혼)</label>`
+  ?`<label class="relation-detail" title="첫 부인과 사별·이혼한 뒤 다시 혼인한 배우자이면 체크합니다. 족보책과 가계도에서 본처 다음 자리에 섭니다."><input type="checkbox" data-later="${r.id}"${(r.marriage_order||0)>=2?' checked':''}> 후처(둘째 이후 부인)</label>`
   :`<label class="relation-detail" title="친자식이 아니라 대를 잇기 위해 양자·양녀로 들인 경우에만 체크합니다. 체크하면 가계도와 족보책에 양자로 표시됩니다."><input type="checkbox" data-adopted="${r.id}"${r.adopted?' checked':''}> 양자·양녀(입양)</label>`;
  // 두 칸은 특별한 경우에만 쓰므로 평소에는 접어 두고, 정해 둔 것만 작은 표시로 보여 줍니다.
  // [자세히]를 누른 줄만 펼치며, 펼친 줄은 다시 그려도 펼친 채로 둡니다.
@@ -7012,7 +7031,7 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
   const open=openRelationRows.has(r.id)&&hasDetail(r);
   return `<div class="relation-row"><span>${esc(relationName(r.source_id))} ${r.kind==='parent'?'→ 자녀':'↔ 배우자'} ${esc(relationName(r.target_id))}${badge(r)}</span>`
    +(open?detail(r):'')
-   +`<span class="relation-actions">`+(hasDetail(r)?`<button type="button" class="secondary" data-relation-more="${r.id}" aria-expanded="${open}" title="${r.kind==='spouse'?'후처(재혼) 표시하기':'양자·양녀(입양) 표시하기'}">${open?'접기':'자세히'}</button>`:'')
+   +`<span class="relation-actions">`+(hasDetail(r)?`<button type="button" class="secondary" data-relation-more="${r.id}" aria-expanded="${open}" title="${r.kind==='spouse'?'후처 표시하기':'양자·양녀(입양) 표시하기'}">${open?'접기':'자세히'}</button>`:'')
    +`<button class="secondary" data-relation="${r.id}">관계 삭제</button></span></div>`;
  };
  const list=$('#relationList');
