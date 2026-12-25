@@ -6146,9 +6146,48 @@ $('#relativeLink').onclick=async()=>{
   $('#personDialog').close();
   const also=await settleMarriage(kind,anchor.id,otherId);
   await refresh();
-  hint('가족 관계 추가 완료'+also);
+  hint(relativeDoneText(kind,anchor.id,otherId)+also);
  }catch(err){dialogError(err.message);}
 };
+// 관계 추가 뒤 안내: 누가 누구의 무엇으로 들어갔는지(2026-12-25 사장님: "가족 관계 추가 완료"만으로는 알 수 없음).
+// 받침 따라 조사: 김지민이/김태호가, 김지민과/김태호와, 아버지로/남편으로. 한자 이름으로 보여도 한글 이름의 받침으로 고릅니다.
+function hasBatchim(text){const c=String(text||'').trim().slice(-1).charCodeAt(0);return c>=0xAC00&&c<=0xD7A3&&(c-0xAC00)%28!==0;}
+const iga=p=>pickName(p)+(hasBatchim(p.korean_name||pickName(p))?'이':'가');
+const wagwa=p=>pickName(p)+(hasBatchim(p.korean_name||pickName(p))?'과':'와');
+const roParticle=word=>{const c=word.slice(-1).charCodeAt(0),j=(c-0xAC00)%28;return word+(c>=0xAC00&&c<=0xD7A3&&j!==0&&j!==8?'으로':'로');};
+const parentsSorted=p=>parentsOfPerson(p.id).slice().sort((a,b)=>(a.gender==='남'?0:1)-(b.gender==='남'?0:1));
+function relativeDoneText(kind,anchorId,otherId){
+ const byId=id=>book.persons.find(p=>p.id===id),me=byId(anchorId),other=byId(otherId);
+ if(!me||!other)return '가족 관계가 추가되었습니다';
+ const nm=pickName,both=list=>list.map(nm).join('·');
+ const done=role=>`${iga(other)} ${nm(me)}의 ${roParticle(role)} 추가되었습니다`;
+ if(kind==='parent'){
+  const role=other.gender==='여'?'어머니':other.gender==='남'?'아버지':'부모';
+  const mate=parentsSorted(me).find(p=>p.id!==other.id);
+  return done(role)+(mate?` (${other.gender==='여'?'아버지':'어머니'} ${nm(mate)})`:'');
+ }
+ if(kind==='child'){const ps=parentsSorted(other);return `${iga(other)} ${both(ps.length?ps:[me])}의 자녀로 추가되었습니다`;}
+ if(kind==='sibling'){const ps=parentsSorted(other);return done('형제')+(ps.length?` (부모 ${both(ps)})`:'');}
+ if(kind==='spouse'){
+  const order=inMarriageOrder(book.relations.filter(r=>r.kind==='spouse'&&(r.source_id===me.id||r.target_id===me.id)));
+  const at=order.findIndex(r=>r.source_id===other.id||r.target_id===other.id);
+  if(order.length<2||at<0)return done('배우자');
+  return done(other.gender==='여'?(at?'후처':'본처'):`${['첫째','둘째','셋째','넷째','다섯째'][at]||at+1+'번째'} 남편`);
+ }
+ return '가족 관계가 추가되었습니다';
+}
+// 관계를 끊은 뒤 안내(끊기 전 기록으로 만듦): "김지영이 부모 김영조·밀양박씨에게서 끊어졌습니다",
+// "김지민이 배우자 김지훈에게서 끊어졌습니다"(2026-12-25 사장님: 간단하게 부모 누가 정도로).
+function cutDoneText(links,subject){
+ const byId=id=>book.persons.find(p=>p.id===id),lines=[],kids=new Map();
+ for(const r of links){
+  if(r.kind==='spouse'){let a=byId(r.source_id),b=byId(r.target_id);if(subject&&b?.id===subject)[a,b]=[b,a];if(a&&b)lines.push(`${iga(a)} 배우자 ${pickName(b)}에게서 끊어졌습니다`);}
+  else if(r.kind==='parent'){if(!kids.has(r.target_id))kids.set(r.target_id,[]);kids.get(r.target_id).push(r.source_id);}
+ }
+ for(const [kid,ups] of kids){const k=byId(kid),ps=ups.map(byId).filter(Boolean).sort((a,b)=>(a.gender==='남'?0:1)-(b.gender==='남'?0:1));
+  if(k)lines.push(`${iga(k)} ${ps.length>1?'부모':ps[0]?.gender==='여'?'어머니':'아버지'} ${ps.map(pickName).join('·')}에게서 끊어졌습니다`);}
+ return lines.join('\n')||'관계가 끊어졌습니다';
+}
 function editPerson(id){
  const f=$('#personForm');
  f.reset();dialogError();
@@ -6903,7 +6942,8 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
  if(!id&&!await ask(dates?`${question}\n\n${dates}`:question,'저장'))return;
  try{const saved=await busy($('#savePerson'),'저장 중…',()=>api(id?'/persons/'+id:'/books/'+book.id+'/persons',id?'PUT':'POST',data));if(!id&&relative){pendingRelative=relative;await linkRelative(saved.id);pendingRelative=null;}
   for(const p of along)await api('/persons/'+p.id,'PUT',personPayload(p,{generation:p.generation+shift}));
-  if(id&&familyCuts.size){const adds=[...familyAdds.values()].flat(),gone=new Set(familyCuts);await deleteRelationLinks(book.relations.filter(r=>familyCuts.has(r.id)));
+  let cutNote='';
+  if(id&&familyCuts.size){const adds=[...familyAdds.values()].flat(),gone=new Set(familyCuts);cutNote=cutDoneText(book.relations.filter(r=>familyCuts.has(r.id)),Number(id));await deleteRelationLinks(book.relations.filter(r=>familyCuts.has(r.id)));
    for(const [m,k] of adds)await api('/relations','POST',{source_id:m,target_id:k,kind:'parent'}).catch(err=>{if(!/이미 등록된 관계/.test(err.message))throw err;});
    // 본처를 끊고 새 본처를 골랐으면 그 사람이 1, 나머지 후처는 있던 순서대로 2, 3…
    for(const ids of familyOrder.values())for(const [i,rid] of ids.filter(x=>!gone.has(x)).entries())await api('/relations/'+rid,'PUT',{marriage_order:i+1});
@@ -6914,7 +6954,7 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
   $('#personDialog').close();
   const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();
   // 완료는 잠깐 안내만 띄웁니다. 확인 창으로 띄우면 저장 뒤에도 창이 하나 남아 닫아야 했습니다(2026-12-25 사장님).
-  hint((id?`${who} — 저장 완료`:relative?`${who} — ${relative.anchor.korean_name}의 ${RELATIVE_LABELS[relative.kind]}로 등록 완료${alsoTook}`:`${who} — 등록 완료 · 검색어 해제됨`)+fileNote);}catch(err){dialogError(err.message);}};
+  hint((id?(cutNote||`${who} — 저장 완료`):relative?relativeDoneText(relative.kind,relative.anchor.id,saved.id)+alsoTook:`${who} — 등록 완료 · 검색어 해제됨`)+fileNote);}catch(err){dialogError(err.message);}};
 $('#deletePerson').onclick=async()=>{if(!await ask(`${$('#personForm').elements.korean_name.value} — 연결된 관계와 첨부파일까지 모두 삭제 · 되돌릴 수 없음`,'삭제'))return;dialogError();try{await busy($('#deletePerson'),'삭제 중…',()=>api('/persons/'+$('#personForm').elements.id.value,'DELETE'));$('#personDialog').close();await refresh();message('삭제 완료');}catch(err){dialogError(err.message);}};
 // Photos and scanned records sit at the top of the window, beside the fields,
 // rather than under the buttons where nobody scrolled to them. Picking a file
@@ -7130,7 +7170,7 @@ function renderRelations(){if(!book)return;const anchor=$('#relationForm').eleme
  renderLoose();}
 // The buttons and boxes of the relation rows just drawn.
 function bindRelationRows(nodes,spouseCount){
- nodesIn(nodes,'[data-relation]').forEach(b=>b.onclick=run(async()=>{const links=parentLinksWith(book.relations.find(x=>x.id===Number(b.dataset.relation)));if(!links.length)return;if(!await ask(links.length>1?`${parentLinksText(links)} 관계 함께 삭제 · 인물 기록은 유지`:'가족 관계만 삭제 · 인물 기록은 유지','삭제'))return;await deleteRelationLinks(links);await refresh();message('관계 삭제 완료');}));
+ nodesIn(nodes,'[data-relation]').forEach(b=>b.onclick=run(async()=>{const links=parentLinksWith(book.relations.find(x=>x.id===Number(b.dataset.relation)));if(!links.length)return;if(!await ask(links.length>1?`${parentLinksText(links)} 관계 함께 삭제 · 인물 기록은 유지`:'가족 관계만 삭제 · 인물 기록은 유지','삭제'))return;const note=cutDoneText(links);await deleteRelationLinks(links);await refresh();message(note);}));
  nodesIn(nodes,'[data-relation-more]').forEach(b=>b.onclick=()=>{
   const id=Number(b.dataset.relationMore);
   if(openRelationRows.has(id))openRelationRows.delete(id);else openRelationRows.add(id);
