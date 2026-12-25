@@ -4222,7 +4222,9 @@ function wrapZoom(inner,trailing=''){
   +'<button type="button" class="secondary" data-zoom="fit">맞추기</button>'
   +'<button type="button" class="secondary" data-zoom="full" aria-pressed="false">전체 화면</button>'
   // Printing is looked for where the drawing is, not only at the top of the page.
-  +'<button type="button" class="secondary" data-zoom-print>인쇄 / PDF</button>'
+  // 후손 보기·관계 인물 보기에서는 보이는 사람만 인쇄되므로 단추 이름과 색을 바꿉니다(2026-12-25 사장님).
+  +(()=>{const focus=view==='tree'&&treeFocusIds()?treeFocus.kind:'';
+   return focus?`<button type="button" class="zoom-print-focus" data-zoom-print>${focus==='desc'?'후손 인쇄':'관계인물 인쇄'}</button>`:'<button type="button" class="secondary" data-zoom-print>인쇄 / PDF</button>';})()
   // The view tabs' own 한글/한자 switch is covered in 전체 화면, so it rides
   // along on this bar there.
   +'<button type="button" class="secondary zoom-script" data-script-toggle="page">한글로 보기</button>'

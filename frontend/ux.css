@@ -4805,3 +4805,12 @@ body.print-preview .book-making-bar {
   line-height: 1.5;
   word-break: keep-all;
 }
+
+/* 후손 보기·관계 인물 보기의 인쇄 단추: 흰 단추·남색 단추와 다른 청록 바탕(2026-12-25 사장님) */
+.zoom-bar button.zoom-print-focus {
+  background: #17695a;
+  border: 1px solid #17695a;
+  color: #fff;
+  font-weight: 700;
+}
+.zoom-bar button.zoom-print-focus:hover { background: #0f5246; border-color: #0f5246; }
