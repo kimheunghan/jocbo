@@ -7008,10 +7008,14 @@ function viewFile(file){
  const box=$('#fileView .file-view-body'),url='/api/files/'+file.id;
  box.innerHTML=/\.pdf$/i.test(file.name)?`<iframe src="${url}" title="${esc(file.name)}"></iframe>`:`<img src="${url}" alt="${esc(file.name)}">`;
  $('#fileView .file-view-name').textContent=file.name;
+ // 사진은 비율을 지켜 화면의 80%(가로)·86%(세로)까지 키우고, 창은 사진 크기에 맞춥니다(사장님: 창은 크고 사진은 작음).
+ const img=box.querySelector('img');
+ if(img)img.onload=()=>{const k=Math.min(innerWidth*.8/img.naturalWidth,(innerHeight*.86-56)/img.naturalHeight);
+  const w=Math.max(360,Math.round(img.naturalWidth*k));img.style.width=w+'px';img.style.height=Math.round(img.naturalHeight*k)+'px';$('#fileView').style.width=w+'px';};
  $('#fileView').showModal();
 }
 $('#closeFileView').onclick=()=>$('#fileView').close();
-$('#fileView').addEventListener('close',()=>{$('#fileView .file-view-body').innerHTML='';});
+$('#fileView').addEventListener('close',()=>{$('#fileView .file-view-body').innerHTML='';$('#fileView').style.width='';});
 $('#fileView').addEventListener('click',event=>{if(event.target===$('#fileView'))$('#fileView').close();});
 $('#fileList').onclick=async event=>{
  const link=event.target.closest('[data-view-file]');
