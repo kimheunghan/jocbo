@@ -5072,7 +5072,7 @@ function pickReadyAdd(el){
  const add=el?.closest?.('#view .tree-add.off[data-add="sibling"]');if(!add)return null;
  const me=book?.persons.find(p=>p.id===Number(add.dataset.person));
  // 혼인으로 들어온 사람(며느리·사위)에게는 점선을 걸지 않습니다. 부모에게서 끊어진 사람은 배우자·자녀가 있어도 겁니다(2026-12-25 사장님).
- return me&&!parentsOfPerson(me.id).length&&!spouseOut().has(me.id)&&!marriedIn(me)?me:null;
+ return me&&!parentsOfPerson(me.id).length&&(!spouseOut().has(me.id)||clanMan(me))&&!marriedIn(me)?me:null;
 }
 document.addEventListener('pointerover',event=>{
  if(view!=='tree'||siblingPick)return;
@@ -5378,7 +5378,8 @@ document.addEventListener('pointerdown',event=>{
  const me=book.persons.find(p=>p.id===Number(add.dataset.person));
  if(!me||parentsOfPerson(me.id).length||(kind==='parent'&&marriedIn(me)))return;
  event.preventDefault();
- if(kind==='parent'&&spouseOut().has(me.id)){siblingNote(`${pickName(me)} — 오른쪽 [+] 누르기`,[],4000);return;}
+ // 배우자 자리에서 떼어낸 사람은 배우자 자리로 다시 잇게 합니다. 이 집안 남자는 부모 쪽(왼쪽 [+])으로 잇습니다(2026-12-25 사장님: 김태준).
+ if(kind==='parent'&&spouseOut().has(me.id)&&!clanMan(me)){siblingNote(`${pickName(me)} — 오른쪽 [+] 누르기`,[],4000);return;}
  // 앞서 옮긴 것을 저장하지 않았으면 먼저 저장할지 묻고, 저장한 뒤에 다음 사람을 옮깁니다(2026-12-24 사장님).
  const moves=pendingMoves();
  if(moves.length){
