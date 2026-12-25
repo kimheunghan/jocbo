@@ -5062,6 +5062,8 @@ function looseSpouseAdd(el){
  // 자녀 자리에서 떼어낸 배우자 없는 사람: 남자는 자녀가 있어도, 여자는 자녀가 없을 때만 오른쪽(배우자) 점선(2026-12-24 사장님).
  if(!me||parentsOfPerson(me.id).length||spousesOf(me.id).length)return null;
  if(me.gender==='여'&&book.relations.some(r=>r.kind==='parent'&&r.source_id===me.id))return null;
+ // 이 집안(족보와 같은 성·본관) 남자는 남의 배우자 자리로 잇지 않습니다. 오른쪽 [+]는 부인 추가 창을 엽니다(2026-12-25 사장님: 김태준).
+ if(me.gender!=='여'&&clanMan(me))return null;
  return me;
 }
 // 점선이 나오는 [+]에 마우스를 올리면, 누르기 전에도 카드 둘레 점선을 함께 보입니다(2026-12-24 사장님).
@@ -5927,6 +5929,11 @@ function relativePool(){
  return list;
 }
 // 같은 집안: 한글 성(이름 첫 글자)과 본관이 같은 사람. 본관이 비었으면 족보의 본관으로 봅니다.
+function clanMan(p){
+ const {hanja,korean}=clanSurname(),bon=String(p.bon_gwan||book.bon_gwan||'').trim();
+ const sur=(!!hanja&&(p.hanja_name||'')[0]===hanja)||(!!korean&&(p.korean_name||'')[0]===korean);
+ return sur&&(!book.bon_gwan||bon===String(book.bon_gwan).trim());
+}
 function sameClan(a,b){
  const sur=p=>(p.korean_name||'')[0]||'';
  const bon=p=>String(p.bon_gwan||book.bon_gwan||'').trim();
