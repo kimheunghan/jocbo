@@ -710,7 +710,8 @@ async function openLicense(){
   });
  }else{
   $('#licenseHeading').textContent='정식판으로 전환';
-  body.innerHTML=`<p>지금은 <b>무료판</b>입니다. 무료판은 인물 <b>${me.free_people}명까지</b> 등록할 수 있고(지금 ${me.people}명), 그 이상 등록하려면 정식판(유료)으로 전환해야 합니다. 정식판은 인원 제한이 없고, 한 번 구매로 PC 2대에서 씁니다.</p>`
+  // 정식판이 풀린 까닭(다른 PC로 옮긴 자료, 환불 등)을 맨 위에 적습니다(2026-12-27 사장님).
+  body.innerHTML=(me.license_note?`<p><b>${me.license_note.split('\n').map(esc).join('<br>')}</b></p>`:'')+`<p>지금은 <b>무료판</b>입니다. 무료판은 인물 <b>${me.free_people}명까지</b> 등록할 수 있고(지금 ${me.people}명), 그 이상 등록하려면 정식판(유료)으로 전환해야 합니다. 정식판은 인원 제한이 없고, 한 번 구매로 PC 2대에서 씁니다.</p>`
    +'<ol class="license-steps"><li>[구매하기]로 결제합니다.</li><li>결제 화면과 이메일로 라이선스 키가 옵니다.</li><li>아래 칸에 키를 붙여 넣고 [키 등록]을 누릅니다.</li></ol>'
    +`<div class="actions"><button type="button" id="licenseBuy">구매하기 ${PRICE}</button></div>`
    +'<form id="licenseForm"><label>이미 구매했다면 라이선스 키<input name="key" required minlength="8" maxlength="100" autocomplete="off" spellcheck="false" placeholder="예: JOCBO-1A2B-3C4D-… (구매 완료 화면과 이메일에 있음)"></label>'
@@ -741,6 +742,7 @@ async function paintPlan(){
  if(note.hidden)return;
  note.onclick=openLicense;
  if(me.licensed){note.classList.remove('full');note.textContent='정식판 사용 중 · 인물 수 제한 없음';return;}
+ if(me.license_note){note.classList.add('full');note.textContent=me.license_note.split('\n')[0]+' ▸ 눌러서 키 등록';return;}
  const full=me.people>=me.free_people;
  note.classList.toggle('full',full);
  note.textContent=full

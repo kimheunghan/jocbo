@@ -23,7 +23,10 @@ PRODUCT = 'jocbo'
 
 
 class LicenseError(Exception):
-    pass
+    # reached: 서버가 답한 확정된 거절(없는 키, PC 자리 다 참 등). False면 연결이 안 된 것입니다.
+    def __init__(self, message, reached=False):
+        super().__init__(message)
+        self.reached = reached
 
 
 def call(action, payload):
@@ -39,7 +42,8 @@ def call(action, payload):
             body = json.loads(error.read() or b'{}')
         except Exception:
             body = {}
-        raise LicenseError(body.get('detail') or f'라이선스 서버가 요청을 받지 않았습니다 ({error.code}).')
+        raise LicenseError(body.get('detail') or f'라이선스 서버가 요청을 받지 않았습니다 ({error.code}).',
+                           reached=400 <= error.code < 500)
     except (urllib.error.URLError, TimeoutError, OSError):
         raise LicenseError('라이선스 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주십시오.')
 
@@ -56,3 +60,39 @@ def deactivate(key, instance):
     body = call('deactivate', {'key': key.strip(), 'instance': instance})
     if not body.get('deactivated'):
         raise LicenseError(body.get('detail') or '등록을 풀지 못했습니다.')
+
+
+def this_pc():
+    """이 PC를 가리키는 값. 정식판 자료 폴더를 다른 PC에 복사해 가면 달라지므로, 키를 다시 등록하게 합니다.
+
+    Windows가 설치될 때 정하는 MachineGuid를 씁니다(윈도우를 다시 깔면 바뀜). 읽지 못하면 PC 이름과
+    네트워크 카드 번호로 대신합니다. 원래 값이 드러나지 않게 해시만 적어 둡니다.
+    """
+    guid = ''
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r'SOFTWARE\Microsoft\Cryptography', 0,
+                            winreg.KEY_READ | winreg.KEY_WOW64_64KEY) as key:
+            guid = str(winreg.QueryValueEx(key, 'MachineGuid')[0])
+    except Exception:
+        pass
+    if not guid:
+        import platform
+        import uuid
+        guid = f'{platform.node()}-{uuid.getnode()}'
+    import hashlib
+    return hashlib.sha256(('jocbo-pc:' + guid).encode()).hexdigest()[:32]
+
+
+def still_valid(key, instance):
+    """True: 지금도 쓸 수 있는 키. False: 서버가 확정해 거절(환불·등록 해제·없는 키).
+    None: 서버에 닿지 못함 — 이때는 지금 상태를 그대로 둡니다."""
+    try:
+        body = call('validate', {'key': key.strip(), 'instance': instance, 'product': PRODUCT})
+    except LicenseError:
+        return None
+    if body.get('valid') is True:
+        return True
+    if body.get('valid') is False:
+        return False
+    return None

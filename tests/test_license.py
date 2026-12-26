@@ -23,13 +23,17 @@ class FakeServer:
             raise paid.LicenseError('라이선스 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주십시오.')
         key = payload['key'].upper()
         if key not in self.instances:
-            raise paid.LicenseError('라이선스 키가 맞지 않습니다. 결제 확인 이메일의 키를 그대로 붙여 넣어 주십시오.')
+            if action == 'validate':
+                return {'valid': False, 'detail': '라이선스 키가 맞지 않습니다.'}
+            raise paid.LicenseError('라이선스 키가 맞지 않습니다. 결제 확인 이메일의 키를 그대로 붙여 넣어 주십시오.', reached=True)
         used = self.instances[key]
+        if action == 'validate':
+            return {'valid': payload['instance'] in used}
         if action == 'activate':
             if self.PRODUCTS[key] != payload['product']:
-                raise paid.LicenseError('우리의 족보 정식판 키가 아닙니다.')
+                raise paid.LicenseError('우리의 족보 정식판 키가 아닙니다.', reached=True)
             if len(used) >= 2:
-                raise paid.LicenseError('이 키는 이미 PC 2대에 등록되어 있습니다. 쓰지 않는 PC에서 먼저 등록을 풀어 주십시오.')
+                raise paid.LicenseError('이 키는 이미 PC 2대에 등록되어 있습니다. 쓰지 않는 PC에서 먼저 등록을 풀어 주십시오.', reached=True)
             used.append(f'ins_{len(used) + 1}')
             return {'activated': True, 'instance': used[-1], 'product': self.PRODUCTS[key]}
         used.remove(payload['instance'])
@@ -107,3 +111,93 @@ def test_a_lemon_squeezy_key_still_works_through_our_server(client, lemon):
 
 def test_the_server_address_is_ours():
     assert paid.SERVER.startswith('https://jocbo.pages.dev') or paid.SERVER.startswith('http')
+
+
+# 정식판 키 다시 확인(2026-12-27): 자료 폴더를 다른 PC로 복사해 가거나, 환불·등록 해제된 키.
+def _set(**values):
+    with m.engine.begin() as c:
+        c.execute(m.users.update().values(**values))
+
+
+def _wait_free(client):
+    import time
+    for _ in range(50):
+        me = client.get('/api/me').json()
+        if me['plan'] == 'free':
+            return me
+        time.sleep(0.05)
+    return me
+
+
+def test_moved_to_another_pc_registers_that_pc_when_a_place_is_free(client, lemon):
+    account(client)
+    client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
+    _set(license_pc='other-pc')
+    me = client.get('/api/me').json()
+    assert me['plan'] == 'paid' and me['licensed'] is True
+    assert lemon.instances['JOCBO-KEY-1'] == ['ins_1', 'ins_2']
+    client.get('/api/me')
+    assert lemon.instances['JOCBO-KEY-1'] == ['ins_1', 'ins_2']
+
+
+def test_moved_to_a_third_pc_turns_free_and_says_why(client, lemon):
+    account(client)
+    client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
+    lemon.instances['JOCBO-KEY-1'].append('other')
+    _set(license_pc='other-pc')
+    me = client.get('/api/me').json()
+    assert me['plan'] == 'free' and me['licensed'] is False
+    assert '다른 PC' in me['license_note'] and 'PC 2대' in me['license_note']
+    # 키를 다시 넣으면 글은 없어집니다.
+    lemon.instances['JOCBO-KEY-1'] = []
+    client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
+    assert client.get('/api/me').json()['license_note'] == ''
+
+
+def test_moved_while_offline_keeps_the_full_version(client, lemon):
+    account(client)
+    client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
+    _set(license_pc='other-pc')
+    lemon.down = True
+    assert client.get('/api/me').json()['plan'] == 'paid'
+
+
+def test_a_refunded_or_released_key_turns_free_at_the_daily_check(client, lemon):
+    account(client)
+    client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
+    lemon.instances['JOCBO-KEY-1'] = []
+    _set(license_checked=0)
+    me = _wait_free(client)
+    assert me['plan'] == 'free' and '무료판으로 전환' in me['license_note']
+
+
+def test_the_daily_check_offline_or_valid_changes_nothing(client, lemon):
+    account(client)
+    client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
+    _set(license_checked=0)
+    lemon.down = True
+    import time
+    client.get('/api/me'); time.sleep(0.3)
+    assert client.get('/api/me').json()['plan'] == 'paid'
+    lemon.down = False
+    _set(license_checked=0)
+    client.get('/api/me'); time.sleep(0.3)
+    assert client.get('/api/me').json()['plan'] == 'paid'
+    assert [a for a, _ in lemon.asked].count('validate') >= 1
+
+
+def test_an_account_registered_before_this_takes_this_pc(client, lemon):
+    account(client)
+    client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
+    _set(license_pc='')
+    assert client.get('/api/me').json()['plan'] == 'paid'
+    with m.engine.connect() as c:
+        assert c.execute(m.select(m.users.c.license_pc)).scalar() == paid.this_pc()
+    assert lemon.instances['JOCBO-KEY-1'] == ['ins_1']
+
+
+def test_an_account_without_a_key_is_never_asked_about(client, lemon):
+    account(client)
+    _set(plan='', license_checked=0)
+    assert client.get('/api/me').json()['plan'] == 'paid'
+    assert lemon.asked == []
