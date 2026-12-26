@@ -5441,7 +5441,7 @@ document.addEventListener('pointerdown',event=>{
 // 옮긴 것을 저장하지 않은 채 다른 편집(카드 열기, [+], 형제순서 바꾸기, 관계 잇기·삭제 등)을
 // 누르면 같은 확인 창을 먼저 띄우고, 고른 뒤에 누른 일을 그대로 이어 합니다(2026-12-24 사장님).
 // 보기만 바꾸는 단추(확대·맞추기·인쇄·표시 항목·글자 크기·정렬·탭)는 묻지 않습니다.
-const MOVE_FREE='#siblingNote, dialog, .zoom-bar, [data-view], [data-script-toggle], #treeOptions input, #treeOptions .tree-size, #treeAlign, .tree-add.off, [data-loose-toggle], [data-loose-hide], [data-loose-unhide], [data-relation-more]';
+const MOVE_FREE='#siblingNote, dialog, .zoom-bar, [data-view], [data-script-toggle], #treeOptions input, #treeOptions .tree-size, #treeAlign, .tree-add.off, [data-loose-toggle], [data-loose-tree], [data-loose-unhide], [data-relation-more]';
 let moveGuardPass=false;
 document.addEventListener('click',event=>{
  if(moveGuardPass||siblingPick||!pendingMoves().length)return;
@@ -7374,7 +7374,7 @@ function renderLoose(){
   +items.map((item,i)=>`<div class="loose-row"><span><b>${esc(bothNames(item.person,headScriptMode))}</b> · ${item.person.generation}세대 · ${esc(item.why)}</span>`
    +`<span class="loose-actions"><button type="button" data-loose-link="${i}">${WORD[item.kind]}</button>`
    +(item.line?`<button type="button" class="secondary" data-loose-done="${i}" title="기록 칸에서 이 표시를 지웁니다">고쳤음</button>`
-     :`<button type="button" class="secondary" data-loose-hide="${i}" title="일부러 따로 둔 사람이면 이 PC의 목록에서 숨깁니다">목록에서 숨기기</button>`)
+     :`<button type="button" class="secondary" data-loose-tree="${i}" title="가계도에서 이 사람이 있는 자리로 옮깁니다. 위 [+]로 부모를 바로 이을 수 있습니다">가계도 보기</button>`)
    +'</span></div>').join('')
   +(tucked?`<p class="muted">목록에서 숨긴 사람 ${tucked}명 · <button type="button" class="link-button" data-loose-unhide>다시 보이기</button></p>`:''));
  box.querySelector('[data-loose-toggle]').onclick=()=>{box.dataset.closed=closed?'':'1';renderLoose();};
@@ -7384,9 +7384,16 @@ function renderLoose(){
   $('#relationForm').elements.kind.value=item.kind;
   addRelative(item.kind,item.person.id,true);
  });
- box.querySelectorAll('[data-loose-hide]').forEach(b=>b.onclick=()=>{
-  const ids=hiddenLoose();ids.add(String(items[Number(b.dataset.looseHide)].person.id));saveHiddenLoose(ids);renderLoose();
- });
+ // [목록에서 숨기기] 자리에 [가계도 보기]를 둡니다(2026-12-26 사장님: 가계도에서 바로 부모를 잇게). 인물 창의 [가계도 위치로 이동]처럼 가계도에서 그 사람을 가운데에 둡니다.
+ // 전에 숨긴 사람은 아래 [다시 보이기]로 그대로 되돌릴 수 있습니다.
+ box.querySelectorAll('[data-loose-tree]').forEach(b=>b.onclick=run(async()=>{
+  const id=items[Number(b.dataset.looseTree)].person.id;
+  if(view!=='tree'){if(!await leaveEdits())return;view='tree';await drawing(render);}
+  const now=book.persons.find(p=>p.id===id);
+  if(!now)return;
+  markFound(now,'[data-tree-person]');
+  treeNameDragMark(now);
+ }));
  box.querySelectorAll('[data-loose-done]').forEach(b=>b.onclick=run(async()=>{
   const item=items[Number(b.dataset.looseDone)],p=item.person;
   const note=(p.note||'').split('\n').filter(line=>line!==item.line).join('\n');
