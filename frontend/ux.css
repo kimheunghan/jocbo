@@ -1227,6 +1227,8 @@ body.view-full .zoom-bar .zoom-script {
 .pick-line line { stroke: #e07b00; stroke-width: 3.5; stroke-dasharray: 10 7; }
 /* 점선이 나오는 [+]에만 붉은 테두리: 마우스를 올릴 때와 점선이 나온 동안(2026-12-24 사장님). */
 .tree-node.pick-ready .tree-add:hover, .tree-add.pick-from { opacity: 1; border-color: var(--green); border-style: solid; background: var(--green); color: #fff; box-shadow: 0 0 0 3px #fff, 0 0 0 7px #d32f2f; z-index: 28; }
+/* 붉은 테두리 [+]가 옆 자리 칸(z 28)에 반쯤 가리지 않게 그 카드를 자리 칸 위로 올립니다. */
+.tree-node:has(.pick-from) { z-index: 29; }
 .tree-node.pick-hover .tree-card, .tree-node.pick-parent .tree-card { outline: 3.5px solid #e07b00; outline-offset: 3px; }
 .pick-slot { position: absolute; z-index: 28; box-sizing: border-box; min-height: 0; padding: 0; border: 3px dashed #e07b00; border-radius: 10px; background: rgba(255, 244, 228, .92); color: #b35c00; font-size: 18px; font-weight: 800; cursor: pointer; }
 .pick-slot:hover { border-style: solid; background: #ffe2b8; }
