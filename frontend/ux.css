@@ -1171,6 +1171,16 @@ body.view-full .zoom-bar .zoom-script {
   text-overflow: ellipsis;
 }
 
+/* 글자 크기를 키운 줄은 카드 폭을 넘으면 낱말 단위로 다음 줄로 넘깁니다(2026-12-26). 카드는 그만큼 길어집니다. */
+.tree-card .tree-line.wrap,
+.tree-card .tree-line.wrap span,
+.tree-card strong.wrap {
+  white-space: normal;
+  text-overflow: clip;
+  overflow-wrap: anywhere;
+  word-break: keep-all;
+}
+
 /* The record is clamped to two lines so one card height still fits every person. */
 .tree-card small {
   display: -webkit-box;

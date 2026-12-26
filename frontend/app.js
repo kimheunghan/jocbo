@@ -2023,16 +2023,18 @@ function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<
 // 열쇠는 h(한자)·k(한글 보기) + 칸(b 생, d 졸, n 기록, s0… 배우자). 두 보기는 글과 글자 수가 서로 달라
 // 자리를 따로 적고, 편집할 때 scriptPairs로 짝을 찾아 서로 맞춥니다. 자리는 빈칸과 줄바꿈을 뺀 글자 수로 세어 [기록 항목마다 줄바꿈]을 켜고 꺼도 그대로입니다.
 // 크기 0은 원래 크기라는 뜻입니다.
-const RUN_SIZE=[7,20],RUN_GAP=[-50,50],RUN_LINE=[110,250],RUN_WHERE='[data-run]';
+// 족보책 [편집하기] 크기는 모두 30포인트(40px)까지(2026-12-26 사장님).
+const RUN_SIZE=[7,40],RUN_GAP=[-50,50],RUN_LINE=[110,250],RUN_WHERE='[data-run]';
 const bareText=text=>String(text??'').replace(/\s+/g,'').replace(/︙/g,'…');
 // 기록 글자: 이전 버전(12.5)은 10px, 지금 버전(12.6)은 11px.
 const oldLook=()=>!newLooks[book?.id];
 const TEXT_STEP=[-3,6],textStepKey=()=>book?.id+(oldLook()?':o':':n');
-const textStep=()=>Math.min(TEXT_STEP[1],Math.max(TEXT_STEP[0],Math.round(Number(textSteps[textStepKey()])*2)/2||0));
+// 전체 글자 크기도 0.5포인트씩(2026-12-26 사장님). 예전에 0.5px씩 저장한 값은 그대로 씁니다.
+const textStep=()=>Math.min(TEXT_STEP[1],Math.max(TEXT_STEP[0],Math.round(Number(textSteps[textStepKey()])*1e4)/1e4||0));
 // 이름 칸도 드래그해서 크기·자간을 바꿉니다(2026-12-18 사장님): p 子·女, m 이름, w 옆의 작은 음. 이름은 원래 굵고 한 줄입니다.
-const NAME_BASE={p:12,m:18,w:9.5},NAME_SIZE=[7,30],isName=key=>key in NAME_BASE;
+const NAME_BASE={p:12,m:18,w:9.5},NAME_SIZE=[7,40],isName=key=>key in NAME_BASE;
 // q 이름 밑의 쪽 번호: 크기·자간·굵게는 번호 전체에 한 번에 듭니다. 숫자는 프로그램이 세므로 고치거나 지우지 않습니다.
-const LINK_BASE=8,LINK_SIZE=[6,16];
+const LINK_BASE=8,LINK_SIZE=[6,40];
 // 화면의 글자 크기(px)와 종이에 찍히는 포인트: 1px = 0.75pt. 크기 칸은 포인트를 소수점 첫째 자리까지 보이고,
 // [− 크기 +]는 1포인트씩 바꿉니다(2026-12-18 사장님).
 const PT_PX=4/3,pxRound=px=>Math.round(px*1e4)/1e4,ptOf=px=>Math.round(px/PT_PX*10+.005)/10;
@@ -3196,19 +3198,16 @@ function saveTreeOptions(){try{localStorage.setItem('jocbo.tree',JSON.stringify(
 // [항목, 이름, 처음 크기, 한 번에 바뀌는 크기, 가장 작게, 가장 크게]. 1px로는 바뀐 줄 몰라 모두 2px씩(사장님: 변화가 없네).
 // 세대·이름 병기·본관·출생일·사망일·나이도 따로따로이고, 이름은 [표시 항목]과 같게 적습니다(2026-12-20 사장님: 다 따로따로). 사진은 높이(px)이고 폭은 78:94 비율로 따라갑니다.
 // 글자는 한 번에 0.5씩(2026-12-24 사장님: 2씩이 아니고 0.5씩), 사진은 10씩.
-const TREE_SIZES=[['level','왼쪽 세대',12,0.5,-4,12],['name','이름',16,0.5,-4,12],['gen','세대',11.5,0.5,-2,12],['alt','이름 병기',11.5,0.5,-2,12],['bon','본관',11.5,0.5,-2,12],['birth','출생일',11.5,0.5,-2,12],['death','사망일',11.5,0.5,-2,12],['age','나이',11.5,0.5,-2,12],['photo','사진',94,10,-40,60],['note','기록/생애',11,0.5,-2,12]];
+// 글자는 모두 30까지(2026-12-26 사장님). 가장 크게 = 30 − 처음 크기.
+const TREE_SIZES=[['level','왼쪽 세대',12,0.5,-4,18],['name','이름',16,0.5,-4,14],['gen','세대',11.5,0.5,-2,18.5],['alt','이름 병기',11.5,0.5,-2,18.5],['bon','본관',11.5,0.5,-2,18.5],['birth','출생일',11.5,0.5,-2,18.5],['death','사망일',11.5,0.5,-2,18.5],['age','나이',11.5,0.5,-2,18.5],['photo','사진',94,10,-40,60],['note','기록/생애',11,0.5,-2,19]];
 function treeSizeStep(item,way){const [,,,by,least,most]=TREE_SIZES.find(([name])=>name===item);return Math.max(least,Math.min(most,treeSizes[item]+way*by));}
-// 이 항목들을 한 번 누른 뒤의 크기. 카드가 넓어지거나 세대 줄이 밀려날 크기면 키우지 않습니다(null).
-// 2026-12-20 사장님: "크기+-를 누를때 자꾸 위치 이동하면 사람눈에 혼동이 온다고".
+// 이 항목들을 한 번 누른 뒤의 크기. 더 바뀔 것이 없으면 null.
+// 카드 안에 자리가 없으면 카드를 넓히고, 그래도 안 들어가면 다음 줄로 넘겨 카드가 길어집니다. 그래서 모든 글자가
+// 30까지 갑니다(2026-12-26 사장님: 카드폭을 채우면 밑으로 들어가던가 카드가 커져야). 전에는 카드 안에서만 커졌습니다.
 function treeSizeNext(items,way){
  const next={...treeSizes};
  for(const item of items)next[item]=way?treeSizeStep(item,way):0;
- if(!items.some(item=>next[item]!==treeSizes[item]))return null;
- if(way<=0||items.every(item=>item==='level')||treeCardSize(next).fits)return next;
- // [모두 함께]: 다 같이는 들어가지 않으면, 아직 자리가 남은 항목만 커집니다.
- const some={...treeSizes};
- for(const item of items)if(item==='level'||treeCardSize({...some,[item]:next[item]}).fits)some[item]=next[item];
- return items.some(item=>some[item]!==treeSizes[item])?some:null;
+ return items.some(item=>next[item]!==treeSizes[item])?next:null;
 }
 // 카드의 폭·높이와 세대 줄 사이. 크기를 바꾸지 않았으면 전과 같은 값이고, 키운 글자는 같은 폭과 같은 줄 간격 안에서
 // 자리를 찾습니다. 들어가지 않는 것(fits 아님)은 글자를 키워 둔 채 표시 항목을 바꾼 때뿐이며, 그때만 카드가 커집니다.
@@ -3225,13 +3224,17 @@ function treeCardSize(sizes){
  if(![...on].some(item=>item!=='level'&&sizes[item]>0))return {nodeW:baseW,nodeH:baseH,rowGap:pitch-baseH,fits:true,dateBreak:false};
  const em=treeLongest(),px=item=>on.has(item)?11.5+sizes[item]:0,half=calShown?8:6.4;
  // 생몰일이 한 줄에 안 들어가면 두 줄로 적습니다. 다른 줄은 이 족보에서 가장 긴 글이 들어가게 봅니다.
- const dateBreak=px('birth')>0&&px('death')>0&&(sizes.birth>0||sizes.death>0)&&half*(px('birth')+px('death'))+22>baseW;
  const widths=[sizes.name>0?em.name*(16+sizes.name)+52:0,sizes.gen>0||sizes.alt>0?(px('gen')?4.2:0)*px('gen')+em.alt*px('alt')+22:0,
   sizes.bon>0?(2.4+em.bon)*px('bon')+22:0,sizes.birth>0?half*px('birth')+22:0,sizes.death>0?half*px('death')+22:0,sizes.age>0?5*px('age')+22:0,sizes.photo>0?treePhotoW(sizes.photo)+22:0];
+ // 카드는 처음 폭의 1.5배까지 넓히고, 그래도 넘치는 줄은 다음 줄로 넘깁니다(그만큼 카드가 길어짐).
+ const nodeW=Math.ceil(Math.min(Math.round(baseW*1.5),Math.max(baseW,...widths)));
+ const dateBreak=px('birth')>0&&px('death')>0&&(sizes.birth>0||sizes.death>0)&&half*(px('birth')+px('death'))+22>nodeW;
+ const lines=(need,pad=22)=>need>0?Math.max(1,Math.ceil((need-pad)/Math.max(40,nodeW-pad))):1;
  const row=size=>size?size*1.35+2:0;
- const needH=Math.ceil(23+(16+sizes.name)*1.3+row(Math.max(px('gen'),px('alt')))+row(px('bon'))+(dateBreak?row(px('birth'))+row(px('death')):row(Math.max(px('birth'),px('death'))))+row(px('age'))
+ const needH=Math.ceil(23+(16+sizes.name)*1.3*lines(widths[0],52)+row(Math.max(px('gen'),px('alt')))*lines(widths[1])+row(px('bon'))*lines(widths[2])
+  +(dateBreak?row(px('birth'))*lines(widths[3])+row(px('death'))*lines(widths[4]):row(Math.max(px('birth'),px('death')))*lines(half*(px('birth')+px('death'))+22))+row(px('age'))*lines(widths[5])
   +(treeOptions.photo?96+sizes.photo:0)+(treeOptions.note?4+treeNoteLines(sizes.note)*(11+sizes.note)*1.35:0));
- const nodeW=Math.ceil(Math.max(baseW,...widths)),nodeH=Math.max(baseH,needH);
+ const nodeH=Math.max(baseH,needH);
  // 사진은 154(+60)까지 키울 수 있게, 사진을 크게 둘 때는 세대 줄 사이를 16까지 줄여 씁니다. 카드 자리는 그대로입니다(2026-12-25 사장님: 134는 작음, 154까지).
  const gap=sizes.photo>40?16:36;
  return {nodeW,nodeH,rowGap:Math.max(gap,pitch-nodeH),fits:nodeW===baseW&&nodeH+gap<=pitch,dateBreak};
@@ -3331,15 +3334,17 @@ function treeLineHTML(row,item,dateBreak){
  // 한 줄에 두 항목이 있으면(세대 · 이름 병기, 출생일 ~ 사망일) 항목마다 자기 크기를 적습니다.
  const pair=item==='gen'?['gen','alt']:item==='date'?['birth','death']:[item];
  if(!pair.some(one=>treeSizes[one]))return `<span class="tree-line">${esc(row)}</span>`;
+ // 키운 줄은 카드 폭을 넘으면 다음 줄로 넘깁니다(낱말 단위).
+ const line='tree-line wrap';
  const part=(one,text)=>text?`<span${size(one)}>${esc(text)}</span>`:'';
  if(item==='date'){
   const cut=row.indexOf('~ '),birth=(cut<0?row:row.slice(0,cut)).trim(),death=cut<0?'':row.slice(cut);
-  return `<span class="tree-line">${part('birth',birth)}${birth&&death?(dateBreak?'<br>':' '):''}${part('death',death)}</span>`;
+  return `<span class="${line}">${part('birth',birth)}${birth&&death?(dateBreak?'<br>':' '):''}${part('death',death)}</span>`;
  }
- if(item!=='gen')return `<span class="tree-line"${size(item)}>${esc(row)}</span>`;
+ if(item!=='gen')return `<span class="${line}"${size(item)}>${esc(row)}</span>`;
  const cut=treeOptions.generation?row.indexOf(' · '):-1;
- if(cut<0)return `<span class="tree-line">${part(treeOptions.generation?'gen':'alt',row)}</span>`;
- return `<span class="tree-line">${part('gen',row.slice(0,cut))} · ${part('alt',row.slice(cut+3))}</span>`;
+ if(cut<0)return `<span class="${line}">${part(treeOptions.generation?'gen':'alt',row)}</span>`;
+ return `<span class="${line}">${part('gen',row.slice(0,cut))} · ${part('alt',row.slice(cut+3))}</span>`;
 }
 function treeDetails(person,outside){
  const rows=[];
@@ -4144,11 +4149,11 @@ function keepLook(){
  }catch{}
 }
 function setTextStep(step){if(step)textSteps[textStepKey()]=step;else delete textSteps[textStepKey()];bookKept=null;}
-// 책 전체의 이름·생졸·기록·배우자 글자를 한꺼번에 0.5px씩. 드래그해서 따로 바꾼 글자도 그만큼 함께 바뀝니다.
+// 책 전체의 이름·생졸·기록·배우자 글자를 한꺼번에 0.5포인트씩. 드래그해서 따로 바꾼 글자도 그만큼 함께 바뀝니다.
 function changeTextStep(by){
  if(!bookEditing)return;
- const was=textStep(),step=was+by/2;
- if(step<TEXT_STEP[0]||step>TEXT_STEP[1]){hint(by<0?'더 작게 줄일 수 없습니다.':'더 크게 늘릴 수 없습니다.');return;}
+ const was=textStep(),step=pxRound(was+by*PT_PX/2);
+ if(step<TEXT_STEP[0]-1e-6||step>TEXT_STEP[1]+1e-6){hint(by<0?'더 작게 줄일 수 없습니다.':'더 크게 늘릴 수 없습니다.');return;}
  styleUndo.push({book:book.id,step:was});
  if(styleUndo.length>200)styleUndo.shift();
  clearTimeout(styleLayoutTimer);styleLayoutTimer=0;
@@ -4496,7 +4501,12 @@ function bindZoom(key){
   // it moves the sheets. The middle button moves them from anywhere.
   if(!middle&&event.target.closest(KEEPS_ITS_OWN_DRAG))return;
   // 떨어진 사람을 옮기려고 [+]를 누르거나 부모를 고르는 동안에는 끌면 선이 따라오고 화면은 움직이지 않습니다(2026-12-24 사장님).
-  if(!middle&&(siblingPick||event.target.closest('.tree-add.off')||looseSpouseAdd(event.target)))return;
+  if(!middle&&(event.target.closest('.tree-add.off')||looseSpouseAdd(event.target)))return;
+  // 집어 둔 뒤 빈 곳을 눌러 끌면 화면이 움직입니다. 멀리 있는 부모에게 가려고(2026-12-26 사장님). 카드·번호 자리·[+]는 그대로 고르기.
+  if(!middle&&siblingPick){
+   if(event.target.closest('.tree-node,[data-pick-slot],.tree-add,#siblingNote,button'))return;
+   siblingPick.downX=null;
+  }
   pan={x:event.clientX,y:event.clientY,left:scroll.scrollLeft,top:scroll.scrollTop,page:window.scrollY};
   dragged=false;
  });
@@ -4507,6 +4517,7 @@ function bindZoom(key){
   if(!dragged){
    dragged=true;
    scroll.classList.add('panning');
+   if(siblingPick)siblingPick.panning=true;
    // A selection may have begun before this became a drag; drop it.
    const selection=window.getSelection();
    if(selection?.rangeCount)selection.removeAllRanges();
@@ -4523,7 +4534,7 @@ function bindZoom(key){
  });
  // 끄는 동안 글자가 선택되지 않게 합니다.
  scroll.addEventListener('selectstart',event=>{if(pan&&dragged)event.preventDefault();});
- const endPan=()=>{pan=null;scroll.classList.remove('panning');};
+ const endPan=()=>{pan=null;scroll.classList.remove('panning');if(siblingPick)siblingPick.panning=false;};
  scroll.addEventListener('pointerup',endPan);
  scroll.addEventListener('pointercancel',endPan);
  // A drag that ends on a card must not also open that card.
@@ -4843,6 +4854,20 @@ function treeLayout(people){
   const label=typeof unavailable==='string'&&unavailable?unavailable:unavailable?(kind==='child'?'자녀는 아버지 쪽에 등록':'부모·형제 자리로 옮기기'):RELATIVE_LABELS[kind]+' 추가';
   return `<button type="button" class="tree-add ${kind}${unavailable?' off':''}" data-add="${kind}" data-person="${id}" title="${label}" aria-label="${label}">${glyph}</button>`;
  };
+ // 마우스를 올렸을 때의 글은 누르면 하는 일과 같게(2026-12-26 사장님). 부모 없는 사람의 왼쪽 [+]는 옮기기,
+ // 다만 혼인으로 들어온 사람과 배우자에게서 떨어진 사람은 옮기지 않으므로 그 까닭을 적습니다.
+ const siblingAdd=p=>{
+  if(parentsOf.has(p.id))return false;
+  if(isMarriedIn(p))return '혼인으로 들어온 인물';
+  if(spouseOut().has(p.id))return '오른쪽 [+]로 배우자 자리에 잇기';
+  return true;
+ };
+ // 떨어진 사람의 오른쪽 [+]는 새 배우자를 만들지 않고 배우자 자리로 잇습니다. 모양(흐림)은 그대로 두고 글만 바꿉니다.
+ const spouseAdd=p=>{
+  const block=relativeBlock(p,'spouse');
+  if(block||!looseSpouseMate(p))return addButton(p.id,'spouse','+',block);
+  return addButton(p.id,'spouse','+',false).replace(/(title|aria-label)="배우자 추가"/g,'$1="배우자 자리로 잇기"');
+ };
  // 혼인으로 들어온 사람(配·繼配·壻)과 입양된 사람(系子·養女)은 이름 옆에 작게 표시합니다.
  // 화면 가계도가 여러 부분으로 나뉘면 지금 부분의 왼쪽 끝을 0으로 놓고 그립니다(브라우저 폭 한계).
  let shiftX=0;
@@ -4855,13 +4880,13 @@ function treeLayout(people){
   return `<div class="tree-node" data-tree-node="${p.id}" style="left:${at.x-shiftX}px;top:${at.y}px;width:${nodeW}px;height:${nodeH}px">`
    +`<div class="tree-card${tone}" data-tree-person="${p.id}" role="button" tabindex="0">`
    +(treeOptions.photo?`<span class="tree-photo"${treeSizes.photo?` style="width:${treePhotoW(treeSizes.photo)}px;height:${94+treeSizes.photo}px"`:''}>${photo?`<img src="${fileSrc(photo,240)}" alt="">`:''}</span>`:'')
-   +`<strong>${esc(displayName(p).primary)}${roles.has(p.id)?`<em class="tree-role">${esc(roles.get(p.id))}</em>`:''}</strong>`
+   +`<strong${treeSizes.name>0?' class="wrap"':''}>${esc(displayName(p).primary)}${roles.has(p.id)?`<em class="tree-role">${esc(roles.get(p.id))}</em>`:''}</strong>`
    +treeDetails(p,outside.has(p.id)).map((row,i)=>treeLineHTML(row,lineItems[i],dateBreak)).join('')
    +(treeOptions.note?`<small>${esc(noteText(p.note||''))}</small>`:'')
    +'</div>'
    // 부모·배우자 [+]도 오른쪽 클릭 메뉴와 같은 규칙으로 흐리게(며느리·사위, 아버지·어머니 모두 연결됨).
    +addButton(p.id,'parent','+',relativeBlock(p,'parent'))+addButton(p.id,'child','+',noChildSide(p))
-   +addButton(p.id,'spouse','+',relativeBlock(p,'spouse'))+addButton(p.id,'sibling','+',!parentsOf.has(p.id))
+   +spouseAdd(p)+addButton(p.id,'sibling','+',siblingAdd(p))
    +'</div>';
  };
  const placedCards=people.filter(p=>pos.has(p.id));
@@ -5105,7 +5130,10 @@ function pickCenter(id){
 // 떨어진 사람(부모도 배우자도 없는 사람)의 오른쪽 [+]: 배우자 자리로 잇기(2026-12-24 사장님).
 function looseSpouseAdd(el){
  const add=el?.closest?.('#view .tree-add[data-add="spouse"]');if(!add)return null;
- const me=book?.persons.find(p=>p.id===Number(add.dataset.person));
+ return looseSpouseMate(book?.persons.find(p=>p.id===Number(add.dataset.person)));
+}
+// 오른쪽 [+]를 누르면 배우자 자리로 잇는(점선이 나오는) 사람인가. 카드의 [+] 글도 이것으로 정합니다.
+function looseSpouseMate(me){
  // 자녀 자리에서 떼어낸 배우자 없는 사람: 남자는 자녀가 있어도, 여자는 자녀가 없을 때만 오른쪽(배우자) 점선(2026-12-24 사장님).
  if(!me||parentsOfPerson(me.id).length||spousesOf(me.id).length)return null;
  if(me.gender==='여'&&book.relations.some(r=>r.kind==='parent'&&r.source_id===me.id))return null;
@@ -5164,11 +5192,19 @@ function movePickLine(event){
 // 손끝이 가계도 가장자리나 아래 안내 줄 위에 오면 가계도가 그쪽으로 움직여, 가려진 카드도 꺼내 고를 수 있습니다.
 function pickEdge(){
  const pick=siblingPick,frame=$('.zoom-scroll');
- if(!pick||pick.phase!=='parent'||!frame?.isConnected){if(pick)pick.edge=false;return;}
+ if(!pick||!frame?.isConnected){if(pick)pick.edge=false;return;}
+ // 부모를 고른 뒤 번호 자리를 고를 때도 가장자리로 가면 흐릅니다(2026-12-26 사장님: 4번 자리가 화면 밖). 이때는 그림 칸 안에서만,
+ // 아래 안내 줄([취소]) 위에서는 흐르지 않습니다.
+ if(pick.phase!=='parent'){
+  const at=pick.nowX==null?null:document.elementFromPoint(pick.nowX,pick.nowY);
+  if(!at?.closest('.zoom-scroll')||at.closest('#siblingNote')){requestAnimationFrame(pickEdge);return;}
+ }
  const box=frame.getBoundingClientRect(),note=$('#siblingNote')?.getBoundingClientRect();
  const top=Math.max(box.top,0),bottom=Math.min(box.bottom,innerHeight,note&&note.height?note.top:Infinity);
  const x=pick.nowX,y=pick.nowY,step=d=>Math.ceil((70-Math.max(0,d))/5);
  let dx=0,dy=0;
+ // 빈 곳을 끌어 화면을 옮기는 동안에는 가장자리 흐름을 멈춥니다(둘이 겹치면 화면이 튐).
+ if(pick.panning){requestAnimationFrame(pickEdge);return;}
  if(x-box.left<70)dx=-step(x-box.left);else if(box.right-x<70)dx=step(box.right-x);
  if(y-top<70)dy=-step(y-top);else if(bottom-y<70||y>bottom)dy=step(Math.min(bottom-y,70));
  if(dx||dy){
@@ -5466,7 +5502,12 @@ document.addEventListener('click',event=>{
   moveGuardPass=true;try{now.click();}finally{moveGuardPass=false;}
  })();
 },true);
-document.addEventListener('pointermove',event=>{if(siblingPick?.phase==='parent')movePickLine(event);});
+document.addEventListener('pointermove',event=>{
+ const pick=siblingPick;if(!pick)return;
+ if(pick.phase==='parent')return movePickLine(event);
+ pick.nowX=event.clientX;pick.nowY=event.clientY;
+ if(!pick.edge){pick.edge=true;requestAnimationFrame(pickEdge);}
+});
 // 안내 줄의 글자 위를 눌러도 그 밑에 가려진 카드를 고릅니다(단추는 그대로).
 document.addEventListener('click',event=>{
  const pick=siblingPick;if(pick?.phase!=='parent'||!event.target.closest?.('#siblingNote')||event.target.closest('button'))return;
@@ -5717,7 +5758,23 @@ function relativeGeneration(kind,anchor){
 }
 // 족보는 자녀를 아버지 쪽에 올립니다: 남편이 없는 여자에게는 자녀를 달지 않습니다(2026-12-24 사장님).
 // 아버지가 될 수 있는 사람: 집안 남자. 딸, 사위(부모 없이 혼인으로 들어온 남자)는 아닙니다.
-function lineFather(p){return !!p&&p.gender!=='여'&&!(!parentsOfPerson(p.id).length&&spousesOf(p.id).some(clanChild));}
+function lineFather(p){
+ if(!p||p.gender==='여')return false;
+ if(parentsOfPerson(p.id).length)return true;
+ const mates=spousesOf(p.id);
+ if(mates.some(clanChild))return false;
+ // 부모에게서 뗀 딸의 남편: 둘 다 부모가 없으면 가계도의 壻 표시(spouseHosts)를 따릅니다. 전에는 사위가 집안 남자로,
+ // 딸이 며느리로 잡혔습니다(2026-12-26 사장님: 金順熙·金熙旋, 金珍英·金興漢).
+ if(mates.some(m=>m.gender==='여'&&!parentsOfPerson(m.id).length)&&spouseHostsNow().hostOf.has(p.id))return false;
+ return true;
+}
+// spouseHosts는 관계 전체를 돌므로 같은 자료에서는 한 번만 셉니다.
+let spouseHostsMemo=null;
+function spouseHostsNow(){
+ const key=[book.persons,book.relations,book.persons.length,book.relations.length,clanSurname().hanja,clanSurname().korean];
+ if(!spouseHostsMemo||spouseHostsMemo.key.some((v,i)=>v!==key[i]))spouseHostsMemo={key,value:spouseHosts()};
+ return spouseHostsMemo.value;
+}
 // 이 집안에서 태어난 사람(딸 등): 부모가 있고, 그 아버지가 이 집안 성씨입니다. 며느리의 친정아버지를 넣은 경우
 // (점선 "혼인으로 들어온 분의 친가")는 아닙니다. 아니면 시조처럼 부모 기록이 없는 남자가 사위로 잘못 잡혔습니다.
 // 족보 성씨를 모르면 예전처럼 부모가 있는 사람을 이 집안 사람으로 봅니다.
@@ -5731,6 +5788,8 @@ function clanChild(p){
 function childFather(p){if(!p)return null;if(lineFather(p))return p;if(p.gender==='여'&&!clanChild(p))return spousesOf(p.id).find(lineFather)||null;return null;}
 function noChildSide(p){return !childFather(p);}
 // 혼인으로 들어온 사람: 부모 기록 없이 이 집안 사람과 혼인한 며느리·사위.
+// 가계도 그리는 함수 안에는 같은 이름의 목록(marriedIn)이 있어, 거기서는 이 이름으로 부릅니다.
+const isMarriedIn=p=>marriedIn(p);
 function marriedIn(p){
  if(!p||parentsOfPerson(p.id).length)return false;
  const mates=spousesOf(p.id);
@@ -6306,12 +6365,14 @@ async function moveOldSpouseOut(){
  try{localStorage.removeItem(key);}catch{}
 }
 async function deleteRelationLinks(links){
+ // 끊기 전의 부부 판단(가계도의 配·壻): 둘 다 부모가 없을 때 여자 쪽을 떨어진 사람으로 적던 것을 이것으로 정합니다.
+ const {hostOf}=spouseHosts();
  for(const x of links){
   await api('/relations/'+x.id,'DELETE');
   if(x.kind==='parent'){await markSpouseOut(x.target_id,false,'parent_cut',x.source_id);continue;}
   const a=book.persons.find(p=>p.id===x.source_id),b=book.persons.find(p=>p.id===x.target_id);if(!a||!b)continue;
   const aIn=!parentsOfPerson(a.id).length,bIn=!parentsOfPerson(b.id).length;
-  const out=(aIn&&!bIn)?a:(bIn&&!aIn)?b:(a.gender==='여'&&b.gender!=='여'?a:b);
+  const out=(aIn&&!bIn)?a:(bIn&&!aIn)?b:hostOf.get(a.id)===b.id?a:hostOf.get(b.id)===a.id?b:(a.gender==='여'&&b.gender!=='여'?a:b);
   await markSpouseOut(out.id,true,'spouse_cut',out===a?b.id:a.id);
  }
 }
