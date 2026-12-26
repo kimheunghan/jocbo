@@ -569,10 +569,10 @@ button.busy {
 /* 제목은 왼쪽, [한글로 보기]와 [수정]은 오른쪽에 나란히. */
 #workspace > aside #bookInfoForm .form-head h3 { margin-right: auto; }
 #workspace > aside #bookInfoForm .form-head #bookInfoEdit { margin-left: -4px; }
-/* [기본정보 저장] [취소] [이 족보 지우기]를 한 줄에. */
-.book-info-actions { display: flex; flex-wrap: nowrap; gap: 5px; }
-.book-info-actions button { flex: 0 1 auto; min-width: 0; width: auto; padding-left: 8px; padding-right: 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.book-info-actions button:first-child { flex: 1; }
+/* [기본정보 저장]은 한 줄을 다 쓰고 [취소]·[지우기]는 그 아래 반씩(2026-12-26: 좁은 왼쪽 칸에서 "기본정보 …"로 잘림). */
+.book-info-actions { display: flex; flex-wrap: wrap; gap: 5px; }
+.book-info-actions button { flex: 1 1 0; min-width: 0; width: auto; padding-left: 8px; padding-right: 8px; white-space: nowrap; }
+.book-info-actions button:first-child { flex: 1 0 100%; }
 
 /* 인물 검색 제목 옆 괄호: ?와 *의 뜻과 예. */
 .search-hint { margin-left: 4px; color: var(--ink-soft); font-weight: 400; }
@@ -1956,7 +1956,8 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 
 .relative-kinds {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  /* minmax(0,…): 흐린 칸의 긴 까닭 글이 칸을 넓혀 창 밖으로 밀어내지 않게(2026-12-26 사장님: 자녀 칸이 잘림). */
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 14px;
 }
@@ -1984,6 +1985,8 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 .relative-kinds button small {
   color: var(--ink-soft);
   font-size: 11.5px;
+  white-space: normal;
+  word-break: keep-all;
 }
 
 .relative-kinds button:hover {

@@ -5736,10 +5736,11 @@ function marriedIn(p){
 // 부모·배우자·자녀 추가를 막는 규칙 하나: 오른쪽 클릭 메뉴, 인물 편집 [가족 추가], 가계도 [+]가 모두 이것을 씁니다
 // (2026-12-25 사장님: 메뉴에만 규칙이 있고 인물 편집에서는 아무나 추가되어 족보가 꼬임). 막는 까닭을 돌려주고, 되면 ''.
 function relativeBlock(p,kind){
+ // 흐린 칸 밑의 까닭은 짧게(2026-12-26 사장님: 부모 밑에 긴 글이 필요 없음).
  if(!p)return '';
- if((kind==='parent'||kind==='spouse')&&marriedIn(p))return `혼인으로 들어온 인물이라 ${kind==='parent'?'부모':'배우자'}를 더할 수 없음`;
- if(kind==='parent'){const ups=parentsOfPerson(p.id);if(ups.some(u=>u.gender!=='여')&&ups.some(u=>u.gender==='여'))return '아버지·어머니가 모두 이어져 있어 부모를 더할 수 없음';}
- if(kind==='child'&&noChildSide(p))return '자녀는 아버지 쪽에만 연결 가능';
+ if((kind==='parent'||kind==='spouse')&&marriedIn(p))return '혼인으로 들어온 인물';
+ if(kind==='parent'){const ups=parentsOfPerson(p.id);if(ups.some(u=>u.gender!=='여')&&ups.some(u=>u.gender==='여'))return '부모 모두 있음';}
+ if(kind==='child'&&noChildSide(p))return '아버지 쪽에만 연결';
  return '';
 }
 // 혼인 순서를 묻는 칸: 기준 인물에게 배우자가 있으면 그 사람의 순서, 없고 고른 사람에게 배우자가 있으면
