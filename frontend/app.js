@@ -7647,13 +7647,14 @@ function coverParts(){
  const hangul=scriptMode==='hangul',raw=v=>String(v||'').trim();
  const named=raw(book.bon_gwan)&&raw(book.clan_name)&&raw(book.branch_name);
  // 한글 보기는 말마다 읽습니다(例示派 → 예시파; 이어 읽으면 "례시파").
- // 파명 칸에 이미 譜(보)까지 적은 족보는 한 번 더 붙이지 않습니다(2026-12-25 손님 메일: 표지에 譜가 두 번).
+ // 표지 제목은 적은 그대로 씁니다. 譜를 저절로 붙이지 않습니다
+ // (2026-12-26: 파명 "…家乘"에 譜가 더 붙어 띠를 넘침. 家乘·世譜·族譜처럼 끝말은 족보마다 달라 칸에 적은 대로 둠).
  // 본관·성씨·파명 칸에 앞 칸 글자를 다시 적은 족보(예: 파명 "金海金氏例示派", 본관 "金海金氏")도 氏·본관이 두 번 나오지 않게 합칩니다
  // (2026-12-25 사장님: 氏도 중복 제거). 앞 글의 끝과 뒤 칸의 처음이 두 글자 이상 같으면 그만큼 한 번만 씁니다.
  // 한 글자만 같은 것은 합치지 않습니다(尙州+周 → 상주+주: 성씨가 빠지면 안 됨).
  const glue=(sum,part)=>{if(!part)return sum;for(let k=Math.min(sum.length,part.length);k>=2;k--)if(sum.endsWith(part.slice(0,k)))return sum+part.slice(k);return part.includes(sum)&&sum?part:sum+part;};
  const joined=[book.bon_gwan,book.clan_name,book.branch_name].map(v=>hangul?scriptText(raw(v)):raw(v)).reduce(glue,'');
- const title=named?(/[譜보]$/.test(joined)?joined:joined+(hangul?'보':'譜')):scriptText(raw(book.title));
+ const title=named?joined:scriptText(raw(book.title));
  const v=raw(book.volume),num=/^\d+$/.test(v)?Number(v):0;
  const volume=!v?'':hangul?(num?`${num}권`:scriptText(v)):num?`卷${hanjaNumber(num)}`:v;
  const founder=raw(book.founder)?(hangul?'시조 ':'始祖 ')+scriptText(raw(book.founder)):'';
@@ -7665,7 +7666,8 @@ function coverParts(){
 function coverPageHTML(what){
  const {title,volume,founder,date}=coverParts(),len=[...title].length||1;
  if(what==='back')return '<section class="cover-page cover-old" data-no="1"></section>';
- if(what==='front')return `<section class="cover-page cover-old" data-no="1"><div class="cover-slip"><b style="font-size:${Math.min(14,160/len).toFixed(2)}mm">${esc(title)}</b>${volume?`<span>${esc(volume)}</span>`:''}</div></section>`;
+ // 겉표지 띠(안 높이 183mm)에 제목과 권 표시가 함께 들어가게 글자 크기를 줄입니다(권 글자 7.5mm, 줄 간격 1.06).
+ if(what==='front')return `<section class="cover-page cover-old" data-no="1"><div class="cover-slip"><b style="font-size:${Math.min(14,(183-(volume?[...volume].length*7.5*1.06+8:0))/(len*1.06)).toFixed(2)}mm">${esc(title)}</b>${volume?`<span>${esc(volume)}</span>`:''}</div></section>`;
  return `<section class="cover-page cover-inner" data-no="1"><div class="cover-frame"></div><div class="cover-main"><b style="font-size:${Math.min(19,(volume?176-[...volume].length*8.6:190)/(len*1.07)).toFixed(2)}mm">${esc(title)}</b>${volume?`<span class="cover-vol">${esc(volume)}</span>`:''}</div>`
   +`<div class="cover-foot">${founder?`<p>${esc(founder)}</p>`:''}${date?`<p>${esc(date)}</p>`:''}</div></section>`;
 }
