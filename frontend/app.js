@@ -6314,12 +6314,21 @@ function paintPersonFamily(id){
   else if(r.kind==='parent'&&r.source_id===id&&byId.has(r.target_id))children.push([byId.get(r.target_id),r]);
   else if(r.kind==='spouse'&&(r.source_id===id||r.target_id===id)){const other=byId.get(r.source_id===id?r.target_id:r.source_id);if(other)spouses.push([other,r]);}
  }
+ // 부모 한 분에게만 이어진 자녀도, 그 부모의 배우자가 한 분뿐이면 가계도처럼 부부의 자녀로 보입니다(2026-12-26 사장님:
+ // 아버지 창에는 자녀 5명, 어머니 창에는 1명). 자료는 그대로 두고 보이기만 하므로 이 줄에는 ×가 없습니다.
+ const onlyMate=pid=>{const m=spousesOf(pid);return m.length===1&&spousesOf(m[0].id).length===1?m[0]:null;};
+ const mate=onlyMate(id);
+ if(mate)for(const r of book.relations)if(r.kind==='parent'&&r.source_id===mate.id&&byId.has(r.target_id)&&parentsOfPerson(r.target_id).length===1
+  &&!children.some(([c])=>c.id===r.target_id))children.push([byId.get(r.target_id),null]);
+ if(parents.length===1){const other=onlyMate(parents[0][0].id);if(other&&other.id!==id)parents.push([other,null]);}
  parents.sort((x,y)=>(x[0].gender==='남'?0:1)-(y[0].gender==='남'?0:1));
  spouses.sort((x,y)=>(x[1].marriage_order||1)-(y[1].marriage_order||1));
  children.sort((x,y)=>order(x[0],y[0]));
  const chip=([p,r])=>{const {primary,other}=displayName(p,dialogScriptMode);
-  const cut=familyCuts.has(r.id);
-  return `<span class="family-chip${cut?' cut':''}"><button type="button" class="family-name" data-family-open="${p.id}">${esc(primary)}${other&&other!==primary?` <small>${esc(other)}</small>`:''}</button><button type="button" class="family-cut" data-family-cut="${r.id}" aria-label="${esc(p.korean_name)} ${cut?'초기화':'관계 삭제'}" title="${cut?'초기화':'관계 삭제 · [저장] 시 반영'}">${cut?'↺':'×'}</button></span>`;};
+  const cut=!!r&&familyCuts.has(r.id);
+  const name=`<button type="button" class="family-name" data-family-open="${p.id}">${esc(primary)}${other&&other!==primary?` <small>${esc(other)}</small>`:''}</button>`;
+  if(!r)return `<span class="family-chip">${name}</span>`;
+  return `<span class="family-chip${cut?' cut':''}">${name}<button type="button" class="family-cut" data-family-cut="${r.id}" aria-label="${esc(p.korean_name)} ${cut?'초기화':'관계 삭제'}" title="${cut?'초기화':'관계 삭제 · [저장] 시 반영'}">${cut?'↺':'×'}</button></span>`;};
  const row=(label,list)=>list.length?`<div class="family-row"><span class="family-label">${label}</span><div class="family-chips">${list.map(chip).join('')}</div></div>`:'';
  const rows=row('부모',parents)+row('배우자',spouses)+row('자녀',children);
  box.innerHTML=`<div class="family-head"><span>가족</span><span class="family-head-actions"><button type="button" class="secondary" data-family-tree>가계도 위치로 이동</button></span></div>`
