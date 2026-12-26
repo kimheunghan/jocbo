@@ -1201,6 +1201,8 @@ $('#search').addEventListener('blur',()=>{
 // is read-only until it is taken hold of, and again once it is left empty.
 for(const type of ['pointerdown','focus'])$('#search').addEventListener(type,()=>$('#search').removeAttribute('readonly'));
 $('#search').addEventListener('blur',()=>{if(!$('#search').value)$('#search').setAttribute('readonly','');});
+// [가계도 보기]로 가계도에 가기 전 인물 목록의 높이. 가계도에서 [인물 목록]을 누르면 한 번 되돌리고 비웁니다.
+let looseReturnY=null;
 document.querySelectorAll('[data-view]').forEach(b=>b.onclick=run(async()=>{
  if(b.dataset.view!==view&&!await leaveEdits())return;
  // 후손 보기·관계 인물 보기 중 탭을 누를 때(2026-12-25 사장님): 가계도 탭을 다시 누르면 그대로 두고 푸는 방법을 알리고,
@@ -1210,6 +1212,8 @@ document.querySelectorAll('[data-view]').forEach(b=>b.onclick=run(async()=>{
  if(focusName&&b.dataset.view==='tree'&&view==='tree')note=`[전체 가계도 보기]를 누르면 ${focusName} 해제`;
  else if(focusName&&b.dataset.view!=='tree'){treeFocus=null;note=`${focusName} 해제`;}
  if(b.dataset.view!==view)foundStayPage=true;view=b.dataset.view;await drawing(render);
+ if(view==='people'&&looseReturnY!==null){const y=looseReturnY;looseReturnY=null;requestAnimationFrame(()=>scrollTo(0,y));}
+ else if(view!=='tree')looseReturnY=null;
  // 탭을 막 바꾼 때는 화면이 아직 다 서지 않아, 보이는 화면 맨 아래 가운데에 띄웁니다.
  if(note){const r=$('#view').getBoundingClientRect();hint(note,{getBoundingClientRect:()=>({left:r.left,right:r.right,bottom:Infinity})});}
 }));
@@ -7430,6 +7434,8 @@ function renderLoose(){
  // 전에 숨긴 사람은 아래 [다시 보이기]로 그대로 되돌릴 수 있습니다.
  box.querySelectorAll('[data-loose-tree]').forEach(b=>b.onclick=run(async()=>{
   const id=items[Number(b.dataset.looseTree)].person.id;
+  // [인물 목록]으로 돌아오면 이 칸을 보던 높이로 되돌립니다(2026-12-26 사장님: 긴 목록에서는 가계도의 높이에 머물러 칸이 화면 밖).
+  if(view==='people')looseReturnY=scrollY;
   if(view!=='tree'){if(!await leaveEdits())return;view='tree';await drawing(render);}
   const now=book.persons.find(p=>p.id===id);
   if(!now)return;

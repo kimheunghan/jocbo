@@ -3780,6 +3780,8 @@ button {
   margin: 0;
   padding: 0;
   border: 0;
+  /* 좁은 왼쪽 칸에서 "선택한 족 / 보 정보"처럼 낱말 가운데서 끊기지 않게(2026-12-26). */
+  word-break: keep-all;
 }
 
 #workspace > aside form .form-head button {
