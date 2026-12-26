@@ -5871,7 +5871,7 @@ const personMenuAct=run(async({act,id})=>{
  if(pendingMoves().length)await settleMoves(pickName(p));
  if(act==='edit'){editPerson(id,true);return;}
  if(act==='delete'){
-  if(!await ask(`${p.korean_name} — 연결된 관계와 첨부파일까지 모두 삭제 · 되돌릴 수 없음`,'삭제'))return;
+  if(!await ask(`${p.korean_name} — 연결된 관계와 첨부파일까지 모두 삭제되고,\n되돌릴 수 없음`,'삭제'))return;
   await api('/persons/'+id,'DELETE');
   if(treeFocus?.id===id)treeFocus=null;
   await refresh();message('삭제 완료');
@@ -7048,7 +7048,7 @@ $('#personForm').onsubmit=async e=>{e.preventDefault();const f=e.target;dialogEr
   const alsoTook=relative&&!id?await settleMarriage(relative.kind,relative.anchor.id,saved.id):'';if(!id)$('#search').value='';await refresh();
   // 완료는 잠깐 안내만 띄웁니다. 확인 창으로 띄우면 저장 뒤에도 창이 하나 남아 닫아야 했습니다(2026-12-25 사장님).
   hint((id?(cutNote||`${who} — 저장 완료`):relative?relativeDoneText(relative.kind,relative.anchor.id,saved.id)+alsoTook:`${who} — 등록 완료 · 검색어 해제됨`)+fileNote);}catch(err){dialogError(err.message);}};
-$('#deletePerson').onclick=async()=>{if(!await ask(`${$('#personForm').elements.korean_name.value} — 연결된 관계와 첨부파일까지 모두 삭제 · 되돌릴 수 없음`,'삭제'))return;dialogError();try{await busy($('#deletePerson'),'삭제 중…',()=>api('/persons/'+$('#personForm').elements.id.value,'DELETE'));$('#personDialog').close();await refresh();message('삭제 완료');}catch(err){dialogError(err.message);}};
+$('#deletePerson').onclick=async()=>{if(!await ask(`${$('#personForm').elements.korean_name.value} — 연결된 관계와 첨부파일까지 모두 삭제되고,\n되돌릴 수 없음`,'삭제'))return;dialogError();try{await busy($('#deletePerson'),'삭제 중…',()=>api('/persons/'+$('#personForm').elements.id.value,'DELETE'));$('#personDialog').close();await refresh();message('삭제 완료');}catch(err){dialogError(err.message);}};
 // Photos and scanned records sit at the top of the window, beside the fields,
 // rather than under the buttons where nobody scrolled to them. Picking a file
 // sends it at once; for someone not yet saved it waits and goes with 저장.
