@@ -350,7 +350,7 @@
       <div class="text">
         <h3>인물 창의 가족 칸</h3>
         <p>인물 창에서 부모·배우자·자녀를 한눈에 보고, 이름을 누르면 그 사람 창으로 갑니다.</p>
-        <ul><li><b>[×]</b>로 관계 끊기, <b>가계도 위치로 이동</b></li><li>출생일·사망일 음력·윤달 입력</li><li>끊긴 사람은 인물 목록 <b>관계선 없는 인물</b>에서 확인</li><li>잇거나 끊으면 "김민서가 김민재의 형제로 추가되었습니다"처럼 안내</li><li>본처를 끊으면 남은 후처 중 새 본처 선택</li><li>날짜는 달력에서 연대 → 해 → 달 → 일 순으로 고름</li></ul>
+        <ul><li><b>[×]</b>로 관계 끊기, <b>가계도 위치로 이동</b></li><li>출생일·사망일 음력·윤달 입력</li><li>끊긴 사람은 인물 목록 <b>관계선 없는 인물</b>에서 확인, <b>가계도 보기</b>로 그 사람 카드로 가서 바로 잇기</li><li>아버지에게만 이어진 자녀는 어머니에게도 이어 부부 양쪽 창에 표시</li><li>부인이 둘 이상이면 자녀를 본처·후처별로 나눠 표시</li><li>배우자에게서 뗀 사람은 <b>배우자 잇기</b>로 안내, 다른 PC에서도 같게</li><li>잇거나 끊으면 "김민서가 김민재의 형제로 추가되었습니다"처럼 안내</li><li>본처를 끊으면 남은 후처 중 새 본처 선택</li><li>날짜는 달력에서 연대 → 해 → 달 → 일 순으로 고름</li></ul>
       </div>
       <div class="pic"><img src="/img/rel-family.jpg" alt="인물 수정 창의 가족 칸 — 부모·배우자·자녀 이름과 ×" loading="lazy"></div>
     </div>
@@ -556,7 +556,7 @@
   const STORE_URL = 'https://apps.microsoft.com/detail/9p94f6t7dvww?hl=ko-KR&gl=KR';
   const CHECKOUT_URL = '/buy';
   // 직접 받는 설치 파일: 데모 계정과 예제 족보만 든 Store 판입니다(store-v 태그). 새 판을 내면 바꿉니다.
-  const EXE_URL = 'https://jocbo.pages.dev/download/store-v2026.12.11/jocbo-setup.exe';
+  const EXE_URL = 'https://jocbo.pages.dev/download/store-v2026.12.12/jocbo-setup.exe';
   document.querySelectorAll('[data-exe]').forEach(a => { a.href = EXE_URL; });
   document.querySelectorAll('[data-store]').forEach(a => { a.href = STORE_URL; a.target = '_blank'; a.rel = 'noopener'; });
   document.querySelectorAll('[data-buy]').forEach(a => {
