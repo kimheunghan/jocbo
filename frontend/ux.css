@@ -3162,9 +3162,12 @@ dialog .dialog-close {
   /* 오른쪽 거리는 아래 바깥 여백으로만 정함: 남은 right 값은 안쪽 여백부터
      재어져서 ×가 위쪽보다 오른쪽 끝에서 세 배쯤 떨어져 보였음. */
   right: auto;
-  float: right;
+  /* float 대신 오른쪽 끝에 붙인 블록으로 둡니다. float 옆의 제목 줄이 × 자리만큼(28px) 밀려
+     제목이 본문보다 오른쪽에 들어가 있었음(2026-12-26). 아래 여백 -38px(제목 줄 위 여백 -28px과 겹쳐 셈)로 제목 높이는 그대로. */
+  float: none;
+  display: block;
   z-index: 21;
-  margin: -18px -18px 0 0;
+  margin: -18px -18px -38px auto;
 }
 
 /* The row of tabs, controls and 한글/한자 never breaks onto a second line: as

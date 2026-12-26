@@ -7412,11 +7412,11 @@ function renderLoose(){
  box.hidden=false;
  box.innerHTML=`<div class="loose-head"><strong>${items.length?`⚠ 관계선 없는 인물 ${items.length}명`:'관계선 없는 인물 없음'}</strong>`
   +`<button type="button" class="secondary" data-loose-toggle>${closed?'펼치기':'접기'}</button></div>`
-  +(closed?'':`<p class="muted">부모나 배우자와 이어지지 않아 가계도에서 따로 떨어진 사람입니다. 족보 원본과 맞춰 이어 주십시오.</p>`
+  +(closed?'':`<p class="muted">부모·배우자와 이어지지 않은 인물</p>`
   +items.map((item,i)=>`<div class="loose-row"><span><b>${esc(bothNames(item.person,headScriptMode))}</b> · ${item.person.generation}세대 · ${esc(item.why)}</span>`
    +`<span class="loose-actions"><button type="button" data-loose-link="${i}">${WORD[item.kind]}</button>`
    +(item.line?`<button type="button" class="secondary" data-loose-done="${i}" title="기록 칸에서 이 표시를 지웁니다">고쳤음</button>`
-     :`<button type="button" class="secondary" data-loose-tree="${i}" title="가계도에서 이 사람이 있는 자리로 옮깁니다. 위 [+]로 부모를 바로 이을 수 있습니다">가계도 보기</button>`)
+     :`<button type="button" class="secondary" data-loose-tree="${i}" title="가계도의 이 인물 자리로 이동">가계도 보기</button>`)
    +'</span></div>').join('')
   +(tucked?`<p class="muted">목록에서 숨긴 사람 ${tucked}명 · <button type="button" class="link-button" data-loose-unhide>다시 보이기</button></p>`:''));
  box.querySelector('[data-loose-toggle]').onclick=()=>{box.dataset.closed=closed?'':'1';renderLoose();};
