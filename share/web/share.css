@@ -242,3 +242,25 @@
 .share-mode .file-main,
 .share-mode .file-main-note,
 .share-mode #fileHint { display: none !important; }
+
+/* 휴대폰 공유 화면: 머리의 "우리의 족보"가 "우리의 족 / 보"로 쪼개지고, 검색 안내가 "김* / 웅"처럼 낱말 가운데서 끊기던 것(2026-12-26).
+   제목은 한 줄로 두고 [가족 공유 · 보기 전용]은 자리가 모자라면 아래 줄로, 안내 글은 낱말 단위로 줄을 바꿉니다. */
+@media (max-width: 700px) {
+  .share-mode body > header { flex-wrap: wrap; row-gap: 8px; }
+  .share-mode body > header strong { white-space: nowrap; }
+  .share-mode body > header > div { flex-wrap: nowrap; }
+  .share-mode .share-badge { margin-left: 0; }
+}
+
+/* 휴대폰 가계도: [맞추기]와 [한글로 보기]를 한 줄에, [표시 항목]은 그 아래 줄로(2026-12-26 사장님). */
+@media (max-width: 700px) {
+  .share-mode .view-bar > button.secondary { order: 2; }
+  .share-mode .view-bar > #treeOptions { order: 3 !important; }
+}
+
+/* 휴대폰 인물 검색 안내는 짧게 한 줄(share.js가 넣는 짧은 글). 컴퓨터에서는 짧은 글을 감춥니다. */
+.search-hint-short { display: none; }
+@media (max-width: 700px) {
+  .share-mode .search-hint { display: none; }
+  .share-mode .search-hint-short { display: inline; color: var(--ink-soft); font-weight: 400; white-space: nowrap; }
+}

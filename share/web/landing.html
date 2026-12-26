@@ -111,6 +111,7 @@
                font-family: "Noto Sans KR", sans-serif; font-size: 12px; font-weight: 700; vertical-align: 4px; }
   .feature .pic.stack img { display: block; width: 100%; }
   .feature .pic.stack img + img { margin-top: 12px; }
+  .feature .pic.narrow { max-width: 380px; justify-self: center; }
   .feature .pic.phone { max-width: 300px; justify-self: center; border-radius: 28px; border: 8px solid var(--navy); }
 
   /* 가격 */
@@ -205,6 +206,10 @@
   .spot .sub { margin: 0 auto 40px; font-size: 18px; }
   .spot .big { max-width: 1000px; margin: 0 auto; padding: 18px; border-radius: 22px; background: linear-gradient(135deg, #e9dcc0, #f6efe1 50%, #dfe6f3); box-shadow: 0 30px 70px #13254a2e; }
   .spot .big img { border-radius: 12px; border: 1px solid var(--line); }
+  .spot .case { max-width: 1000px; margin: 0 auto 48px; text-align: left; }
+  .spot .case h3 { margin: 0 0 10px; font-family: "Noto Serif KR", serif; font-size: 26px; color: var(--navy); }
+  .spot .case ol { margin: 0 0 18px; padding-left: 24px; font-size: 17px; color: var(--ink-soft); }
+  .spot .case ol li { padding: 2px 0; }
   .spot .points { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 28px; margin: 34px 0 0; padding: 0; list-style: none; color: var(--navy); font-weight: 700; }
   .spot .points li::before { content: "✓"; display: inline-grid; place-items: center; width: 22px; height: 22px; margin-right: 8px; border-radius: 50%; background: var(--navy); color: var(--gold); font-size: 12px; }
   #features .head { text-align: center; }
@@ -253,8 +258,17 @@
 <section class="spot" id="new">
   <div class="wrap">
     <h2>가족 관계, 마우스로 바로잡기</h2>
-    <p class="sub">카드의 <b>+</b>를 끌어 가족을 다시 잇고, <b>1·2·3</b> 번호로 몇 번째 자녀인지 정합니다.</p>
-    <div class="big"><img src="/img/rel-move-slots.jpg" alt="김민재를 김태호에게 연결할 때 자녀 사이에 1·2·3 번호가 표시된 가계도 화면" loading="lazy"></div>
+    <p class="sub">가계도 카드 옆 <b>[+]</b>를 누르고, 이을 사람의 카드를 누릅니다.</p>
+    <div class="case">
+      <h3>자녀로 넣기 — 카드 왼쪽 [+]</h3>
+      <ol><li>옮길 사람 카드의 왼쪽 <b>[+]</b>를 누름</li><li>부모가 될 카드를 누름</li><li>형제 사이 <b>1·2·3</b> 칸 중 들어갈 자리를 누름</li></ol>
+      <div class="big"><img src="/img/child-plus.jpg" alt="金泰俊 카드 왼쪽 +에서 金志勳 카드로 이어진 점선과 형제 사이 1·2·3·4 자리" loading="lazy"></div>
+    </div>
+    <div class="case">
+      <h3>배우자로 넣기 — 카드 오른쪽 [+]</h3>
+      <ol><li>옮길 사람 카드의 오른쪽 <b>[+]</b>를 누름</li><li>배우자가 될 카드를 누름</li><li><b>본처</b>·<b>후처</b> 칸 중 자리를 누름</li></ol>
+      <div class="big"><img src="/img/spouse-plus.jpg" alt="朴英姬 카드 오른쪽 +에서 金泰浩 카드로 이어진 점선과 본처·후처 칸" loading="lazy"></div>
+    </div>
     <ul class="points"><li>배우자·자손까지 함께 이동</li><li>본처·후처 중 어머니 선택</li><li>족보책에 그대로 반영</li></ul>
   </div>
 </section>
@@ -301,6 +315,15 @@
 
     <div class="feature">
       <div class="text">
+        <h3>마우스 오른쪽 클릭 메뉴</h3>
+        <p>가계도나 인물 목록에서 인물을 마우스 오른쪽 버튼으로 누르면 메뉴가 열립니다.</p>
+        <ul><li><b>인물 편집</b>: 그 사람의 인물 창이 열림</li><li><b>부모·배우자·자녀 추가</b>: 그 사람과 이어진 가족을 새로 등록. 더할 수 없는 항목은 흐리게 나옴(예: 부모가 모두 있으면 부모 추가)</li><li><b>이 인물과 후손 보기</b>·<b>이 인물 중심 관계 인물 보기</b>: 그 사람 중심으로 가계도를 봄</li><li><b>삭제</b>: 확인 창에서 한 번 더 확인한 뒤 지움</li></ul>
+      </div>
+      <div class="pic"><img src="/img/right-menu.jpg" alt="金泰浩 카드를 오른쪽 클릭해 연 메뉴 — 인물 편집, 부모 추가(흐림), 배우자 추가, 자녀 추가, 후손 보기, 관계 인물 보기, 삭제" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
         <h3>인물 중심 후손 가계도</h3>
         <p>인물을 마우스 오른쪽 버튼으로 누르고 <b>이 인물과 후손 보기</b>를 고르면 그 사람과 후손·배우자만 가계도에 나옵니다.</p>
         <ul><li>위의 <b>[후손 인쇄]</b>를 누르면 화면에 보이는 사람만 인쇄하거나 PDF로 저장</li><li><b>[전체 가계도 보기]</b>를 누르면 다시 전체 가계도가 나옴</li></ul>
@@ -315,6 +338,15 @@
         <ul><li>위의 <b>[관계인물 인쇄]</b>를 누르면 화면에 보이는 사람만 인쇄하거나 PDF로 저장</li><li><b>[전체 가계도 보기]</b>를 누르면 다시 전체 가계도가 나옴</li></ul>
       </div>
       <div class="pic stack"><img src="/img/view-focus-btn.jpg" alt="金泰浩 관계 인물 보기 화면 — 위에 [관계인물 인쇄] 단추" loading="lazy"><img src="/img/print-focus.jpg" alt="[관계인물 인쇄]를 누른 인쇄 화면" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>가계도 정렬: 가운데·왼쪽</h3>
+        <p>표시 항목 줄 오른쪽 끝 <b>정렬</b> 스위치로 가계도 모양을 고릅니다.</p>
+        <ul><li><b>가운데</b>(처음 값): 부모가 자녀들 가운데 위에 섬</li><li><b>왼쪽</b>: 세대마다 왼쪽으로 모아 가계도 폭이 좁아짐</li><li>고른 정렬은 가계도 인쇄에도 그대로</li></ul>
+      </div>
+      <div class="pic"><img src="/img/align.jpg" alt="같은 족보를 정렬 가운데와 왼쪽으로 그린 가계도" loading="lazy"></div>
     </div>
 
     <div class="feature">
@@ -337,6 +369,24 @@
 
     <div class="feature">
       <div class="text">
+        <h3>배우자 등록의 혼인 순서</h3>
+        <p>배우자가 있는 사람에게 배우자를 더하면 <b>혼인 순서</b>를 먼저 고릅니다.</p>
+        <ul><li><b>본처(첫째 부인)</b>: 새 사람이 첫째, 있던 배우자는 한 자리씩 뒤로</li><li><b>후처(둘째 이후 부인)</b>: 있던 배우자 다음 자리</li><li>딸에게 남편을 더할 때는 <b>첫째 남편</b>·<b>둘째 이후 남편</b>으로 물음</li></ul>
+      </div>
+      <div class="pic"><img src="/img/marriage-order.jpg" alt="배우자 등록 창 — 혼인 순서 본처(첫째 부인)·후처(둘째 이후 부인)" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>아버지에게만 이어진 자녀는 어머니에게도</h3>
+        <p>부부가 서로 배우자 한 분뿐이면, 아버지에게만 이어진 자녀를 어머니에게도 이어 둡니다.</p>
+        <ul><li>새 버전에서 족보를 처음 열 때 한 번 저절로 이음</li><li>어머니 인물 창의 자녀 칸에도 그 자녀가 나옴</li><li>부인이 둘 이상이면 잇지 않음(본처·후처 중 직접 고름)</li></ul>
+      </div>
+      <div class="pic"><img src="/img/mother-fill.jpg" alt="權英子 인물 창 가족 칸 — 자녀 金泰浩·金泰姬·金泰恩" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
         <h3>형제 순서 바꾸기</h3>
         <p><b>형제순서 바꾸기</b>를 켜고 카드를 끌어 형제 사이에 놓습니다.</p>
         <ul><li>카드를 끌어 형제 사이에 놓으면 순서가 바뀌고, 배우자·자손도 함께 옮겨짐</li><li>터치패드는 카드를 한 번 눌러 집고, 놓을 곳을 한 번 더 눌러 놓음</li><li>바꾼 순서는 족보책에도 그대로 반영</li></ul>
@@ -355,9 +405,81 @@
 
     <div class="feature">
       <div class="text">
+        <h3>인물 수정 창</h3>
+        <p>인물 카드를 누르거나 오른쪽 클릭 <b>인물 편집</b>을 누르면 인물 창이 열립니다.</p>
+        <ul><li>한글명·한자명·본관·세대·성별·생몰일·기록을 고친 뒤 <b>[저장]</b></li><li><b>[+ 사진·자료 올리기]</b>로 사진·족보 원문을 붙임</li><li><b>[가계도 위치로 이동]</b>을 누르면 가계도의 그 사람 카드로 감</li><li><b>[삭제]</b>는 확인 창에서 한 번 더 확인</li></ul>
+      </div>
+      <div class="pic"><img src="/img/person-edit.jpg" alt="金泰浩 인물 수정 창 — 이름·본관·세대·성별·생몰일·기록, 사진, 가족 칸, 저장·취소·삭제·가족 추가 단추" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>[+ 가족 추가]</h3>
+        <p>인물 창 오른쪽 아래 <b>[+ 가족 추가]</b>를 누르면 맺을 관계를 고릅니다.</p>
+        <ul><li><b>부모</b>·<b>배우자</b>·<b>자녀</b> 중 하나를 누름</li><li>더할 수 없는 관계는 흐리게 나오고 밑에 까닭이 짧게 나옴(예: 부모 모두 있음)</li><li>고른 뒤 새 인물을 등록하거나 기존 인물에서 고름</li></ul>
+      </div>
+      <div class="pic narrow"><img src="/img/family-add.jpg" alt="가족 추가 창 — 부모(부모 모두 있음, 흐림)·배우자·자녀" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>기존 인물에서 고르기</h3>
+        <p>부모·배우자·자녀 등록 창에서 이미 등록된 사람을 골라 바로 잇습니다.</p>
+        <ul><li><b>[기존 인물에서 고르기]</b>를 누르고 이름을 적거나 목록에서 고름</li><li>목록에는 이을 수 있는 사람만 나옴(관계선 없는 사람 등)</li><li>고른 뒤 <b>[저장]</b>을 누르면 관계가 이어짐</li></ul>
+      </div>
+      <div class="pic"><img src="/img/pick-existing.jpg" alt="자녀 등록 창 — 기존 인물에서 고르기 목록에 金民秀·朴英姬" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>가족 관계 칸과 [관계 추가]</h3>
+        <p>화면 아래 <b>가족 관계</b> 칸에서 기준 인물을 고르면 그 사람의 관계만 나옵니다.</p>
+        <ul><li><b>기준 인물</b>에 이름을 적어 고르면 부모·배우자·형제·자녀 관계가 나옴</li><li><b>관계</b>를 고르고 <b>[관계 추가]</b>를 누르면 새 인물 등록 또는 기존 인물에서 고름</li><li>줄마다 <b>[관계 삭제]</b>로 그 관계만 끊음</li></ul>
+      </div>
+      <div class="pic"><img src="/img/relation-add.jpg" alt="가족 관계 칸 — 기준 인물 金泰浩, 관계 9건 목록과 관계 추가 단추" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>관계선 없는 인물</h3>
+        <p>부모나 배우자와 이어지지 않은 사람을 가족 관계 칸 위에 모아 보여 줍니다.</p>
+        <ul><li><b>[부모 잇기]</b>·<b>[배우자 잇기]</b>: 누르면 이어 줄 창이 열림</li><li><b>[가계도 보기]</b>: 가계도의 그 사람 카드로 옮겨 감</li><li>배우자에게서 뗀 사람은 <b>[배우자 잇기]</b>로 나오고, 이 기록은 백업·다른 PC에도 따라감</li></ul>
+      </div>
+      <div class="pic"><img src="/img/loose.jpg" alt="관계선 없는 인물 2명 — 朴英姬 배우자 잇기, 金民秀 부모 잇기, 가계도 보기" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>양자·양녀 표시</h3>
+        <p>가족 관계 칸에서 자녀 관계 줄의 <b>[자세히]</b>를 누릅니다.</p>
+        <ul><li><b>양자·양녀(입양)</b>에 체크</li><li>족보책에 系子·養女로 나옴</li></ul>
+      </div>
+      <div class="pic"><img src="/img/adopt.jpg" alt="가족 관계 줄 [자세히]를 연 모습 — 양자·양녀(입양) 체크 칸" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>날짜와 음력 달력</h3>
+        <p>날짜 칸의 달력 단추를 누르면 연대 → 연도 → 월 → 일 순서로 고릅니다.</p>
+        <ul><li>달력의 <b>[음력]</b>·<b>[음력 윤달]</b>을 누르면 1~30일이 나옴(음력 2월 30일도 고름)</li><li>날짜는 직접 적어도 됨(예: 1956-02-07)</li><li>양력 2월 30일처럼 없는 날을 적으면 [음력]을 고르라고 안내</li></ul>
+      </div>
+      <div class="pic narrow"><img src="/img/lunar-calendar.jpg" alt="1963년 2월 음력 달력 — 음력·음력 윤달 단추와 1~30일" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>기록의 한글 읽기</h3>
+        <p>인물 창 위 <b>[한글로 보기]</b>를 누르면 기록/생애 아래에 한글 읽기가 나옵니다.</p>
+        <ul><li>한자가 섞인 기록을 한글 음으로 읽어 보여 줌(字 仁甫 → 자 인보)</li><li>기록 원문은 바뀌지 않음</li></ul>
+      </div>
+      <div class="pic narrow"><img src="/img/hangul-reading.jpg" alt="기록/생애 아래 한글 읽기 칸" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
         <h3>표시 항목과 글자 크기</h3>
         <p>가계도 카드에 보일 항목을 고르고, 항목마다 글자 크기를 정합니다.</p>
-        <ul><li>세대·이름 병기·본관·출생일·사망일·나이·사진·기록 중 카드에 보일 항목을 고름</li><li>글자 크기를 바꿔도 보던 카드는 제자리에 그대로</li><li>Shift를 누른 채 휠을 돌리면 가계도가 좌우로 움직임</li></ul>
+        <ul><li>세대·이름 병기·본관·출생일·사망일·나이·사진·기록 중 카드에 보일 항목을 고름</li><li>글자 크기를 바꿔도 보던 카드는 제자리에 그대로</li><li>Shift를 누른 채 휠을 돌리면 가계도가 좌우로 움직임</li><li>가계도가 길어도 창 아래 가로 스크롤바로 좌우 이동</li></ul>
       </div>
       <div class="pic"><img src="/img/tree-size.jpg" alt="가계도 표시 항목 줄과 글자 크기 목록" loading="lazy"></div>
     </div>
@@ -366,7 +488,7 @@
       <div class="text">
         <h3>사진과 원문 자료</h3>
         <p>인물마다 사진과 족보 원문(PNG·JPG·PDF)을 붙이고, 이름을 누르면 크게 봅니다.</p>
-        <ul><li>☆를 누르면 대표 사진(★)으로 지정</li><li>누르면 화면의 96%까지 크게 보이고, ×나 Esc를 누르면 닫힘</li><li>가계도 카드에도 사진이 보이고, 크기를 조절할 수 있음</li></ul>
+        <ul><li><b>[+ 사진·자료 올리기]</b>로 파일을 고르면 바로 올라감</li><li>☆를 누르면 대표 사진(★)으로 지정</li><li>누르면 화면의 96%까지 크게 보이고, ×나 Esc를 누르면 닫힘</li><li>가계도 카드에도 사진이 보이고, 크기를 조절할 수 있음</li></ul>
       </div>
       <div class="pic"><img src="/img/photo-main.jpg" alt="인물 창 사진·원문 자료 칸 — 파일마다 ☆, 대표 사진 ★" loading="lazy"></div>
     </div>
@@ -382,6 +504,15 @@
 
     <div class="feature">
       <div class="text">
+        <h3>족보책 편집하기</h3>
+        <p>족보책 미리보기 위 <b>[편집하기]</b>를 눌러야 글자를 고칠 수 있습니다.</p>
+        <ul><li>글자를 드래그해 고른 뒤 <b>크기·자간·줄간격·굵게</b>를 바꾸고 <b>[저장]</b>(Ctrl+S), <b>[취소]</b>로 되돌림</li><li><b>[− 전체 글자 크기 +]</b>: 책 전체 글자를 한 번에 키우고 줄임</li><li><b>기록 항목마다 줄바꿈</b>: 기록 줄마다 새 열에서 시작</li><li>편집하지 않을 때 글자를 끌면 골라져 복사할 수 있음</li></ul>
+      </div>
+      <div class="pic"><img src="/img/book-edit.jpg" alt="족보책 편집 줄 — 저장·취소, 크기·자간·줄간격·굵게, 기록 항목마다 줄바꿈, 전체 글자 크기" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
         <h3>인쇄 창 하나로 인쇄·PDF</h3>
         <p>가계도와 족보책 모두 같은 인쇄 창에서 미리 보고 인쇄하거나 PDF로 저장합니다.</p>
         <ul><li>용지(A4·A3)와 방향을 고르고, 가계도는 배율과 세대를 골라 인쇄</li><li>프린터·매수·컬러나 흑백을 고르고, 자동 양면이나 양면 수동으로 인쇄</li><li>모든 페이지, 현재 페이지, 홀수·짝수 장, 직접 입력(예: 1-5, 8) 중 골라 인쇄</li><li>다 만들어지기 전에도 인쇄하거나 PDF로 저장</li></ul>
@@ -391,9 +522,18 @@
 
     <div class="feature">
       <div class="text">
+        <h3>인쇄 창의 한글·漢字와 인쇄 날짜</h3>
+        <p>인쇄 창 위 줄에서 표기와 날짜를 바로 바꿉니다.</p>
+        <ul><li><b>[한글 | 漢字]</b>: 창을 닫지 않고 그 자리에서 한글 족보·한자 족보로 바꿈</li><li><b>인쇄 날짜 넣기</b>: 끄면 장 머리의 날짜를 빼고 인쇄</li><li><b>[PDF 저장]</b> 뒤 <b>[저장한 파일 보기]</b>로 바로 엶</li></ul>
+      </div>
+      <div class="pic"><img src="/img/print-top.jpg" alt="가계도 인쇄 창 위 줄 — 한글·漢字 전환, 세대, 배율, 인쇄 날짜 넣기" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
         <h3>엑셀·GEDCOM 주고받기</h3>
         <p>세대별 열에 이름을 적는 익숙한 엑셀 양식으로 족보를 작성하고 불러옵니다.</p>
-        <ul><li>작성 예시와 안내가 든 엑셀 양식에 적어 불러옴</li><li>엑셀에서 고친 내용을 기존 족보에 반영, 반영 전에 자동 백업</li><li>Gramps·MyHeritage·Ancestry 같은 프로그램과 GEDCOM 파일로 주고받음</li><li><b>[미리보기]</b>로 확인한 뒤 <b>[새 족보로 저장]</b>이나 <b>[기존 족보에 반영]</b>을 누름</li></ul>
+        <ul><li>작성 예시와 안내가 든 엑셀 양식에 적어 불러옴</li><li>엑셀에서 고친 내용을 기존 족보에 반영, 반영 전에 자동 백업</li><li>Gramps·MyHeritage·Ancestry 같은 프로그램과 GEDCOM 파일로 주고받음</li><li>CSV 파일도 불러옴</li><li><b>[미리보기]</b>로 확인한 뒤 <b>[새 족보로 저장]</b>이나 <b>[기존 족보에 반영]</b>을 누름</li></ul>
       </div>
       <div class="pic"><img src="/img/excel.jpg" alt="엑셀로 내보낸 가계도 양식" loading="lazy"></div>
     </div>
@@ -402,7 +542,7 @@
       <div class="text">
         <h3>한글로 쓰고 한자로 고르기</h3>
         <p>한글명을 입력하면 글자마다 한자 후보를 뜻과 함께 보여 줍니다(天 하늘 천).</p>
-        <ul><li>"뜻으로 찾기"에 "길"을 적으면 永(길 영) 같은 후보가 나옴</li><li>화면 전체를 한글 보기나 한자 보기로 바꿈</li><li>吕 같은 드문 한자도 빈 네모 없이 보임</li><li>기록/생애에서 글자를 골라 <b>[한자 넣기]</b>를 누르면 그 글자만 한자로 바뀜</li></ul>
+        <ul><li>"뜻으로 찾기"에 "길"을 적으면 永(길 영) 같은 후보가 나옴</li><li>화면 전체를 한글 보기나 한자 보기로 바꿈</li><li>吕 같은 드문 한자도 빈 네모 없이 보임</li><li>기록/생애에서 글자를 골라 <b>[한자 넣기]</b>를 누르면 그 글자만 한자로 바뀜</li><li>한자 창 위 글자 칸을 누르면 그 글자만 다시 고름, 드문 한자는 <b>[잘 쓰지 않는 한자 더 보기]</b>에</li></ul>
       </div>
       <div class="pic"><img src="/img/hanja.jpg" alt="한자명 고르기 화면 — 한자마다 뜻이 함께 보임" loading="lazy"></div>
     </div>
@@ -418,12 +558,48 @@
 
     <div class="feature">
       <div class="text">
+        <h3>인물 목록 보기와 쪽 넘기기</h3>
+        <p>인물 목록 위 <b>보기</b> 단추로 보이는 사람을 고릅니다.</p>
+        <ul><li><b>[전체]</b>·<b>[관계선 인물]</b>·<b>[관계선 없는 인물]</b> 중 하나를 누름</li><li>아래 <b>‹ 이전 1 2 3 다음 ›</b>으로 쪽을 넘기고, <b>한 쪽에</b> 50·100·200명을 고름</li></ul>
+      </div>
+      <div class="pic"><img src="/img/people-view.jpg" alt="인물 목록 — 보기 관계선 없는 인물, 2명, 쪽 넘기기와 한 쪽에 50명" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>세대를 붙여 찾기</h3>
+        <p>검색어 뒤에 세대를 붙이면 그 세대에서만 찾습니다.</p>
+        <ul><li>예: <b>김* 28세</b> → 28세대의 김씨만</li><li>예: <b>김?웅 2?세</b> → 20~29세대에서</li><li><b>[검색]</b>이나 Enter를 누름</li></ul>
+      </div>
+      <div class="pic"><img src="/img/search-gen.jpg" alt="인물 검색 김* 28세 — 찾은 인물 4명" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
+        <h3>족보 정보 수정과 지우기</h3>
+        <p>왼쪽 <b>선택한 족보 정보</b>의 <b>[수정]</b>을 눌러야 고칠 수 있습니다.</p>
+        <ul><li>족보명·성씨·본관·파명·권·페이지·시조·설명을 고친 뒤 <b>[기본정보 저장]</b></li><li><b>[지우기]</b>: 인물 수를 보여 주는 확인 창 뒤 지우고, 지우기 전 자동 백업</li></ul>
+      </div>
+      <div class="pic narrow"><img src="/img/book-info.jpg" alt="선택한 족보 정보 수정 — 기본정보 저장·취소·지우기" loading="lazy"></div>
+    </div>
+
+    <div class="feature">
+      <div class="text">
         <h3>가족에게는 링크 하나로</h3>
         <p><b>공유 시작</b>을 누르면 링크가 만들어집니다. 가족은 휴대폰에서 설치·가입 없이 가계도를 봅니다.</p>
         <ul><li>PC에서 고친 내용은 몇 초 뒤 링크에도 반영</li><li>PC를 꺼도 링크는 계속 열림</li><li>공유 화면의 인쇄를 막거나, 살아 계신 분의 생년월일을 숨길 수 있음</li><li>관리자 이름·연락처·이메일을 공유 화면에 보일 수 있음</li></ul>
       </div>
       <div class="pic phone"><img src="/img/share-mobile.jpg" alt="휴대폰에서 연 공유 링크" loading="lazy"></div>
     </div>
+    <div class="feature">
+      <div class="text">
+        <h3>새 버전 자동 업데이트</h3>
+        <p>프로그램을 열 때 새 버전이 있으면 업데이트 창이 뜹니다.</p>
+        <ul><li><b>[지금 업데이트]</b>를 누르면 ① 다운로드 ② 설치가 진행되고, 끝나면 새 버전으로 다시 열림</li><li><b>[나중에]</b>를 누르면 다음에 다시 물음</li><li>족보 자료는 그대로 남음</li></ul>
+      </div>
+      <div class="pic narrow"><img src="/img/update.jpg" alt="우리의 족보 업데이트 창 — 다운로드 67%, 설치 대기" loading="lazy"></div>
+    </div>
+
   </div>
 </section>
 

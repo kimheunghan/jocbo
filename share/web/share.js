@@ -170,6 +170,9 @@
     if (window.shareFirstVisit && !window.shareOwnerPrefs) for (const name of Object.keys(treeOptions)) treeOptions[name] = true;
     const header = document.querySelector('header > div');
     if (header) header.insertAdjacentHTML('beforeend', '<span class="share-badge">가족 공유 · 보기 전용</span>');
+    // 휴대폰에서는 검색 안내를 짧게 한 줄로 바꿔 보입니다(share.css). 컴퓨터 화면은 그대로(2026-12-26 사장님: 모바일에서 김* / 웅으로 끊기고 김).
+    const hint = document.querySelector('.search-hint');
+    if (hint) hint.insertAdjacentHTML('afterend', '<span class="search-hint-short">(? 한 글자 · * 여러 글자)</span>');
     // 맨 아래에 이 가계도를 만든 프로그램을 한 줄로 알립니다. 족보 화면을 가리지 않도록
     // 기존 맺음말 줄에만 붙입니다.
     const footer = document.querySelector('body > footer');
