@@ -69,7 +69,7 @@ def link(row):
 def snapshot(book):
     """What the family sees: the book without the scans of its pages."""
     # book_key only ties exported files back to this book on this PC; the site has no use for it.
-    book = {key: value for key, value in book.items() if key not in ('scans', 'user_id', 'book_key')}
+    book = {key: value for key, value in book.items() if key not in ('scans', 'user_id', 'book_key', 'spouse_out')}
     book['files'] = [dict(f) for f in book['files']]
     book['relations'] = [dict(r) for r in book['relations']]
     # 족보책에서 바꾼 글자 모양은 공유 화면이 쓰지 않으므로 보내지 않습니다.

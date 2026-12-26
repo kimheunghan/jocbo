@@ -53,6 +53,15 @@ files = Table('files', meta, Column('id', Integer, primary_key=True), Column('pe
 # A book shown on the share site: where it went, the key to send to it, and
 # what was last sent.
 shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'), Column('print_locked', Integer, nullable=False, server_default='0'), Column('contact_on', Integer, nullable=False, server_default='0'), Column('contact_name', String(100), nullable=False, server_default=''), Column('contact_phone', String(100), nullable=False, server_default=''), Column('contact_email', String(200), nullable=False, server_default=''), Column('view_prefs', Text, nullable=False, server_default=''), Column('living_hidden', Integer, nullable=False, server_default='0'))
+# 관계를 끊고 이은 기록(2026-12-26 사장님: 배우자에게서 뗀 사람을 브라우저가 아니라 DB에 남겨, 다른 PC·브라우저를 지운 뒤에도 같게).
+# action 'out'은 배우자 자리에서 떨어짐, 'back'은 그 표시를 거둠. 한 사람의 마지막 줄이 'out'이면 배우자에게서 떨어진 사람입니다.
+# reason: spouse_cut(배우자 관계를 끊음), spouse_join(배우자로 다시 이음), parent_cut(부모 관계를 끊음),
+# undo(옮기기 되돌림), migrate(전에 브라우저에 적어 둔 표시), import(불러온 파일). 사람을 지우면 그 사람의 기록도 지워집니다.
+relation_log = Table('relation_log', meta, Column('id', Integer, primary_key=True),
+                     Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True),
+                     Column('person_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False, index=True),
+                     Column('other_id', Integer, nullable=True), Column('action', String(10), nullable=False),
+                     Column('reason', String(20), nullable=False, server_default=''), Column('at', Integer, nullable=False))
 # 지운 족보: 그 족보의 백업을 주인이 계속 볼 수 있게 하고, 새 족보가 같은 번호를
 # 다시 받지 않게 합니다(번호가 같으면 지운 족보의 백업을 물려받습니다).
 deleted_books = Table('deleted_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('deleted_at', Integer, nullable=False))
@@ -411,6 +420,18 @@ def rows_of(result):
     keys = list(result.keys())
     return [dict(zip(keys, row)) for row in result.fetchall()]
 
+def spouse_out_ids(c, bid):
+    """배우자 자리에서 떨어진 사람: relation_log에서 그 사람의 마지막 줄이 'out'인 사람."""
+    last = {}
+    for person_id, action in c.execute(select(relation_log.c.person_id, relation_log.c.action)
+                                       .where(relation_log.c.book_id == bid).order_by(relation_log.c.id)):
+        last[person_id] = action
+    return sorted(pid for pid, action in last.items() if action == 'out')
+
+def log_relation(c, book_id, person_id, action, reason, other_id=None):
+    c.execute(relation_log.insert().values(book_id=book_id, person_id=person_id, other_id=other_id,
+                                           action=action, reason=reason, at=int(time.time())))
+
 def book_detail(c, bid, uid):
     """The book with everyone in it, as the page and the share site show it."""
     book = dict(own_book(c, bid, uid))
@@ -422,6 +443,7 @@ def book_detail(c, bid, uid):
     # v: 파일마다 다른 표시. 지운 파일의 번호를 새 파일이 다시 받아도 사진 주소가 달라져, 브라우저가 예전 사진을 쓰지 않습니다.
     book['files'] = rows_of(c.execute(select(files.c.id, files.c.person_id, files.c.name, files.c.main, func.substr(files.c.storage_key, 1, 8).label('v')).where(files.c.person_id.in_(ids))))
     book['scans'] = rows_of(c.execute(select(scans.c.id, scans.c.name).where(scans.c.book_id == bid).order_by(scans.c.id)))
+    book['spouse_out'] = spouse_out_ids(c, bid)
     # Legacy records may still have the default generation (1).  Derive the
     # displayed generation from parent-child relationships so every view is
     # consistent even before the record is edited again.
@@ -545,6 +567,7 @@ def erase_book_rows(bid, uid, title):
             keys = [r[0] for r in cur.execute(f'SELECT storage_key FROM files WHERE person_id IN ({people})', (bid,)).fetchall()]
             keys += [r[0] for r in cur.execute('SELECT storage_key FROM scans WHERE book_id = ?', (bid,)).fetchall()]
             cur.execute(f'DELETE FROM relations WHERE source_id IN ({people}) OR target_id IN ({people})', (bid, bid))
+            cur.execute('DELETE FROM relation_log WHERE book_id = ?', (bid,))
             cur.execute(f'DELETE FROM files WHERE person_id IN ({people})', (bid,))
             cur.execute('DELETE FROM scans WHERE book_id = ?', (bid,))
             cur.execute('DELETE FROM shares WHERE book_id = ?', (bid,))
@@ -711,6 +734,8 @@ class ImportPerson(Person):
     book_style: str = Field(default='', max_length=BOOK_STYLE_MAX)
     # 가계도에서 바꾼 형제 순서. 0은 바꾸지 않음.
     sibling_order: int = Field(default=0, ge=0, le=exchange.MAX_PEOPLE)
+    # 배우자 자리에서 떨어진 사람(백업·내보낸 파일에 적힌 표시).
+    spouse_out: bool = False
 
     @model_validator(mode='after')
     def style(self):
@@ -811,6 +836,11 @@ def merge_into_book(bid: int, data: ImportFamily, uid=Depends(auth)):
             else:
                 values = {field: person[field] for field in [*PERSON_COLUMNS, 'book_style', 'sibling_order']}
                 ids[person['key']] = c.execute(persons.insert().values(book_id=bid, **values)).inserted_primary_key[0]
+        # 파일에 "배우자에게서 떨어진 사람"으로 적힌 사람은 기록에 남깁니다(이미 그런 사람은 그대로).
+        out = set(spouse_out_ids(c, bid))
+        for person in people:
+            if person.get('spouse_out') and ids[person['key']] not in out:
+                log_relation(c, bid, ids[person['key']], 'out', 'import')
         # The links are found through the book, not by lists of ids: SQLite takes
         # at most 32,766 values in one statement, and a file of 23,519 people
         # reflected into its book was refused.
@@ -862,6 +892,8 @@ def import_book(data: ImportFamily, uid=Depends(auth)):
         for person in people:
             ids[person['key']] = c.execute(persons.insert().values(
                 book_id=bid, **{field: person[field] for field in [*PERSON_COLUMNS, 'book_style', 'sibling_order']})).inserted_primary_key[0]
+            if person.get('spouse_out'):
+                log_relation(c, bid, ids[person['key']], 'out', 'import')
         for a, b, order in spouses:
             x, y = sorted((ids[a], ids[b]))
             c.execute(relations.insert().values(source_id=x, target_id=y, kind='spouse', marriage_order=order))
@@ -1040,7 +1072,28 @@ def add_relation(data: Relation, uid=Depends(auth)):
             rid = c.execute(relations.insert().values(**data.model_dump())).inserted_primary_key[0]
         except IntegrityError:
             raise HTTPException(409, '이미 등록된 관계입니다.')
+        # 배우자로 다시 이으면 "배우자에게서 떨어진 사람" 표시를 거둡니다(어느 창에서 이었든 같게).
+        if data.kind == 'spouse':
+            out = set(spouse_out_ids(c, a['book_id']))
+            for one, other in ((a['id'], b['id']), (b['id'], a['id'])):
+                if one in out:
+                    log_relation(c, a['book_id'], one, 'back', 'spouse_join', other)
     return {'id': rid}
+
+class SpouseOut(Input):
+    on: bool
+    reason: Literal['spouse_cut', 'spouse_join', 'parent_cut', 'undo', 'migrate'] = 'spouse_cut'
+    other_id: int | None = None
+
+@app.post('/api/persons/{pid}/spouse-out')
+def mark_spouse_out(pid: int, data: SpouseOut, uid=Depends(auth)):
+    """배우자 자리에서 떨어진 사람 표시를 켜고 끕니다. 지금과 같으면 기록을 더하지 않습니다."""
+    with engine.begin() as c:
+        person = own_person(c, pid, uid)
+        out = pid in spouse_out_ids(c, person['book_id'])
+        if out != data.on:
+            log_relation(c, person['book_id'], pid, 'out' if data.on else 'back', data.reason, data.other_id)
+        return {'spouse_out': spouse_out_ids(c, person['book_id'])}
 
 class RelationDetail(Input):
     # 배우자 관계: 혼인 순서(1 본처, 2 이후 후처, 0 등록 순서). 부모-자녀 관계: 입양 여부.

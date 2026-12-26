@@ -981,6 +981,7 @@ async function fetchBook(){setBookInfoEditing(false);const bid=$('#bookSelect').
  if(!same)await leaveEdits(true);
  const kept=same?unsavedStyles():[],turned=same?siblingHomes():[];
  book=bid?await api('/books/'+bid):null;keepSavedStyles();
+ if(book)await moveOldSpouseOut().catch(()=>{});
  for(const person of book?.persons||[]){const one=kept.find(([id])=>id===person.id);if(one){person.book_style=one[1];styleDirty.add(person.id);}}
  for(const {home,orders} of turned)for(const person of book?.persons||[])if(person.id in orders){home.set(person.id,person.sibling_order||0);person.sibling_order=orders[person.id];}
  if(book){normalizeBookGenerations();warmSearch();rareFontsFor(bookText(book));}$('#bookTitle').textContent=book?headScriptText(book.title):'족보 없음';$('#relationsPanel').hidden=!book;$('#print').disabled=!book;$('#printTree').disabled=!book;$('#newPerson').disabled=!book;$('#bookInfoForm').hidden=!book;if(book){for(const name of ['volume','page','page_breaks','description'])$('#bookInfoForm').elements[name].value=book[name]||'';paintBookFields();}paintReadings();paintBookFacts();render();renderRelations();Promise.allSettled([paintShare(),paintPlan()]).then(()=>$('#workspace').classList.remove('side-wait'));}
@@ -5346,7 +5347,7 @@ async function placeSpouse(at){
  try{
   if(shiftBy)await regen(shiftBy);
   for(const r of kidLinks)await api('/relations/'+r.id,'DELETE');
-  made=(await api('/relations','POST',{source_id:mate.id,target_id:me.id,kind:'spouse'})).id;markSpouseOut(me.id,false);
+  made=(await api('/relations','POST',{source_id:mate.id,target_id:me.id,kind:'spouse'})).id;await markSpouseOut(me.id,false,'spouse_join',mate.id);
   // 본처면 새 사람이 1, 있던 배우자는 한 자리씩 뒤로. 후처면 있던 배우자 다음.
   if(at==='first'||at==='later')await placeNewSpouse(mate.id,made,at);
  }catch(error){
@@ -5366,7 +5367,7 @@ async function placeSpouse(at){
  const took=book.relations.filter(r=>r.kind==='parent'&&!before.has(r.id)).map(r=>r.id);
  moveUndo.push({book:book.id,name:pickName(me),note:kids.length?`자녀 ${kids.map(pickName).join('·')}와의 관계는 끊어집니다.`:'',run:async()=>{
   for(const id of took)await api('/relations/'+id,'DELETE').catch(()=>{});
-  await api('/relations/'+made,'DELETE');markSpouseOut(me.id,true);
+  await api('/relations/'+made,'DELETE');await markSpouseOut(me.id,true,'undo',mate.id);
   for(const [id,order] of was)await api('/relations/'+id,'PUT',{marriage_order:order});
   if(shiftBy)await regen(0);
   for(const r of kidLinks)await relinkParent(r).catch(()=>{});
@@ -6283,16 +6284,30 @@ function parentLinksText(links){
  return links.map(x=>name(x.source_id)).join('·')+' → '+name(links[0].target_id);
 }
 // 배우자 자리에서 떨어진 사람(혼인으로 들어온 쪽)을 기억합니다. 그 사람은 오른쪽(배우자) [+]로만 다시 잇습니다(2026-12-24 사장님).
-function spouseOutKey(){return 'jocbo.spouseOut.'+(book?book.id:'');}
-function spouseOut(){try{return new Set(JSON.parse(localStorage.getItem(spouseOutKey())||'[]'));}catch{return new Set();}}
-function markSpouseOut(id,on){const ids=spouseOut();if(on)ids.add(id);else ids.delete(id);try{localStorage.setItem(spouseOutKey(),JSON.stringify([...ids]));}catch{}}
+// 표시는 족보 DB의 관계 기록(relation_log)에 남깁니다. 다른 PC, 브라우저를 지운 뒤에도 같게 보입니다(2026-12-26 사장님).
+function spouseOut(){return new Set(book?.spouse_out||[]);}
+async function markSpouseOut(id,on,reason,other){
+ if(!book||spouseOut().has(id)===on)return;
+ const r=await api('/persons/'+id+'/spouse-out','POST',{on,reason,other_id:other??null});
+ book.spouse_out=r.spouse_out;
+}
+// 전에 이 브라우저에만 적어 두던 표시는 처음 열 때 한 번 DB 기록으로 옮기고 지웁니다. 지금 배우자가 있는 사람은 옮기지 않습니다.
+async function moveOldSpouseOut(){
+ const key='jocbo.spouseOut.'+book.id;let ids=[];
+ try{ids=JSON.parse(localStorage.getItem(key)||'[]');}catch{}
+ if(!Array.isArray(ids)||!ids.length){try{localStorage.removeItem(key);}catch{}return;}
+ const here=new Set(book.persons.map(p=>p.id)),married=new Set(book.relations.filter(r=>r.kind==='spouse').flatMap(r=>[r.source_id,r.target_id]));
+ for(const id of ids)if(here.has(id)&&!married.has(id))await markSpouseOut(id,true,'migrate');
+ try{localStorage.removeItem(key);}catch{}
+}
 async function deleteRelationLinks(links){
  for(const x of links){
   await api('/relations/'+x.id,'DELETE');
-  if(x.kind==='parent'){markSpouseOut(x.target_id,false);continue;}
+  if(x.kind==='parent'){await markSpouseOut(x.target_id,false,'parent_cut',x.source_id);continue;}
   const a=book.persons.find(p=>p.id===x.source_id),b=book.persons.find(p=>p.id===x.target_id);if(!a||!b)continue;
   const aIn=!parentsOfPerson(a.id).length,bIn=!parentsOfPerson(b.id).length;
-  markSpouseOut((aIn&&!bIn)?a.id:(bIn&&!aIn)?b.id:(a.gender==='여'&&b.gender!=='여'?a.id:b.id),true);
+  const out=(aIn&&!bIn)?a:(bIn&&!aIn)?b:(a.gender==='여'&&b.gender!=='여'?a:b);
+  await markSpouseOut(out.id,true,'spouse_cut',out===a?b.id:a.id);
  }
 }
 // × 는 묻지 않고 그 칸에 줄만 긋고, 아래 [저장]을 누를 때 관계를 끊습니다. [취소]면 그대로입니다(2026-12-24 사장님).
@@ -7353,7 +7368,9 @@ function loosePeople(){
   const alone=!(mates.get(p.id)||[]).length&&!(children.get(p.id)||[]).length;
   // 혼자 떨어진 "○씨" 부인은 남편과 이어야 하므로 배우자 잇기를 권합니다.
   const wife=alone&&p.gender!=='남'&&/[씨氏]$/.test(p.korean_name||'');
-  list.push({person:p,why:alone?'관계 없음':'부모 없음',kind:wife?'spouse':'parent'});
+  // 배우자에게서 뗀 사람(DB 기록)은 가계도와 같게 배우자 잇기를 권합니다(2026-12-26 사장님).
+  const mateOut=!(mates.get(p.id)||[]).length&&spouseOut().has(p.id);
+  list.push({person:p,why:alone?'관계 없음':'부모 없음',kind:wife||mateOut?'spouse':'parent'});
  }
  // 불러올 때 뺀 관계가 기록 칸에 남은 사람.
  for(const p of persons){

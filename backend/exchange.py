@@ -377,7 +377,7 @@ def blank_person(key):
     #   반영할 때 있는 칸이 비어 있으면 지우고, 없는 칸은 건드리지 않습니다.
     return {'key': key, 'id': None, 'korean_name': '', 'hanja_name': '', 'bon_gwan': '', 'generation': None,
             'gender': '미상', 'birth_date': '', 'death_date': '', 'note': '', 'birth_cal': '', 'death_cal': '',
-            'present': None, 'book_style': '', 'sibling_order': 0}
+            'present': None, 'book_style': '', 'sibling_order': 0, 'spouse_out': False}
 
 
 def sibling_number(value):
@@ -1333,6 +1333,9 @@ def tree_xlsx(book):
     turns = [f"{p['id']}:{p['sibling_order']}" for p in book['persons'] if p.get('sibling_order')]
     for at in range(0, len(turns), 1000):
         program.append([ORDER_WORD, (' '.join(turns[at:at + 1000]), 'text')])
+    outs = [str(pid) for pid in book.get('spouse_out') or [] if pid in by_id]
+    for at in range(0, len(outs), 1000):
+        program.append([SPOUSE_OUT_WORD, (' '.join(outs[at:at + 1000]), 'text')])
     program += [[], [EXTRA_HEAD, '번호', '이름', '번호', '이름']]
     adopted_links = {(r['source_id'], r['target_id']) for r in book['relations'] if r['kind'] == 'parent' and r.get('adopted')}
     for kind, a, b in sorted(actual - implied):
@@ -1502,6 +1505,8 @@ BOOK_WORDS = [('title', '족보명'), ('clan_name', '성씨/가문'), ('bon_gwan
 # The key that ties a file to the book it came from (see main.export_book).
 KEY_WORD = '족보 번호 (고치지 마십시오)'
 ORDER_WORD = '형제 순서'
+# 배우자 자리에서 떨어진 사람(인물 번호). 다시 불러와도 가계도 오른쪽 [+]로만 잇게 합니다(2026-12-26 사장님).
+SPOUSE_OUT_WORD = '배우자에게서 떨어진 사람'
 
 
 def book_info(rows):
@@ -1650,6 +1655,15 @@ def sibling_turns(rows):
         if len(row) > 1 and _cell_text(row[0]) == ORDER_WORD:
             turns.update((int(a), sibling_number(b)) for a, b in re.findall(r'([0-9]+):([0-9]+)', _cell_text(row[1])))
     return turns
+
+
+def spouse_out_numbers(rows):
+    """숨김 시트에 적힌 배우자에게서 떨어진 사람의 인물 번호."""
+    found = set()
+    for row in rows or []:
+        if len(row) > 1 and _cell_text(row[0]) == SPOUSE_OUT_WORD:
+            found.update(int(n) for n in re.findall(r'[0-9]+', _cell_text(row[1])))
+    return found
 
 
 def tree_family(rows, extra=()):
@@ -1997,6 +2011,7 @@ def _ged_value(lines, level, tag, value, xref=None):
 def gedcom(book, version='2026'):
     people = book['persons']
     by_id = {p['id']: p for p in people}
+    spouse_out = set(book.get('spouse_out') or [])
     xref = {p['id']: f'@I{n}@' for n, p in enumerate(people, start=1)}
     parents_of, spouse_pairs = defaultdict(list), []
     # 사람마다의 혼인(순서는 in_marriage_order)과 입양된 부모-자녀.
@@ -2120,6 +2135,9 @@ def gedcom(book, version='2026'):
         # 가계도에서 바꾼 형제 순서. 다른 프로그램은 아래 CHIL을 적은 차례로 읽습니다.
         if p.get('sibling_order'):
             add(1, '_SIBORDER', str(p['sibling_order']))
+        # 배우자 자리에서 떨어진 사람. 이 프로그램만 읽습니다.
+        if p['id'] in spouse_out:
+            add(1, '_SPOUSEOUT', '1')
         for ref, is_adopted in famc[p['id']]:
             add(1, 'FAMC', ref)
             if is_adopted:
@@ -2417,6 +2435,7 @@ def gedcom_family(data):
         if style:
             person['book_style'] = note_text(style).strip()
         person['sibling_order'] = sibling_number(_custom(node, '_SIBORDER'))
+        person['spouse_out'] = _custom(node, '_SPOUSEOUT').strip() == '1'
         for ref in _subs(node, 'REFN'):
             kind = _sub(ref, 'TYPE')
             if kind and kind['value'].strip().lower() == 'jocbo':
@@ -2719,8 +2738,10 @@ def read_family(name, data):
             family['book'] = tidy_book(info)
         family['book_key'] = key
         turns = sibling_turns(program)
+        outs = spouse_out_numbers(program)
         for person in family['people']:
             person['sibling_order'] = turns.get(person['id'], 0)
+            person['spouse_out'] = person['id'] in outs
     elif lower.endswith('.csv'):
         family = tree_family(read_csv(data))
         family['format'] = 'csv'
