@@ -4338,7 +4338,9 @@ function bindHBar(scroll){
  const paint=()=>{
   if(!scroll.isConnected)return;
   const r=scroll.getBoundingClientRect(),wide=scroll.scrollWidth>scroll.clientWidth+1;
-  const show=wide&&r.bottom>innerHeight&&r.top<innerHeight-40;
+  // 가계도에만 띄웁니다: 족보책은 좌우로 옮길 일이 거의 없고(2026-12-26 사장님), 인쇄용 창(?printing)에
+  // 뜨면 종이에 찍혀 장이 줄어들었습니다.
+  const show=!BOOK_ALL_IN_PAGE&&view==='tree'&&wide&&r.bottom>innerHeight&&r.top<innerHeight-40;
   hbar.hidden=!show;
   if(!show)return;
   hbar.style.width=scroll.clientWidth+'px';
@@ -4353,7 +4355,7 @@ function bindHBar(scroll){
  const sizer=scroll.querySelector('.zoom-sizer');if(sizer)hbarWatch.observe(sizer);
  paint();
 }
-addEventListener('scroll',()=>{const s=$('.zoom-scroll');const h=s?.parentElement.querySelector(':scope > .zoom-hbar');if(h){const r=s.getBoundingClientRect(),show=s.scrollWidth>s.clientWidth+1&&r.bottom>innerHeight&&r.top<innerHeight-40;if(h.hidden===show){h.hidden=!show;if(show){h.style.width=s.clientWidth+'px';h.firstElementChild.style.width=s.scrollWidth+'px';h.scrollLeft=s.scrollLeft;}}}},{passive:true});
+addEventListener('scroll',()=>{const s=$('.zoom-scroll');const h=s?.parentElement.querySelector(':scope > .zoom-hbar');if(h){const r=s.getBoundingClientRect(),show=!BOOK_ALL_IN_PAGE&&view==='tree'&&s.scrollWidth>s.clientWidth+1&&r.bottom>innerHeight&&r.top<innerHeight-40;if(h.hidden===show){h.hidden=!show;if(show){h.style.width=s.clientWidth+'px';h.firstElementChild.style.width=s.scrollWidth+'px';h.scrollLeft=s.scrollLeft;}}}},{passive:true});
 addEventListener('resize',()=>{const s=$('.zoom-scroll');if(s)bindHBar(s);});
 function bindZoom(key){
  const scroll=$('.zoom-scroll'),sizer=$('.zoom-sizer'),body=$('.zoom-body');
@@ -8050,7 +8052,7 @@ async function startPrint(target,pass=null){
   if(s.stage==='error'){printBusy(false);printStatus(s.error,'error');printJob=null;return;}
   if(s.stage==='done'){
    printBusy(false);printJob=null;
-   if(target==='pdf'){printStatus(`저장했습니다 · ${s.file}`,'done');$('#printShow').hidden=false;$('#printShow').onclick=()=>api(`/print/${job.id}/show`,'POST').catch(()=>{});}
+   if(target==='pdf'){printStatus(`저장했습니다 · ${s.file}`,'done');hint('PDF 저장 완료 · '+String(s.file).split(/[\\/]/).pop());$('#printShow').hidden=false;$('#printShow').scrollIntoView({block:'nearest'});$('#printShow').onclick=()=>api(`/print/${job.id}/show`,'POST').catch(err=>printStatus(err.message,'error'));}
    else printStatus(`프린터로 보냈습니다 · ${s.total}페이지${copies>1?` × ${copies}부`:''}`,'done');
    if(target==='printer'&&pass?.next){
     const go=await ask('앞면 인쇄 완료 · 나온 종이를 순서 그대로 뒤집어 용지함에 넣은 뒤 [확인]','확인',true);
@@ -8523,7 +8525,9 @@ async function treePrintPart(sheets,people,ranged,onMore,enough){
  // goes on a sheet lying the same way as the sheets after it (a standing one
  // made them print shrunk into its top corner), turned where it runs across it.
  const paper=sheet,turned=(paper.height>paper.width)===(W>H);
- const best={paper,turned,scale:turned?Math.min(paper.width/H,paper.height/W,1):Math.min(paper.width/W,paper.height/H,1)};
+ // 전체 그림 장도 갈래 장처럼 종이에 맞게 키웁니다(최대 2배): 1배에서 멈춰 작은 족보는 종이 한쪽에 작게 찍혔습니다.
+ const grow=TREE_PART_LARGEST*(printPaper('tree')==='A3'?Math.SQRT2:1);
+ const best={paper,turned,scale:turned?Math.min(paper.width/H,paper.height/W,grow):Math.min(paper.width/W,paper.height/H,grow)};
  // A tree too large for one sheet to show anything — 5,181 people came out a
  // hairline down its edge — has no whole-tree sheet; the branch sheets follow.
  // 세대 구간을 적었으면 전체를 줄인 장은 두지 않습니다: 한 장에 들어가는 구간이면 같은 장이 두 번 나옵니다.

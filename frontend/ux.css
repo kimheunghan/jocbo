@@ -2993,11 +2993,23 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
     padding: 10mm;
     overflow: hidden;
     break-after: page;
+    /* 그림은 머리 줄 아래 남은 자리의 가운데에(2026-12-26 사장님: 왼쪽 위에 붙어 오른쪽·아래 여백만 넓었음).
+       종이보다 큰 그림(고정 배율)은 가운데로 못 오므로 전처럼 왼쪽 위에서 시작합니다. */
+    display: flex;
+    flex-direction: column;
   }
+
+  .tree-page > .tree-print-head { flex: none; }
+  .tree-page > .tree-tile,
+  .tree-page > .tree-turned { flex: none; margin: auto; }
 
   /* The whole tree turned a quarter clockwise to fill the sheet. */
   .tree-turned {
     position: relative;
+    /* 돌리기 전 그림의 폭이 종이 밖으로 넘쳐, PDF를 만들 때 브라우저가 모든 장을 줄여 왼쪽에
+       붙였습니다(2026-12-26: 머리줄이 종이 폭의 65%). 이 칸 안에서 잘라 넘치지 않게 합니다. */
+    overflow: hidden;
+    contain: strict;
   }
 
   .tree-turned-inner {
@@ -4867,6 +4879,9 @@ body.print-preview .book-making-bar {
   background: var(--paper-raised, #fdfaf3); border: 1px solid var(--line, #e4dccb); border-radius: 0 0 8px 8px; box-shadow: 0 -2px 8px #0000001a; }
 .zoom-hbar[hidden] { display: none; }
 .zoom-hbar > div { height: 1px; }
+/* 종이에는 찍지 않습니다: 인쇄용 창에서 이 막대(창 폭)가 종이보다 넓게 함께 찍혀, 브라우저가 장 전체를
+   90%로 줄이고 왼쪽에 붙였습니다(2026-12-26 손님 메일: 19일보다 가로·세로 약 1cm 줄어듦). */
+@media print { .zoom-hbar { display: none !important; } }
 
 /* 대표 사진 표시(2026-12-25): 사진이 둘 이상일 때 대표인 줄에 붙습니다. */
 #fileList .file-row .file-main { flex: none; width: 28px; min-width: 28px; height: 28px; padding: 0; margin: 0; border: 0; border-radius: 6px;

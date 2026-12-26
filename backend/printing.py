@@ -494,5 +494,10 @@ def start(**kw):
 
 
 def reveal(path):
-    if os.name == 'nt' and path and Path(path).exists():
-        subprocess.Popen(['explorer', '/select,', str(path)])
+    """[저장한 파일 보기]: 저장한 PDF를 PC의 PDF 프로그램으로 엽니다.
+
+    전에는 탐색기에서 파일을 골라 보이게 했는데, 탐색기 창이 앱 창 뒤에 떠 눌러도 열리지 않는 것처럼
+    보였습니다(2026-12-26 사장님)."""
+    if os.name != 'nt' or not path or not Path(path).exists():
+        raise FileNotFoundError('저장한 파일이 없습니다. 옮겼거나 지웠는지 확인하십시오.')
+    os.startfile(str(path))

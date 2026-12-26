@@ -1467,8 +1467,14 @@ def print_cancel(job_id: str, request: Request, uid=Depends(auth)):
 def print_show(job_id: str, request: Request, uid=Depends(auth)):
     printing = printing_here(request)
     job = printing.JOBS.get(job_id)
-    if job and job.file:
+    if not job or not job.file:
+        raise HTTPException(404, '저장한 파일이 없습니다. 다시 [PDF 저장]을 누르십시오.')
+    try:
         printing.reveal(job.file)
+    except FileNotFoundError as error:
+        raise HTTPException(404, str(error))
+    except OSError:
+        raise HTTPException(500, 'PDF를 열 프로그램이 없습니다. 파일 위치: ' + job.file)
     return {'ok': True}
 
 class FreshStatic(StaticFiles):
