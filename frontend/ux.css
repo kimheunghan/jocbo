@@ -4729,6 +4729,8 @@ body.print-preview .book-making-bar {
 .person-family .family-row { display: flex; align-items: flex-start; gap: 10px; padding: 4px 0; }
 .person-family .family-label { flex: none; width: 44px; padding-top: 5px; color: #1b2233; font-size: 14px; font-weight: 600; }
 .person-family .family-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+/* 배우자가 둘 이상일 때 자녀 줄 앞의 "본처 ○○○·후처 ○○○·어머니 미상"(2026-12-26 사장님). */
+.person-family .family-of { align-self: center; padding: 0 2px; color: #1b2233; font-size: 12.5px; font-weight: 600; }
 .person-family .family-chip { display: inline-flex; align-items: stretch; border: 1px solid #b9a982; border-radius: 8px; background: #fff; overflow: hidden; box-shadow: 0 1px 2px rgba(60,40,10,.12); }
 .person-family .family-name { min-height: 0; padding: 5px 10px; border: 0; border-radius: 0; background: none; color: var(--ink); font-size: 12.5px; font-weight: 600; }
 .person-family .family-name small { margin-left: 4px; color: var(--ink-soft); font-size: 11.5px; font-weight: 500; }

@@ -43,7 +43,7 @@ meta = MetaData()
 FREE_PERSONS = 20
 users = Table('users', meta, Column('id', Integer, primary_key=True), Column('email', String(255), nullable=False, unique=True), Column('password_hash', String(255), nullable=False), Column('plan', String(10), nullable=False, server_default='free'), Column('license_key', String(100), nullable=False, server_default=''), Column('license_instance', String(100), nullable=False, server_default=''))
 sessions = Table('sessions', meta, Column('token_hash', String(64), primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('expires', Integer, nullable=False))
-books = Table('family_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('clan_name', String(200), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('branch_name', String(200), nullable=False, server_default=''), Column('volume', String(50), nullable=False, server_default=''), Column('founder', String(200), nullable=False, server_default=''), Column('page', String(50), nullable=False, server_default=''), Column('lineage', String(200), nullable=False, server_default=''), Column('page_breaks', String(200), nullable=False, server_default=''), Column('description', Text, nullable=False), Column('book_key', String(32), nullable=False, server_default=''))
+books = Table('family_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('clan_name', String(200), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('branch_name', String(200), nullable=False, server_default=''), Column('volume', String(50), nullable=False, server_default=''), Column('founder', String(200), nullable=False, server_default=''), Column('page', String(50), nullable=False, server_default=''), Column('lineage', String(200), nullable=False, server_default=''), Column('page_breaks', String(200), nullable=False, server_default=''), Column('description', Text, nullable=False), Column('book_key', String(32), nullable=False, server_default=''), Column('parents_filled', Integer, nullable=False, server_default='0'))
 persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), Column('birth_cal', String(10), nullable=False, server_default=''), Column('death_cal', String(10), nullable=False, server_default=''), CheckConstraint('generation > 0'), Column('book_style', Text, nullable=False, server_default=''), Column('sibling_order', Integer, nullable=False, server_default='0'))
 relations = Table('relations', meta, Column('id', Integer, primary_key=True), Column('source_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('target_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('kind', String(20), nullable=False), Column('marriage_order', Integer, nullable=False, server_default='0'), Column('adopted', Integer, nullable=False, server_default='0'), UniqueConstraint('source_id', 'target_id', 'kind'), CheckConstraint('source_id <> target_id'), CheckConstraint("kind IN ('parent', 'spouse')"))
 scans = Table('scans', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
@@ -54,7 +54,8 @@ files = Table('files', meta, Column('id', Integer, primary_key=True), Column('pe
 # what was last sent.
 shares = Table('shares', meta, Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), primary_key=True), Column('server', String(255), nullable=False), Column('share_id', String(40), nullable=False), Column('token', String(128), nullable=False), Column('synced', String(64), nullable=False, server_default=''), Column('error', Text, nullable=False, server_default=''), Column('synced_at', Integer, nullable=False, server_default='0'), Column('print_locked', Integer, nullable=False, server_default='0'), Column('contact_on', Integer, nullable=False, server_default='0'), Column('contact_name', String(100), nullable=False, server_default=''), Column('contact_phone', String(100), nullable=False, server_default=''), Column('contact_email', String(200), nullable=False, server_default=''), Column('view_prefs', Text, nullable=False, server_default=''), Column('living_hidden', Integer, nullable=False, server_default='0'))
 # 관계를 끊고 이은 기록(2026-12-26 사장님: 배우자에게서 뗀 사람을 브라우저가 아니라 DB에 남겨, 다른 PC·브라우저를 지운 뒤에도 같게).
-# action 'out'은 배우자 자리에서 떨어짐, 'back'은 그 표시를 거둠. 한 사람의 마지막 줄이 'out'이면 배우자에게서 떨어진 사람입니다.
+# action 'out'은 배우자 자리에서 떨어짐, 'back'은 그 표시를 거둠. 한 사람의 마지막 'out'·'back' 줄이 'out'이면 배우자에게서 떨어진 사람입니다.
+# action 'parent_add'는 빠진 부모 줄을 넣음(person_id 자녀, other_id 넣은 부모, reason fill_parent).
 # reason: spouse_cut(배우자 관계를 끊음), spouse_join(배우자로 다시 이음), parent_cut(부모 관계를 끊음),
 # undo(옮기기 되돌림), migrate(전에 브라우저에 적어 둔 표시), import(불러온 파일). 사람을 지우면 그 사람의 기록도 지워집니다.
 relation_log = Table('relation_log', meta, Column('id', Integer, primary_key=True),
@@ -72,7 +73,9 @@ async def lifespan(app):
     additions = {
         'family_books': {'bon_gwan': 'VARCHAR(200)', 'branch_name': 'VARCHAR(200)', 'volume': 'VARCHAR(50)', 'founder': 'VARCHAR(200)',
                          'page': 'VARCHAR(50)', 'lineage': 'VARCHAR(200)', 'page_breaks': 'VARCHAR(200)',
-                         'book_key': 'VARCHAR(32)'},
+                         'book_key': 'VARCHAR(32)',
+                         # 1이면 빠진 부모 줄을 한 번 채운 족보(fill_missing_parents). 0은 처음 열 때 채움.
+                         'parents_filled': 'INTEGER'},
         # 생졸의 양력·음력(2026-12-12 손님 건의). 지금 있는 날짜는 ''(구분 안 함)으로 시작합니다.
         'persons': {'bon_gwan': 'VARCHAR(200)', 'birth_cal': 'VARCHAR(10)', 'death_cal': 'VARCHAR(10)',
                     # 족보책에서 드래그해 바꾼 글자 크기·자간·굵게(JSON, 화면이 읽고 씀). ''는 바꾼 것 없음.
@@ -397,6 +400,10 @@ def edit_book(bid: int, data: Book, uid=Depends(auth)):
 
 @app.get('/api/books/{bid}')
 def get_book(bid: int, uid=Depends(auth)):
+    # 새 판에서 처음 여는 족보(불러온 족보 포함)는 빠진 부모 줄을 한 번 채웁니다.
+    with engine.begin() as c:
+        if not own_book(c, bid, uid)['parents_filled']:
+            fill_missing_parents(c, bid)
     with engine.connect() as c:
         book = exchange.show_wives(book_detail(c, bid, uid))
     # Written out directly: FastAPI's own encoder looks at every value first, which
@@ -424,13 +431,52 @@ def spouse_out_ids(c, bid):
     """배우자 자리에서 떨어진 사람: relation_log에서 그 사람의 마지막 줄이 'out'인 사람."""
     last = {}
     for person_id, action in c.execute(select(relation_log.c.person_id, relation_log.c.action)
-                                       .where(relation_log.c.book_id == bid).order_by(relation_log.c.id)):
+                                       .where(relation_log.c.book_id == bid, relation_log.c.action.in_(('out', 'back')))
+                                       .order_by(relation_log.c.id)):
         last[person_id] = action
     return sorted(pid for pid, action in last.items() if action == 'out')
 
 def log_relation(c, book_id, person_id, action, reason, other_id=None):
     c.execute(relation_log.insert().values(book_id=book_id, person_id=person_id, other_id=other_id,
                                            action=action, reason=reason, at=int(time.time())))
+
+def fill_missing_parents(c, bid):
+    """부부가 서로 배우자 한 분뿐인데 자녀가 한쪽 부모에게만 이어져 있으면 다른 쪽 부모 줄을 DB에 넣습니다.
+
+    화면은 이런 자녀를 두 분의 자녀로 짐작해 그렸지만 DB에는 한쪽 줄만 있어, 배우자를 뗐다 붙이거나
+    내보낼 때 어긋났습니다(2026-12-26 사장님: 김상석·최삼순의 자녀 5명). 넣은 줄은 relation_log에 남깁니다.
+    배우자가 둘 이상이면 누구의 자녀인지 알 수 없어 넣지 않습니다. 넣은 수를 돌려줍니다."""
+    gen = dict(c.execute(select(persons.c.id, persons.c.generation).where(persons.c.book_id == bid)).all())
+    mates, parents, kids, adopted = {}, {}, {}, {}
+    for r in c.execute(select(relations.c.source_id, relations.c.target_id, relations.c.kind, relations.c.adopted)
+                       .where(relations.c.source_id.in_(in_book(bid)))):
+        if r.source_id not in gen or r.target_id not in gen:
+            continue
+        if r.kind == 'spouse':
+            mates.setdefault(r.source_id, set()).add(r.target_id)
+            mates.setdefault(r.target_id, set()).add(r.source_id)
+        else:
+            parents.setdefault(r.target_id, set()).add(r.source_id)
+            kids.setdefault(r.source_id, set()).add(r.target_id)
+            adopted[(r.source_id, r.target_id)] = r.adopted
+    added = 0
+    gender = dict(c.execute(select(persons.c.id, persons.c.gender).where(persons.c.book_id == bid)).all())
+    for pid, mine in kids.items():
+        if len(mates.get(pid, ())) != 1:
+            continue
+        mate = next(iter(mates[pid]))
+        # 족보는 자녀를 아버지 밑에 적습니다. 어머니에게만 이어진 자녀는 전혼 자녀일 수 있어 남편을 넣지 않습니다.
+        if len(mates.get(mate, ())) != 1 or gender[pid] != '남' or gender[mate] != '여':
+            continue
+        for child in sorted(mine):
+            if parents[child] != {pid} or gen[mate] >= gen[child]:
+                continue
+            c.execute(relations.insert().values(source_id=mate, target_id=child, kind='parent', adopted=adopted[(pid, child)]))
+            parents[child].add(mate)
+            log_relation(c, bid, child, 'parent_add', 'fill_parent', mate)
+            added += 1
+    c.execute(books.update().where(books.c.id == bid).values(parents_filled=1))
+    return added
 
 def book_detail(c, bid, uid):
     """The book with everyone in it, as the page and the share site show it."""

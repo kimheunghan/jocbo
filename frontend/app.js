@@ -6345,7 +6345,22 @@ function paintPersonFamily(id){
   if(!r)return `<span class="family-chip">${name}</span>`;
   return `<span class="family-chip${cut?' cut':''}">${name}<button type="button" class="family-cut" data-family-cut="${r.id}" aria-label="${esc(p.korean_name)} ${cut?'초기화':'관계 삭제'}" title="${cut?'초기화':'관계 삭제 · [저장] 시 반영'}">${cut?'↺':'×'}</button></span>`;};
  const row=(label,list)=>list.length?`<div class="family-row"><span class="family-label">${label}</span><div class="family-chips">${list.map(chip).join('')}</div></div>`:'';
- const rows=row('부모',parents)+row('배우자',spouses)+row('자녀',children);
+ // 배우자가 둘 이상이면 자녀를 어머니(아버지)별로 나눠 보입니다: 본처 ○○○, 후처 ○○○, 미상(2026-12-26 사장님).
+ // 족보 원본이 配별로 적는 것과 맞추고, 어머니 줄이 빠진 자녀가 눈에 띄게 합니다.
+ let childRows=row('자녀',children);
+ if(spouses.length>=2&&children.length){
+  const ranked=inMarriageOrder(spouses.map(([,r])=>r)).map(link=>spouses.find(([,r])=>r===link)[0]);
+  const NTH=['첫째','둘째','셋째','넷째','다섯째','여섯째'];
+  const role=(mate,at)=>mate.gender==='여'?(at?'후처':'본처'):`${NTH[at]||at+1+'번째'} 남편`;
+  const groups=ranked.map((mate,at)=>({head:`${role(mate,at)} ${displayName(mate,dialogScriptMode).primary}`,list:[]}));
+  const unknown={head:person.gender==='여'?'아버지 미상':'어머니 미상',list:[]};
+  for(const item of children){
+   const at=ranked.findIndex(mate=>parentsOfPerson(item[0].id).some(p=>p.id===mate.id));
+   (at<0?unknown:groups[at]).list.push(item);
+  }
+  childRows=[...groups,unknown].filter(g=>g.list.length).map(g=>`<div class="family-row"><span class="family-label">자녀</span><div class="family-chips"><span class="family-of">${esc(g.head)}</span>${g.list.map(chip).join('')}</div></div>`).join('');
+ }
+ const rows=row('부모',parents)+row('배우자',spouses)+childRows;
  box.innerHTML=`<div class="family-head"><span>가족</span><span class="family-head-actions"><button type="button" class="secondary" data-family-tree>가계도 위치로 이동</button></span></div>`
   +(rows?'<div class="family-warn"><p><svg viewBox="0 0 26 23" aria-hidden="true"><path d="M13 1.5 25 21.5H1z" fill="#ffc107" stroke="#e0a000" stroke-width="1" stroke-linejoin="round"/><rect x="11.7" y="7.5" width="2.6" height="8" rx="1" fill="#5a4300"/><circle cx="13" cy="18.3" r="1.4" fill="#5a4300"/></svg>[×]는 가족 관계를 다시 잇거나 수정하실 때에만 사용하시기 바랍니다.</p>'
    +'<p>※ 끊어진 인물은 [인물 목록] → 보기 [관계선 없는 인물]에서 확인하실 수 있습니다.</p></div>'+rows

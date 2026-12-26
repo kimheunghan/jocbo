@@ -82,3 +82,48 @@ def test_files_carry_the_mark(client):
         assert [names[i] for i in new['spouse_out']] == ['부인'], name
     # 다른 프로그램 파일처럼 표시가 없으면 아무도 표시되지 않습니다.
     assert '_SPOUSEOUT' not in x.gedcom({**ours, 'spouse_out': []})
+
+
+def test_missing_parent_lines_are_filled_once(client):
+    """부부가 서로 배우자 한 분뿐이면 아버지에게만 이어진 자녀를 어머니에게도 잇습니다. 부인이 둘이면 넣지 않습니다."""
+    from backend import main
+    account(client)
+    bid = book(client)
+
+    def add(name, gender='남', generation=1):
+        return client.post(f'/api/books/{bid}/persons', json={'korean_name': name, 'generation': generation, 'gender': gender}).json()['id']
+
+    def link(a, b, kind='parent'):
+        assert client.post('/api/relations', json={'source_id': a, 'target_id': b, 'kind': kind}).status_code == 201
+
+    father, mother = add('김상석', generation=29), add('최삼순', '여', 29)
+    link(father, mother, 'spouse')
+    kids = [add(n, generation=30) for n in ('김기환', '김경환')]
+    both = add('김종환', generation=30)
+    for k in kids:
+        link(father, k)
+    link(father, both)
+    link(mother, both)
+    # 부인이 둘인 사람의 자녀는 누구의 자녀인지 모르므로 그대로 둡니다.
+    two, w1, w2 = add('둘', generation=29), add('갑', '여', 29), add('을', '여', 29)
+    link(two, w1, 'spouse')
+    link(two, w2, 'spouse')
+    unknown = add('누구', generation=30)
+    link(two, unknown)
+    # 이 족보를 처음 연 것처럼 되돌립니다.
+    with main.engine.begin() as c:
+        c.execute(main.books.update().where(main.books.c.id == bid).values(parents_filled=0))
+    got = client.get(f'/api/books/{bid}').json()
+    parents_of = lambda kid: {r['source_id'] for r in got['relations'] if r['kind'] == 'parent' and r['target_id'] == kid}
+    assert all(parents_of(k) == {father, mother} for k in kids)
+    assert parents_of(both) == {father, mother}
+    assert parents_of(unknown) == {two}
+    with main.engine.connect() as c:
+        log = [(r.person_id, r.other_id, r.action, r.reason) for r in c.execute(main.select(main.relation_log).where(main.relation_log.c.book_id == bid))]
+    assert sorted(log) == sorted((k, mother, 'parent_add', 'fill_parent') for k in kids)
+    assert got['spouse_out'] == []
+    # 한 번만: 다시 열면 아버지에게만 이은 새 자녀는 그대로 둡니다(화면 규칙이 보여 줌).
+    late = add('김순희', '여', 30)
+    link(father, late)
+    again = client.get(f'/api/books/{bid}').json()
+    assert {r['source_id'] for r in again['relations'] if r['kind'] == 'parent' and r['target_id'] == late} == {father}
