@@ -229,3 +229,16 @@
   .share-mode #treeOptions .sibling-button,
   .share-mode #treeOptions .align-switch { display: none !important; }
 }
+
+/* 휴대폰 공유 화면의 인물 창: 제목 "인물 정보"가 좁은 칸에서 한 글자씩 세로로 서던 것을 가로로 두고,
+   안내 글은 그 아래 한 줄 전체로 내립니다. 제목 왼쪽 끝은 아래 칸들과 맞춥니다(2026-12-26). */
+@media (max-width: 700px) {
+  .share-mode dialog .dialog-head { flex-wrap: wrap; row-gap: 6px; padding-left: 0 !important; }
+  .share-mode dialog .dialog-head h2 { flex: 0 0 auto; white-space: nowrap; }
+  .share-mode dialog .dialog-head .script-scope { flex: 1 1 100%; }
+}
+
+/* 공유 화면은 보기 전용: 대표 사진을 고르는 ☆·★와 올리기 안내 줄은 감춥니다. 누르면 바꿀 수 없다는 오류만 났습니다(2026-12-26). */
+.share-mode .file-main,
+.share-mode .file-main-note,
+.share-mode #fileHint { display: none !important; }
