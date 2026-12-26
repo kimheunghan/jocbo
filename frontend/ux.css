@@ -1086,6 +1086,18 @@ body.view-full .zoom-bar .zoom-script {
   transform-origin: 0 0;
 }
 
+/* 족보책 보기: 장이 칸 왼쪽 끝에 붙지 않게 둘레를 띄우고, 칸보다 좁으면 가운데에 놓습니다(2026-12-27 사장님).
+   인쇄 창 미리보기는 따로 맞추므로 건드리지 않습니다. */
+@media screen {
+  body:not(.print-preview) .zoom-body:has(.book-sheet) {
+    padding: 16px 20px;
+  }
+
+  body:not(.print-preview) .zoom-sizer:has(.book-sheet) {
+    margin: 0 auto;
+  }
+}
+
 .tree-canvas {
   position: relative;
   background: var(--paper-raised);
@@ -1876,6 +1888,12 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
     height: 250mm;
     margin: 0;
     break-inside: avoid;
+    /* 틀 바깥 선이 오른쪽으로 0.2mm 더 나와 그만큼 왼쪽으로 옮겨 좌우 여백을 같게 합니다. */
+    position: relative;
+    left: -0.09mm;
+    /* A4 종이에 꽉 차게: 장 모양·줄바꿈·쪽 번호는 그대로 두고 인쇄할 때만 1.0333배(약 186×258mm),
+       좌우 여백 12mm로 종이 정중앙에 놓습니다(2026-12-27 사장님). */
+    zoom: 1.0333;
   }
 
   /* A sheet is a page of paper with no margin of the browser's, which is what
@@ -1886,10 +1904,11 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
     display: flex;
     flex-direction: column;
     align-items: center;
+    justify-content: center;
     box-sizing: border-box;
     width: 210mm;
     height: 297mm;
-    padding: 10mm 15mm 8mm;
+    padding: 4mm 12mm;
     break-after: page;
   }
 
@@ -1905,13 +1924,16 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
   .sheet-foot {
     display: flex;
     justify-content: space-between;
-    width: 180mm;
+    width: 186mm;
+    height: 4mm;
+    align-items: center;
+    flex: none;
     color: #333;
     font: 9pt/1 var(--sans);
   }
 
   .sheet-head {
-    margin-bottom: 5mm;
+    margin-bottom: 2.5mm;
   }
 
   .sheet-head .sheet-page {
@@ -1921,7 +1943,7 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 
   .sheet-foot {
     justify-content: center;
-    margin-top: auto;
+    margin-top: 2.5mm;
   }
 
   .genealogy-body,
