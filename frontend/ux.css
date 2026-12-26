@@ -3171,6 +3171,13 @@ dialog .dialog-close {
   z-index: 21;
   margin: -18px -18px -38px auto;
 }
+/* 인물 창은 제목 줄이 form 안에 있어 위 블록 방식이면 제목 줄이 14px 내려와
+   [○○의 자녀로 등록] 칸 위 테두리를 10px 덮음(2026-12-26). 인물 창은 예전 float 그대로. */
+#personDialog .dialog-close {
+  float: right;
+  display: inline;
+  margin: -18px -18px 0 0;
+}
 
 /* The row of tabs, controls and 한글/한자 never breaks onto a second line: as
    the room narrows (a 14-inch screen, a wide sidebar) the hint goes first,

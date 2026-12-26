@@ -5959,7 +5959,7 @@ function paintRelativeBanner(){
  const host=kind==='parent'?pendingRelative.motherOf:anchor.id;
  const mates=kind==='child'||(kind==='parent'&&host)?spousesOf(host):[];
  const wives=mates.length>1?inMarriageOrder(book.relations.filter(r=>r.kind==='spouse'&&(r.source_id===host||r.target_id===host))).map(r=>r.source_id===host?r.target_id:r.source_id):[];
- $('#relativeMateWrap').firstChild.textContent=kind==='parent'?'어머니':'다른 부모';
+ $('#relativeMateWrap').firstChild.textContent=kind==='parent'?'어머니':'배우자 선택';
  mate.innerHTML=(mates.length>1?'<option value="pick" disabled>어머니 선택 · 본처 또는 후처</option>':'')
   +(wives.length?wives.map(id=>mates.find(m=>m.id===id)).filter(Boolean):mates).map(m=>`<option value="${m.id}">${name(m)}${wives.length?(wives.indexOf(m.id)?' (후처)':' (본처)'):''}</option>`).join('')
   // 부인이 둘 이상이면 어머니는 그 가운데 한 사람이므로 "없이"를 두지 않습니다(2026-12-25 사장님).
