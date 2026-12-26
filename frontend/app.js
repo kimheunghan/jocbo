@@ -7364,14 +7364,11 @@ function loosePeople(){
  }
  const order=new Map(persons.map((p,i)=>[p.id,i]));
  const orphan=persons.filter(p=>!parents.has(p.id));
- // 시집·장가온 사람: 배우자가 부모 있는 사람이거나, 둘 다 부모가 없으면 여자 쪽(같으면 나중에 적힌 쪽).
- const guest=p=>(mates.get(p.id)||[]).some(id=>{
-  const m=byId.get(id);
-  if(parents.has(id))return true;
-  if(p.gender==='여'&&m.gender!=='여')return true;
-  if(p.gender===m.gender)return order.get(p.id)>order.get(id);
-  return false;
- });
+ // 시집·장가온 사람(配·繼配·壻)은 가계도·족보책과 같은 판단(spouseHosts)으로 뺍니다. 전에는 부부가 둘 다
+ // 부모가 없으면 여자 쪽을 뺐습니다. 그래서 부모에게서 뗀 딸(金順熙)은 빠지고 사위(金熙旋)가 "부모 없음"으로
+ // 올라왔습니다(2026-12-26 사장님).
+ const {hostOf}=spouseHosts();
+ const guest=p=>hostOf.has(p.id);
  const heads=orphan.filter(p=>!guest(p));
  // 맨 윗대 조상: 자손이 가장 많은 줄기의 맨 위 사람(같으면 세가 높고 먼저 적힌 사람).
  const issue=p=>{
@@ -8580,6 +8577,18 @@ document.addEventListener('wheel',event=>{
  treePreviewZoom=next;treePreviewZoomHand=true;
  frame.style.setProperty('--tree-preview-zoom',next);
  frame.scrollLeft=left;frame.scrollTop=top;
+},{passive:false});
+// 가계도 그림 칸 밖(도구 줄·왼쪽 칸·페이지 위쪽)에서 돌린 Shift+휠도 그림을 좌우로 옮깁니다. 탭을 옮긴 직후에는
+// 그림 칸이 화면 아래쪽에서 시작해 마우스가 그 위에 있으면 먹히지 않았습니다(2026-12-26 사장님: 먹혔다 안 먹혔다).
+document.addEventListener('wheel',event=>{
+ if(!event.shiftKey||event.ctrlKey||event.metaKey||event.defaultPrevented||!(event.deltaY||event.deltaX))return;
+ if(document.body.classList.contains('print-preview')||document.querySelector('dialog[open]'))return;
+ const frame=document.querySelector('#view .zoom-scroll');
+ if(view!=='tree'||!frame?.offsetParent||!frame.querySelector('.tree-cards')||frame.scrollWidth<=frame.clientWidth)return;
+ if(event.target instanceof Element&&event.target.closest('.zoom-scroll, input, textarea, select'))return;
+ event.preventDefault();
+ const unit=event.deltaMode===1?40:event.deltaMode===2?frame.clientWidth:1;
+ frame.scrollLeft+=(event.deltaY||event.deltaX)*unit;
 },{passive:false});
 let treeSheetsKeepSpot=false;
 function treeSheetsPut(sheets,watch=true){
