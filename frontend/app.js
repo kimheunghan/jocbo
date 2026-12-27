@@ -6886,6 +6886,11 @@ const SURNAME_HANJA={김:'金',이:'李',박:'朴',최:'崔',정:'鄭',강:'姜'
 // beside the one first met, so look-alikes are found together (tools/build_hanjavariant.py).
 // A character read two ways (呂 여·려) comes once.
 const VARIANT_KIND={s:'간체자',t:'정자',v:'이체자'};
+// 사전처럼 뜻마다 음을 붙입니다(핥을 첨, 맛볼 첨, 呂의 간체자 려).
+const withReading=(meaning,reading)=>!reading?meaning:meaning.split(', ').map(x=>x.endsWith(' '+reading)?x:`${x} ${reading}`).join(', ');
+// 글자의 음: 여러 음이 있으면 지금 고르는 음절(여)이나 그 성씨 음(려) 쪽을 씁니다.
+const readingFor=(hanja,syllable)=>{const all=String(hanjaReadings?.[hanja]||'').split(/[,/\s]+/).filter(Boolean);return all.find(r=>r===syllable)||all.find(r=>r===SURNAME_READINGS[syllable])||all[0]||syllable||'';};
+const extraMeaning=(hanja,syllable)=>{const m=hanjaExtra?.[hanja];return m?withReading(m,readingFor(hanja,syllable)):'';};
 function hanjaCandidates(syllable){
  const byStroke=(a,b)=>{
   const common=ch=>{const at=ch.codePointAt(0);return at>=0x4e00&&at<=0x9fff?0:1;};
@@ -6899,7 +6904,7 @@ function hanjaCandidates(syllable){
    if(!seen.has(hanja)){seen.add(hanja);order.push({hanja,meaning});}
  for(const reading of readings)
   for(const hanja of (hanjaIndex[reading]||[]).slice().sort(byStroke))
-   if(!seen.has(hanja)){seen.add(hanja);order.push({hanja,meaning:hanjaExtra?.[hanja]||''});}
+   if(!seen.has(hanja)){seen.add(hanja);order.push({hanja,meaning:extraMeaning(hanja,syllable)});}
  const first=SURNAME_HANJA[syllable];
  const at=order.findIndex(one=>one.hanja===first);
  if(at>0)order.unshift(...order.splice(at,1));
@@ -6914,10 +6919,13 @@ function hanjaCandidates(syllable){
    // 뜻이 없는 글자는 무슨 글자의 다른 모양인지 적습니다(예: 呂 간체자).
    // kind는 one이 짝에게 무엇인지, 짝 쪽 목록은 짝이 one에게 무엇인지 적혀 있습니다.
    const role=(hanjaVariants[other]||[]).find(([x])=>x===one.hanja)?.[1]||{s:'t',t:'s'}[kind]||'v';
-   put(twin.meaning&&!hanjaExtra?.[other]?twin:{hanja:other,meaning:`${one.hanja}의 ${VARIANT_KIND[role]}`+(hanjaExtra?.[other]&&!/의 (간체자|정자|이체자)$/.test(hanjaExtra[other])?`, ${hanjaExtra[other]}`:'')});
+   put(twin.meaning&&!hanjaExtra?.[other]?twin:{hanja:other,meaning:withReading(`${one.hanja}의 ${VARIANT_KIND[role]}`,readingFor(other,syllable))+(hanjaExtra?.[other]&&!/의 (간체자|정자|이체자)$/.test(hanjaExtra[other])?`, ${extraMeaning(other,syllable)}`:'')});
   }
  }
- return {common,rare:[]};
+ // 어느 자료에도 뜻이 없는 글자는 맨 뒤에, 제 음과 함께 "뜻 미상 려"로 적습니다(2026-12-28 사장님: '여'만 있으면 무엇인지 모름).
+ const known=common.filter(one=>one.meaning),unknown=common.filter(one=>!one.meaning)
+  .map(one=>({hanja:one.hanja,meaning:`뜻 미상 ${readingFor(one.hanja,syllable)}`,unknown:true}));
+ return {common:[...known,...unknown],rare:[]};
 }
 // 金 under 김: "사람의 성 김", the first of the meanings given for that reading.
 function hanjaMeaning(hanja,syllable){
@@ -6925,7 +6933,7 @@ function hanjaMeaning(hanja,syllable){
   const found=(hanjaMeanings?.[reading]||[]).find(([one])=>one===hanja);
   if(found)return found[1].split(',')[0].trim();
  }
- return hanjaExtra?.[hanja]?.split(',')[0].trim()||'';
+ return extraMeaning(hanja,syllable).split(',')[0].trim();
 }
 
 function finishHanjaField(){
@@ -6996,7 +7004,7 @@ function renderHanjaStep(){
 function paintHanjaCandidates(){
  const {chars,chosen,index,candidates:{common,rare}}=hanjaState;
  const syllable=chars[index],query=$('#hanjaSearch').value.trim();
- const matches=one=>!query||one.hanja===query||one.meaning.includes(query);
+ const matches=one=>!query||one.hanja===query||(!one.unknown&&one.meaning.includes(query));
  const shown=common.filter(matches);
  const rareShown=query?rare.filter(one=>one===query):rare;
  const card=(hanja,meaning)=>`<button type="button" class="hanja-card${chosen[index]===hanja?' chosen':''}" data-hanja="${esc(hanja)}"${meaning?` title="${esc(meaning)}"`:''}>`
