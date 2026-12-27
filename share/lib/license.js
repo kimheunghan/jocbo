@@ -552,7 +552,16 @@ async function validate(env, body) {
   if (row.status !== 'active') return no('쓸 수 없는 키입니다(환불됨). 문의 메일로 알려 주십시오.');
   if (row.product !== want) return no(`${PRODUCTS[want]?.name || '이 프로그램'} 키가 아닙니다.`);
   const here = await env.DB.prepare('SELECT 1 AS ok FROM activations WHERE key = ? AND instance = ?').bind(key, instance).first();
-  if (!here) return no('이 PC의 등록이 해제되었습니다. 키를 다시 등록해 주십시오.');
+  if (!here) {
+    // Lemon Squeezy 에 직접 등록한 PC 는 여기서 자리표(legacy-*)로만 셉니다. 그 PC 가 처음 확인하러 오면
+    // 자리표 하나를 그 PC 의 등록 번호로 바꿔 정식판을 지킵니다(2026-12-27: 닫힌 뒤·다른 PC 풀기 뒤에 무료판이 되던 것).
+    if (String(row.source).startsWith('lemonsqueezy')) {
+      const took = await env.DB.prepare("UPDATE activations SET instance = ?, name = 'PC' WHERE rowid = "
+        + "(SELECT rowid FROM activations WHERE key = ? AND instance LIKE 'legacy-%' ORDER BY rowid LIMIT 1)").bind(instance, key).run();
+      if (took.meta?.changes) return json({ valid: true, product: row.product });
+    }
+    return no('이 PC의 등록이 해제되었습니다. 키를 다시 등록해 주십시오.');
+  }
   return json({ valid: true, product: row.product });
 }
 

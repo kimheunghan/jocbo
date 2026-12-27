@@ -541,3 +541,21 @@ test('Lemon Squeezy 키: 자리가 다 차면 목록(겹친 자리표는 빼고)
   assert.equal(c.activated, true);
   assert.equal((await read(await call('license/validate', { key, instance: c.instance, product: 'jocbo' }))).valid, true);
 });
+
+test('Lemon Squeezy 에 직접 등록한 PC(자리표만 있음): 닫힌 뒤 확인해도 정식판, 자리표를 그 PC로 바꿔 한 번만 셈', async () => {
+  const key = 'A1B2C3D4-1111-4222-8333-444455556666';
+  env.DB.sql.prepare("INSERT INTO licenses (key, product, email, name, txn, seq, source, status, max_pcs, created, mailed) "
+    + "VALUES (?, 'jocbo', 'ls-buyer@example.com', '', 'ls:1', 1, 'lemonsqueezy', 'active', 2, 0, 1)").run(key);
+  env.DB.sql.prepare("INSERT INTO activations (key, instance, name, created) VALUES (?, 'legacy-1', '이전 등록', 0)").run(key);
+  env.LS_END = '2000-01-01T00:00:00Z';
+  lemon.keys = {};
+  const check = async instance => read(await call('license/validate', { key, instance, product: 'jocbo' }));
+  assert.equal((await check('ls-old-pc')).valid, true);
+  assert.equal((await check('ls-old-pc')).valid, true);
+  // 자리표는 그 PC가 가져갔으므로, 다른 모르는 등록 번호는 거절
+  assert.equal((await check('ls-someone-else')).valid, false);
+  assert.equal(env.DB.sql.prepare("SELECT COUNT(*) AS n FROM activations WHERE key = ?").get(key).n, 1);
+  // 그 PC를 풀면 자리가 비고, 풀린 PC는 다음 확인에서 무료판
+  assert.equal((await releaseWith(key, 'ls-old-pc')).released, true);
+  assert.equal((await check('ls-old-pc')).valid, false);
+});
