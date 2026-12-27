@@ -492,7 +492,8 @@ async function api(path, method='GET', data) {
   // Past the free number of people the server answers 402; the window says so, and
   // the error is kept quiet so the same words do not show twice.
   if(r.status===402){const text=errorText(result.detail);paywall(text);throw Object.assign(Error(text),{quiet:true});}
-  if(!r.ok) throw Error(errorText(result.detail));
+  // 서버가 준 답 전체(예: PC 자리가 다 찼을 때의 등록된 PC 목록)도 함께 넘깁니다.
+  if(!r.ok) throw Object.assign(Error(errorText(result.detail)),{status:r.status,data:result});
   return result;
 }
 // The installed launcher stops the server once this window goes quiet.
@@ -715,13 +716,50 @@ async function openLicense(){
    +'<ol class="license-steps"><li>[구매하기]로 결제합니다.</li><li>결제 화면과 이메일로 라이선스 키가 옵니다.</li><li>아래 칸에 키를 붙여 넣고 [키 등록]을 누릅니다.</li></ol>'
    +`<div class="actions"><button type="button" id="licenseBuy">구매하기 ${PRICE}</button></div>`
    +'<form id="licenseForm"><label>이미 구매했다면 라이선스 키<input name="key" required minlength="8" maxlength="100" autocomplete="off" spellcheck="false" placeholder="예: JOCBO-1A2B-3C4D-… (구매 완료 화면과 이메일에 있음)"></label>'
-   +'<div class="actions"><button class="secondary">키 등록</button></div></form>';
+   +'<div class="actions"><button class="secondary">키 등록</button><button type="button" id="licenseFindOpen" class="secondary">키 찾기</button></div></form>'
+   // 키 찾기: 구매한 메일로 키를 다시 받습니다(2026-12-27 사장님). 문의 없이 손님이 직접.
+   +'<form id="licenseFind" hidden><label>구매한 메일 주소<input name="email" type="email" required maxlength="200" autocomplete="email" placeholder="예: name@example.com"></label>'
+   +'<div class="actions"><button class="secondary">키 받기</button></div><p id="licenseFindDone" hidden></p></form>'
+   // PC 2대가 다 찼을 때: 쓰지 않는 PC를 골라 풀고 이 PC를 등록합니다. 확인 번호는 구매 메일로만 갑니다.
+   +'<div id="licensePcs" hidden></div>';
   $('#licenseBuy').onclick=()=>{if(me.checkout_url)window.open(me.checkout_url,'_blank');else message('결제 페이지 여는 중');};
+  if(me.license_last)$('#licenseForm').elements.key.value=me.license_last;
+  const done=()=>{$('#licenseDialog').close();paintPlan();message('정식판 전환 완료 · 인물 수 제한 없음');};
   $('#licenseForm').onsubmit=run(async e=>{
    e.preventDefault();
-   await busy(e.target.querySelector('button'),'확인하는 중…',()=>api('/license','POST',{key:e.target.elements.key.value.trim()}));
-   $('#licenseDialog').close();paintPlan();message('정식판 전환 완료 · 인물 수 제한 없음');
+   const key=e.target.elements.key.value.trim();
+   try{await busy(e.target.querySelector('button'),'확인하는 중…',()=>api('/license','POST',{key}));}
+   catch(err){if(err.data?.pcs?.length){showLicensePcs(key,err.data.pcs);return;}throw err;}
+   done();
   });
+  $('#licenseFindOpen').onclick=()=>{const f=$('#licenseFind');f.hidden=false;f.elements.email.value=f.elements.email.value||me.email||'';f.elements.email.focus();};
+  $('#licenseFind').onsubmit=run(async e=>{
+   e.preventDefault();
+   const r=await busy(e.target.querySelector('button'),'보내는 중…',()=>api('/license/resend','POST',{email:e.target.elements.email.value.trim()}));
+   const out=$('#licenseFindDone');out.hidden=false;out.textContent=r.detail;
+  });
+  function showLicensePcs(key,pcs){
+   const box=$('#licensePcs');box.hidden=false;
+   const day=t=>t?new Date(t).toLocaleDateString('ko-KR'):'';
+   box.innerHTML='<p><b>이 키는 PC 2대에 등록되어 있습니다.</b><br>쓰지 않는 PC의 등록을 풀면 이 PC가 등록됩니다. 확인 번호는 구매한 메일로 갑니다.</p>'
+    +'<ul class="license-pcs">'+pcs.map(p=>`<li><span>${esc(p.name)}${p.created?' · '+esc(day(p.created))+' 등록':''}</span><button type="button" class="secondary" data-instance="${esc(p.instance)}">등록 풀기</button></li>`).join('')+'</ul>'
+    +'<form id="licenseCode" hidden><label>확인 번호(6자리)<input name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="예: 123456"></label>'
+    +'<p id="licenseCodeTo"></p><div class="actions"><button>확인</button></div></form>';
+   let picked='';
+   box.querySelectorAll('[data-instance]').forEach(b=>b.onclick=run(async()=>{
+    picked=b.dataset.instance;
+    const r=await busy(b,'보내는 중…',()=>api('/license/release','POST',{key,instance:picked}));
+    if(!r.code_sent){done();return;}
+    box.querySelectorAll('[data-instance]').forEach(x=>x.classList.toggle('picked',x===b));
+    const f=$('#licenseCode');f.hidden=false;$('#licenseCodeTo').textContent=`${r.email}로 확인 번호 보냄 · 10분 안에 입력`;f.elements.code.focus();
+   }));
+   $('#licenseCode').onsubmit=run(async e=>{
+    e.preventDefault();
+    await busy(e.target.querySelector('button'),'확인하는 중…',()=>api('/license/release','POST',{key,instance:picked,code:e.target.elements.code.value.trim()}));
+    done();
+   });
+   box.scrollIntoView({block:'nearest'});
+  }
  }
  if(!$('#licenseDialog').open)$('#licenseDialog').showModal();
 }

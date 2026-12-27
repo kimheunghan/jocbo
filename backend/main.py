@@ -41,7 +41,7 @@ meta = MetaData()
 # A free account holds up to FREE_PERSONS people across its books; adding past
 # that asks for the paid plan. An account from before this ('' plan) has no limit.
 FREE_PERSONS = 20
-users = Table('users', meta, Column('id', Integer, primary_key=True), Column('email', String(255), nullable=False, unique=True), Column('password_hash', String(255), nullable=False), Column('plan', String(10), nullable=False, server_default='free'), Column('license_key', String(100), nullable=False, server_default=''), Column('license_instance', String(100), nullable=False, server_default=''), Column('license_pc', String(100), nullable=False, server_default=''), Column('license_checked', Integer, nullable=False, server_default='0'), Column('license_note', Text, nullable=False, server_default=''))
+users = Table('users', meta, Column('id', Integer, primary_key=True), Column('email', String(255), nullable=False, unique=True), Column('password_hash', String(255), nullable=False), Column('plan', String(10), nullable=False, server_default='free'), Column('license_key', String(100), nullable=False, server_default=''), Column('license_instance', String(100), nullable=False, server_default=''), Column('license_pc', String(100), nullable=False, server_default=''), Column('license_checked', Integer, nullable=False, server_default='0'), Column('license_note', Text, nullable=False, server_default=''), Column('license_last', String(100), nullable=False, server_default=''))
 sessions = Table('sessions', meta, Column('token_hash', String(64), primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('expires', Integer, nullable=False))
 books = Table('family_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('clan_name', String(200), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('branch_name', String(200), nullable=False, server_default=''), Column('volume', String(50), nullable=False, server_default=''), Column('founder', String(200), nullable=False, server_default=''), Column('page', String(50), nullable=False, server_default=''), Column('lineage', String(200), nullable=False, server_default=''), Column('page_breaks', String(200), nullable=False, server_default=''), Column('description', Text, nullable=False), Column('book_key', String(32), nullable=False, server_default=''), Column('parents_filled', Integer, nullable=False, server_default='0'))
 persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), Column('birth_cal', String(10), nullable=False, server_default=''), Column('death_cal', String(10), nullable=False, server_default=''), CheckConstraint('generation > 0'), Column('book_style', Text, nullable=False, server_default=''), Column('sibling_order', Integer, nullable=False, server_default='0'))
@@ -86,7 +86,9 @@ async def lifespan(app):
         'users': {'plan': 'VARCHAR(10)', 'license_key': 'VARCHAR(100)', 'license_instance': 'VARCHAR(100)',
                   # 키를 등록한 PC(해시)와 마지막으로 서버에 확인한 때, 정식판이 풀렸을 때 보여 줄 글(2026-12-27 사장님).
                   # 지금 있는 정식판 계정은 ''로 시작해, 처음 열 때 이 PC를 적습니다.
-                  'license_pc': 'VARCHAR(100)', 'license_checked': 'INTEGER', 'license_note': 'TEXT'},
+                  'license_pc': 'VARCHAR(100)', 'license_checked': 'INTEGER', 'license_note': 'TEXT',
+                  # 다른 PC로 옮겨 와 무료판이 된 계정의 키. 정식판 창의 키 칸에 미리 넣어 둡니다.
+                  'license_last': 'VARCHAR(100)'},
         # 혼인 순서(0: 등록 순서를 따름)와 입양 여부. 지금 있는 관계는 0으로 시작합니다.
         'relations': {'marriage_order': 'INTEGER', 'adopted': 'INTEGER'},
         # 인물의 대표 사진(2026-12-25 사장님). 지금 있는 사진은 0(고르지 않음)으로 시작합니다.
@@ -342,10 +344,11 @@ import threading as _threading
 _license_lock = _threading.Lock()
 
 
-def drop_license(uid, note):
+def drop_license(uid, note, keep=''):
     with engine.begin() as c:
         c.execute(users.update().where(users.c.id == uid).values(
-            plan='free', license_key='', license_instance='', license_pc='', license_checked=0, license_note=note))
+            plan='free', license_key='', license_instance='', license_pc='', license_checked=0, license_note=note,
+            license_last=keep))
 
 
 def recheck_license(uid, key, instance):
@@ -377,7 +380,7 @@ def check_license(uid, user):
             instance = paid.activate(user['license_key'], platform.node() or 'PC')
         except paid.LicenseError as error:
             if error.reached:
-                drop_license(uid, f'다른 PC에서 옮겨 온 자료 · 이 PC에 키 다시 등록 필요\n{error}')
+                drop_license(uid, '다른 PC에서 옮겨 온 자료 · 이 PC에 키 다시 등록 필요', keep=user['license_key'])
             return
         with engine.begin() as c:
             c.execute(users.update().where(users.c.id == uid).values(
@@ -399,14 +402,23 @@ def me(uid=Depends(auth)):
                                     users.c.license_checked).where(users.c.id == uid)).mappings().first()
         check_license(uid, user)
     with engine.connect() as c:
-        user = c.execute(select(users.c.email, users.c.plan, users.c.license_key, users.c.license_note)
+        user = c.execute(select(users.c.email, users.c.plan, users.c.license_key, users.c.license_note, users.c.license_last)
                          .where(users.c.id == uid)).mappings().first()
         return {'email': user['email'], 'plan': user['plan'] or 'paid', 'people': people_count(c, uid),
                 'free_people': FREE_PERSONS, 'licensed': bool(user['license_key']),
-                'license_note': user['license_note'], 'checkout_url': paid.CHECKOUT_URL}
+                'license_note': user['license_note'], 'license_last': user['license_last'],
+                'checkout_url': paid.CHECKOUT_URL}
 
 class LicenseKey(Input):
     key: str = Field(min_length=8, max_length=100)
+
+def license_refused(error):
+    # 자리가 다 찼으면 등록된 PC 목록을 함께 돌려줘, 정식판 창에서 하나를 풀 수 있게 합니다(2026-12-27 사장님).
+    if error.body.get('full'):
+        from fastapi.responses import JSONResponse
+        return JSONResponse({'detail': str(error), 'pcs': error.body.get('pcs') or []}, status_code=409)
+    raise HTTPException(400, str(error))
+
 
 @app.post('/api/license')
 def put_in_license(data: LicenseKey, uid=Depends(auth)):
@@ -415,12 +427,43 @@ def put_in_license(data: LicenseKey, uid=Depends(auth)):
     try:
         instance = paid.activate(data.key, platform.node() or 'PC')
     except paid.LicenseError as error:
-        raise HTTPException(400, str(error))
+        return license_refused(error)
     with engine.begin() as c:
         c.execute(users.update().where(users.c.id == uid)
                   .values(plan='paid', license_key=data.key, license_instance=instance, license_pc=paid.this_pc(),
-                          license_checked=int(time.time()), license_note=''))
+                          license_checked=int(time.time()), license_note='', license_last=''))
     return {'plan': 'paid'}
+
+class LicenseRelease(LicenseKey):
+    instance: str = Field(min_length=1, max_length=100)
+    code: str = Field(default='', max_length=12)
+
+
+@app.post('/api/license/release')
+def release_other_pc(data: LicenseRelease, uid=Depends(auth)):
+    """자리가 다 찼을 때 고른 다른 PC의 등록을 풀고, 바로 이 PC를 등록합니다.
+    키 하나를 여러 사람이 돌려 쓰지 못하게, 구매 메일로 온 확인 번호가 있어야 풀립니다(2026-12-27 사장님)."""
+    try:
+        body = paid.release(data.key, data.instance, data.code)
+    except paid.LicenseError as error:
+        raise HTTPException(400, str(error))
+    if not body.get('released'):
+        return {'code_sent': True, 'email': body.get('email', '')}
+    return put_in_license(LicenseKey(key=data.key), uid)
+
+
+class LicenseMail(Input):
+    email: str = Field(min_length=3, max_length=200)
+
+
+@app.post('/api/license/resend')
+def find_license_key(data: LicenseMail):
+    """키 찾기: 구매한 메일 주소로 키를 다시 보냅니다(로그인 전에도 씀)."""
+    try:
+        return {'detail': paid.resend(data.email)}
+    except paid.LicenseError as error:
+        raise HTTPException(400, str(error))
+
 
 @app.delete('/api/license')
 def take_out_license(uid=Depends(auth)):
@@ -435,7 +478,8 @@ def take_out_license(uid=Depends(auth)):
         raise HTTPException(400, str(error))
     with engine.begin() as c:
         c.execute(users.update().where(users.c.id == uid).values(plan='free', license_key='', license_instance='',
-                                                                  license_pc='', license_checked=0, license_note=''))
+                                                                  license_pc='', license_checked=0, license_note='',
+                                                                  license_last=''))
     return {'plan': 'free'}
 
 @app.get('/api/books')

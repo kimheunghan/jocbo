@@ -21,6 +21,8 @@ class FakeServer:
         self.asked.append((action, payload))
         if self.down:
             raise paid.LicenseError('라이선스 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주십시오.')
+        if action == 'resend':
+            return {'ok': True, 'detail': '구매하신 메일 주소라면 키를 다시 보냈습니다.'}
         key = payload['key'].upper()
         if key not in self.instances:
             if action == 'validate':
@@ -33,9 +35,17 @@ class FakeServer:
             if self.PRODUCTS[key] != payload['product']:
                 raise paid.LicenseError('우리의 족보 정식판 키가 아닙니다.', reached=True)
             if len(used) >= 2:
-                raise paid.LicenseError('이 키는 이미 PC 2대에 등록되어 있습니다. 쓰지 않는 PC에서 먼저 등록을 풀어 주십시오.', reached=True)
+                raise paid.LicenseError('이 키는 이미 PC 2대에 등록되어 있습니다. 쓰지 않는 PC의 등록을 풀어 주십시오.', reached=True,
+                                        body={'full': True, 'pcs': [{'instance': i, 'name': i, 'created': 1} for i in used]})
             used.append(f'ins_{len(used) + 1}')
             return {'activated': True, 'instance': used[-1], 'product': self.PRODUCTS[key]}
+        if action == 'release':
+            if payload.get('code') != '123456':
+                if payload.get('code'):
+                    raise paid.LicenseError('확인 번호가 맞지 않습니다.', reached=True)
+                return {'code_sent': True, 'email': 'b****@example.com'}
+            used.remove(payload['instance'])
+            return {'released': True}
         used.remove(payload['instance'])
         return {'deactivated': True}
 
@@ -80,7 +90,7 @@ def test_a_third_pc_is_told_to_free_one_first(client, lemon):
     lemon.instances['JOCBO-KEY-1'] = ['inst-a', 'inst-b']
     account(client)
     r = client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
-    assert r.status_code == 400 and 'PC 2대' in r.json()['detail']
+    assert r.status_code == 409 and 'PC 2대' in r.json()['detail']
 
 
 def test_offline_says_so_and_changes_nothing(client, lemon):
@@ -147,7 +157,7 @@ def test_moved_to_a_third_pc_turns_free_and_says_why(client, lemon):
     _set(license_pc='other-pc')
     me = client.get('/api/me').json()
     assert me['plan'] == 'free' and me['licensed'] is False
-    assert '다른 PC' in me['license_note'] and 'PC 2대' in me['license_note']
+    assert '다른 PC' in me['license_note'] and me['license_last'] == 'JOCBO-KEY-1'
     # 키를 다시 넣으면 글은 없어집니다.
     lemon.instances['JOCBO-KEY-1'] = []
     client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
@@ -201,3 +211,25 @@ def test_an_account_without_a_key_is_never_asked_about(client, lemon):
     _set(plan='', license_checked=0)
     assert client.get('/api/me').json()['plan'] == 'paid'
     assert lemon.asked == []
+
+
+def test_a_full_key_lists_its_pcs_and_frees_one_only_with_the_mailed_code(client, lemon):
+    lemon.instances['JOCBO-KEY-1'] = ['inst-a', 'inst-b']
+    account(client)
+    r = client.post('/api/license', json={'key': 'JOCBO-KEY-1'})
+    assert r.status_code == 409 and [p['instance'] for p in r.json()['pcs']] == ['inst-a', 'inst-b']
+    first = client.post('/api/license/release', json={'key': 'JOCBO-KEY-1', 'instance': 'inst-a'}).json()
+    assert first == {'code_sent': True, 'email': 'b****@example.com'}
+    assert lemon.instances['JOCBO-KEY-1'] == ['inst-a', 'inst-b']
+    wrong = client.post('/api/license/release', json={'key': 'JOCBO-KEY-1', 'instance': 'inst-a', 'code': '000000'})
+    assert wrong.status_code == 400 and '맞지 않습니다' in wrong.json()['detail']
+    assert client.get('/api/me').json()['plan'] == 'free'
+    ok = client.post('/api/license/release', json={'key': 'JOCBO-KEY-1', 'instance': 'inst-a', 'code': '123456'})
+    assert ok.json() == {'plan': 'paid'}
+    assert lemon.instances['JOCBO-KEY-1'] == ['inst-b', 'ins_2']
+
+
+def test_find_my_key_sends_it_to_the_purchase_mail(client, lemon):
+    r = client.post('/api/license/resend', json={'email': 'buyer@example.com'})
+    assert r.status_code == 200 and '다시 보냈습니다' in r.json()['detail']
+    assert lemon.asked[-1] == ('resend', {'email': 'buyer@example.com', 'product': 'jocbo'})

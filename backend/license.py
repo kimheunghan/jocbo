@@ -24,9 +24,11 @@ PRODUCT = 'jocbo'
 
 class LicenseError(Exception):
     # reached: 서버가 답한 확정된 거절(없는 키, PC 자리 다 참 등). False면 연결이 안 된 것입니다.
-    def __init__(self, message, reached=False):
+    def __init__(self, message, reached=False, body=None):
         super().__init__(message)
         self.reached = reached
+        # 서버가 준 답 전체. 자리가 다 찼으면 등록된 PC 목록(pcs)이 들어 있습니다.
+        self.body = body or {}
 
 
 def call(action, payload):
@@ -43,7 +45,7 @@ def call(action, payload):
         except Exception:
             body = {}
         raise LicenseError(body.get('detail') or f'라이선스 서버가 요청을 받지 않았습니다 ({error.code}).',
-                           reached=400 <= error.code < 500)
+                           reached=400 <= error.code < 500, body=body)
     except (urllib.error.URLError, TimeoutError, OSError):
         raise LicenseError('라이선스 서버에 연결하지 못했습니다. 인터넷 연결을 확인해 주십시오.')
 
@@ -96,3 +98,21 @@ def still_valid(key, instance):
     if body.get('valid') is False:
         return False
     return None
+
+
+def release(key, instance, code=''):
+    """자리가 다 찼을 때, 이 PC에서 다른 PC의 등록을 풉니다. 번호 없이 부르면 서버가 구매 메일로 6자리 확인
+    번호를 보내고({'code_sent', 'email'}), 그 번호와 함께 부르면 풉니다({'released'}). 30일에 2번까지."""
+    payload = {'key': key.strip(), 'instance': instance, 'product': PRODUCT}
+    if code:
+        payload['code'] = code.strip()
+    body = call('release', payload)
+    if not body.get('released') and not body.get('code_sent'):
+        raise LicenseError(body.get('detail') or '등록을 풀지 못했습니다.')
+    return body
+
+
+def resend(email):
+    """키 찾기: 산 메일 주소로 키를 다시 보냅니다. 산 메일이 아니어도 같은 답(남의 키가 드러나지 않게)."""
+    body = call('resend', {'email': email.strip(), 'product': PRODUCT})
+    return body.get('detail') or '구매하신 메일 주소라면 키를 다시 보냈습니다.'
