@@ -54,6 +54,7 @@ class FakeServer:
 def lemon(monkeypatch):
     fake = FakeServer()
     monkeypatch.setattr(paid, 'call', fake)
+    monkeypatch.setattr(m, '_license_retry_at', {})
     return fake
 
 
@@ -170,6 +171,15 @@ def test_moved_while_offline_keeps_the_full_version(client, lemon):
     _set(license_pc='other-pc')
     lemon.down = True
     assert client.get('/api/me').json()['plan'] == 'paid'
+    # 닿지 못한 뒤 한 시간은 화면을 열 때마다 기다리지 않습니다(서버에 다시 묻지 않음).
+    asked = len(lemon.asked)
+    client.get('/api/me'); client.get('/api/me')
+    assert len(lemon.asked) == asked
+    # 한 시간이 지나 다시 닿으면 이 PC를 등록합니다.
+    lemon.down = False
+    m._license_retry_at.clear()
+    assert client.get('/api/me').json()['plan'] == 'paid'
+    assert lemon.instances['JOCBO-KEY-1'] == ['ins_1', 'ins_2']
 
 
 def test_a_refunded_or_released_key_turns_free_at_the_daily_check(client, lemon):
@@ -179,6 +189,8 @@ def test_a_refunded_or_released_key_turns_free_at_the_daily_check(client, lemon)
     _set(license_checked=0)
     me = _wait_free(client)
     assert me['plan'] == 'free' and '무료판으로 전환' in me['license_note']
+    # 다른 PC에서 풀었을 수도 있으니 같은 키를 키 칸에 미리 넣어 둡니다.
+    assert me['license_last'] == 'JOCBO-KEY-1'
 
 
 def test_the_daily_check_offline_or_valid_changes_nothing(client, lemon):

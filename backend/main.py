@@ -339,6 +339,9 @@ def room_for(c, uid, adding):
 # - 인터넷이 끊겨 서버에 닿지 못하면 지금 상태를 그대로 둡니다.
 LICENSE_CHECK_EVERY = 24 * 3600
 _license_checking = set()
+# 옮겨 온 PC에서 서버에 닿지 못했을 때, 화면을 열 때마다 기다리지 않게 다음에 물을 때(사용자별).
+LICENSE_RETRY_AFTER = 3600
+_license_retry_at = {}
 # 화면은 /api/me를 여러 번 한꺼번에 부릅니다. 다른 PC 등록이 두 번 되어 자리 둘을 쓰지 않게 한 번에 하나씩.
 import threading as _threading
 _license_lock = _threading.Lock()
@@ -360,7 +363,8 @@ def recheck_license(uid, key, instance):
                           .values(license_checked=int(time.time())))
         elif ok is False:
             # 첫 줄은 왼쪽 칸에, 둘째 줄부터는 정식판 창에 함께 보입니다.
-            drop_license(uid, '정식판 확인 안 됨 · 무료판으로 전환\n환불되었거나 이 PC의 등록이 풀린 키입니다.')
+            # 다른 PC에서 풀었다면 같은 키를 다시 넣을 수 있게 키 칸에 미리 넣어 둡니다.
+            drop_license(uid, '정식판 확인 안 됨 · 무료판으로 전환\n환불되었거나 이 PC의 등록이 풀린 키입니다.', keep=key)
     finally:
         _license_checking.discard(uid)
 
@@ -375,12 +379,17 @@ def check_license(uid, user):
             c.execute(users.update().where(users.c.id == uid).values(license_pc=here))
     elif user['license_pc'] != here:
         # 다른 PC에서 옮겨 온 자료(복사, 윈도우 다시 설치): 이 PC를 키에 다시 등록합니다.
+        if time.time() < _license_retry_at.get(uid, 0):
+            return
         import platform
         try:
             instance = paid.activate(user['license_key'], platform.node() or 'PC')
         except paid.LicenseError as error:
             if error.reached:
                 drop_license(uid, '다른 PC에서 옮겨 온 자료 · 이 PC에 키 다시 등록 필요', keep=user['license_key'])
+            else:
+                # 서버에 닿지 못함: 정식판은 그대로 두고, 한 시간 뒤에 다시 묻습니다.
+                _license_retry_at[uid] = time.time() + LICENSE_RETRY_AFTER
             return
         with engine.begin() as c:
             c.execute(users.update().where(users.c.id == uid).values(
