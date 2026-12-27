@@ -7066,7 +7066,15 @@ $('#hanjaSearch').onkeydown=event=>{
 };
 $('#hanjaBack').onclick=()=>{if(hanjaState?.chars&&hanjaState.index>0){hanjaState.index--;renderHanjaStep();}};
 $('#hanjaDone').onclick=()=>{if(hanjaState?.chars)finishHanjaField();};
+// 창이 닫히면 키보드 자리를 연 단추로 돌려놓습니다. 이름 칸으로 가 있으면 그때 누른 글쇠(한글 ㅇ 등)가 이름 뒤에 붙습니다(2026-12-28 사장님).
+let hanjaOpener=null;
+$('#hanjaDialog').addEventListener('close',()=>{
+ const back=hanjaOpener;hanjaOpener=null;
+ $('#hanjaSearch').value='';
+ if(back&&back.id!=='noteHanja'&&back.isConnected)requestAnimationFrame(()=>back.focus());
+});
 async function openHanjaPicker(fields,busyButton){
+ hanjaOpener=busyButton||null;
  const queue=fields.filter(field=>field&&field.value.trim());
  if(!queue.length)return '한글로 적은 칸이 없습니다.';
  await busy(busyButton,'사전 여는 중…',loadHanjaIndex);
