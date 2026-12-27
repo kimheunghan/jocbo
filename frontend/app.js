@@ -6996,7 +6996,7 @@ function renderHanjaStep(){
  $('#hanjaBack').disabled=index===0;
  $('#hanjaFoot').textContent=hanjaState.keep
   ?'바꿀 글자 칸을 누르고 한자를 고른 뒤 [반영]을 누릅니다. 고른 한자를 한 번 더 누르면 취소되고, ×를 누르면 아무것도 바뀌지 않습니다.'
-  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. [반영]을 누르면 들어가고, 고르지 않은 글자는 한글로 남습니다.';
+  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. [반영]을 누르면 들어가고, 고르지 않은 글자는 한글로 남습니다. ×를 누르면 아무것도 바뀌지 않습니다.';
  paintHanjaCandidates();
  // A mouse user starts on the list; the box is a keystroke away for anyone who types.
  if(!matchMedia('(pointer: coarse)').matches)$('#hanjaSearch').focus();
@@ -7035,9 +7035,11 @@ function pickHanja(hanja){
   return;
  }
  state.chosen[state.index]=hanja;
+ // 다음 글자로 넘어가기만 하고, 칸에는 [반영]을 눌러야 들어갑니다(2026-12-28 사장님: 고르기만 했는데 들어감).
  let next=state.chars.findIndex((_,i)=>i>state.index&&!state.chosen[i]);
  if(next<0)next=state.chars.findIndex((_,i)=>!state.chosen[i]);
- state.index=next<0?state.chars.length:next;
+ if(next<0)next=Math.min(state.index+1,state.chars.length-1);
+ state.index=next;
  renderHanjaStep();
 }
 // A name already in hanja, one character to each syllable, opens with its
@@ -7074,12 +7076,8 @@ async function openHanjaPicker(fields,busyButton){
  startHanjaField();
  return '';
 }
-// × keeps what was picked in a field filled syllable by syllable, as it always
-// has. In 기록 / 생애, where [반영] puts the picks in, × puts nothing in.
-$('#closeHanja').onclick=()=>{
- if(hanjaState&&hanjaState.target&&!hanjaState.keep)finishHanjaField();
- else{$('#hanjaDialog').close();hanjaState=null;}
-};
+// ×는 아무것도 넣지 않고 닫습니다. 고른 한자는 [반영]을 눌러야 칸에 들어갑니다(2026-12-28 사장님).
+$('#closeHanja').onclick=()=>{$('#hanjaDialog').close();hanjaState=null;};
 $('#convertHanja').onclick=async()=>{
  const form=$('#personForm'),name=form.elements.korean_name.value.trim();
  if(Array.from(name).filter(ch=>/[가-힣]/.test(ch)).length<2){
