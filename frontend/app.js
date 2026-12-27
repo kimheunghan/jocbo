@@ -712,9 +712,9 @@ async function openLicense(){
  }else{
   $('#licenseHeading').textContent='정식판으로 전환';
   // 정식판이 풀린 까닭(다른 PC로 옮긴 자료, 환불 등)을 맨 위에 적습니다(2026-12-27 사장님).
-  body.innerHTML=(me.license_note?`<p><b>${me.license_note.split('\n').map(esc).join('<br>')}</b></p>`:'')+`<p>지금은 <b>무료판</b>입니다. 무료판은 인물 <b>${me.free_people}명까지</b> 등록할 수 있고(지금 ${me.people}명), 그 이상 등록하려면 정식판(유료)으로 전환해야 합니다. 정식판은 인원 제한이 없고, 한 번 구매로 PC 2대에서 씁니다.</p>`
+  body.innerHTML=(me.license_note?`<p><b>${me.license_note.split('\n').map(esc).join('<br>')}</b></p>`:'')+`<div id="licenseIntro"><p>지금은 <b>무료판</b>입니다. 무료판은 인물 <b>${me.free_people}명까지</b> 등록할 수 있고(지금 ${me.people}명), 그 이상 등록하려면 정식판(유료)으로 전환해야 합니다. 정식판은 인원 제한이 없고, 한 번 구매로 PC 2대에서 씁니다.</p>`
    +'<ol class="license-steps"><li>[구매하기]로 결제합니다.</li><li>결제 화면과 이메일로 라이선스 키가 옵니다.</li><li>아래 칸에 키를 붙여 넣고 [키 등록]을 누릅니다.</li></ol>'
-   +`<div class="actions"><button type="button" id="licenseBuy">구매하기 ${PRICE}</button></div>`
+   +`<div class="actions"><button type="button" id="licenseBuy">구매하기 ${PRICE}</button></div></div>`
    +'<form id="licenseForm"><label>이미 구매했다면 라이선스 키<input name="key" required minlength="8" maxlength="100" autocomplete="off" spellcheck="false" placeholder="예: JOCBO-1A2B-3C4D-… (구매 완료 화면과 이메일에 있음)"></label>'
    +'<div class="actions"><button class="secondary">키 등록</button><button type="button" id="licenseFindOpen" class="secondary">키 찾기</button></div></form>'
    // 키 찾기: 구매한 메일로 키를 다시 받습니다(2026-12-27 사장님). 문의 없이 손님이 직접.
@@ -732,13 +732,15 @@ async function openLicense(){
    catch(err){if(err.data?.pcs?.length){showLicensePcs(key,err.data.pcs);return;}throw err;}
    done();
   });
-  $('#licenseFindOpen').onclick=()=>{const f=$('#licenseFind');f.hidden=false;f.elements.email.value=f.elements.email.value||me.email||'';f.elements.email.focus();};
+  // 키 찾기·PC 목록을 펼치면 구매 안내는 접어 창이 길어지지 않게 합니다(이미 키가 있는 손님).
+  $('#licenseFindOpen').onclick=()=>{$('#licenseIntro').hidden=true;$('#licensePcs').hidden=true;const f=$('#licenseFind');f.hidden=false;f.elements.email.value=f.elements.email.value||me.email||'';f.elements.email.focus();};
   $('#licenseFind').onsubmit=run(async e=>{
    e.preventDefault();
    const r=await busy(e.target.querySelector('button'),'보내는 중…',()=>api('/license/resend','POST',{email:e.target.elements.email.value.trim()}));
    const out=$('#licenseFindDone');out.hidden=false;out.textContent=r.detail;
   });
   function showLicensePcs(key,pcs){
+   $('#licenseIntro').hidden=true;$('#licenseFind').hidden=true;
    const box=$('#licensePcs');box.hidden=false;
    const day=t=>t?new Date(t).toLocaleDateString('ko-KR'):'';
    box.innerHTML='<p><b>이 키는 PC 2대에 등록되어 있습니다.</b><br>쓰지 않는 PC의 등록을 풀면 이 PC가 등록됩니다. 확인 번호는 구매한 메일로 갑니다.</p>'
