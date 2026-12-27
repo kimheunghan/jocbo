@@ -14,6 +14,9 @@
 //     POST /api/license/activate        {key, name, product} → {activated, instance, product}
 //     POST /api/license/deactivate      {key, instance}
 //     POST /api/license/validate        {key, instance, product} → {valid, product?, detail?}
+//     POST /api/license/release         {key, instance, product} → {code_sent, email}  구매 메일로 확인 번호를 보냄
+//                                       {key, instance, product, code} → {released}  자리가 다 찼을 때 다른 PC 등록 풀기
+//                                       (activate 가 409 로 답할 때 등록된 PC 목록 pcs 를 함께 줍니다)
 //   FindInside 결제 페이지(findinside.netlify.app, findinside.pages.dev)도 GET /api/license/order 를 부를 수 있습니다.
 //   상품은 결제의 가격 ID(PADDLE_PRICES)로 알아봅니다. customData 에서는 성함(name)만 봅니다.
 //
@@ -315,6 +318,21 @@ function lemonError(error) {
 // -- 프로그램: 등록·해제 ----------------------------------------------------------
 
 const used = (env, key) => env.DB.prepare('SELECT COUNT(*) AS n FROM activations WHERE key = ?').bind(key).first().then(r => r.n);
+// 자리가 다 찼다는 답에 등록된 PC 목록을 붙입니다. 프로그램이 그 자리에서 하나를 풀 수 있게 합니다(2026-12-27 사장님).
+const pcsOf = async (env, key) => (await env.DB.prepare('SELECT instance, name, created FROM activations WHERE key = ? ORDER BY created, rowid')
+  .bind(key).all()).results.map(r => ({ instance: r.instance, name: r.name || 'PC', created: r.created }));
+// Lemon Squeezy 에서 넘겨받을 때 넣은 자리표(legacy-*)는, 이름 있는 PC와 합쳐 최대 대수를 넘는 만큼은 같은 PC를
+// 두 번 센 것입니다. 목록에 보이거나 풀기 전에 그만큼 지웁니다.
+async function trimLegacy(env, key, max) {
+  const pcs = await pcsOf(env, key);
+  const named = pcs.filter(p => !p.instance.startsWith('legacy-')).length;
+  const extra = pcs.filter(p => p.instance.startsWith('legacy-')).slice(Math.max(0, max - named));
+  if (extra.length) await env.DB.batch(extra.map(p => env.DB.prepare('DELETE FROM activations WHERE key = ? AND instance = ?').bind(key, p.instance)));
+}
+async function full(env, key, max) {
+  await trimLegacy(env, key, max);
+  return json({ detail: `이 키는 이미 PC ${max}대에 등록되어 있습니다. 쓰지 않는 PC의 등록을 풀어 주십시오.`, full: true, pcs: await pcsOf(env, key) }, 409);
+}
 const newInstance = () => 'ins_' + hex(crypto.getRandomValues(new Uint8Array(10)));
 
 async function activate(env, body) {
@@ -330,6 +348,7 @@ async function activate(env, body) {
     if (ls.reached && ls.status < 500) {
       if (!ls.body.activated) {
         const [status, detail] = lemonError(ls.body.error);
+        if (status === 409 && row) return full(env, key, row.max_pcs);
         return fail(status, detail);
       }
       const products = parse(env.LS_PRODUCTS || '{}', {});
@@ -358,7 +377,7 @@ async function activate(env, body) {
   if (!row) return fail(404, '라이선스 키가 맞지 않습니다. 결제 확인 이메일의 키를 그대로 붙여 넣어 주십시오.');
   if (row.status !== 'active') return fail(403, '쓸 수 없는 키입니다(환불됨). 문의 메일로 알려 주십시오.');
   if (row.product !== want) return fail(400, `${PRODUCTS[want]?.name || '이 프로그램'} 키가 아닙니다.`);
-  if ((await used(env, key)) >= row.max_pcs) return fail(409, `이 키는 이미 PC ${row.max_pcs}대에 등록되어 있습니다. 쓰지 않는 PC에서 먼저 등록을 풀어 주십시오.`);
+  if ((await used(env, key)) >= row.max_pcs) return full(env, key, row.max_pcs);
   const instance = newInstance();
   await env.DB.prepare('INSERT INTO activations (key, instance, name, created) VALUES (?, ?, ?, ?)').bind(key, instance, name, Date.now()).run();
   return json({ activated: true, instance, product: row.product });
@@ -382,6 +401,80 @@ async function deactivate(env, body) {
     await env.DB.prepare("DELETE FROM activations WHERE rowid = (SELECT rowid FROM activations WHERE key = ? AND instance LIKE 'legacy-%' LIMIT 1)").bind(key).run();
   }
   return json({ deactivated: true });
+}
+
+// -- 프로그램: 자리가 다 찼을 때 다른 PC 등록 풀기 ------------------------------------------
+//
+// 고장 난 PC, 다시 깐 윈도우처럼 그 PC에서 등록을 풀 수 없을 때, 새 PC에서 키를 넣고 옛 PC를 골라 풉니다.
+// 키 하나를 여러 사람이 돌려 쓰지 못하게(2026-12-27 사장님): 구매한 메일로 보낸 6자리 확인 번호를 넣어야 풀리고,
+// 30일에 2번까지만 풉니다. 풀린 PC는 하루 안에 무료판이 됩니다.
+// Lemon Squeezy 키는 이때부터 이 서버가 PC를 셉니다(그쪽에는 다시 묻지 않음, 2027-04-01부터와 같음).
+const RELEASE_LIMIT = 2;
+const RELEASE_WINDOW = 30 * 24 * 3600 * 1000;
+const CODE_LIFE = 10 * 60 * 1000;
+const CODE_TRIES = 5;
+const CODE_GAP = 60 * 1000;
+const codeHash = async (key, code) => hex(await crypto.subtle.digest('SHA-256', encoder.encode(`${key}:${code}`)));
+
+function codeMail(row, code) {
+  const brand = PRODUCTS[row.product]?.brand || '우리의 족보';
+  const text = [`${brand} 다른 PC 등록 풀기 확인 번호: ${code}`, '',
+    '이 번호를 프로그램의 정식판 창에 넣으면, 고른 PC의 등록이 풀리고 지금 PC가 등록됩니다.',
+    '10분 안에 넣어 주십시오.',
+    '직접 요청하지 않았다면 이 메일은 무시하십시오. 라이선스 키를 다른 사람이 알고 있을 수 있습니다.', '',
+    `${SELLER_FULL} · ${brand}`].join('\n');
+  const html = '<div style="font-family:\'Malgun Gothic\',sans-serif;font-size:15px;line-height:1.7;color:#1d2433">'
+    + text.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c])
+      .replace(code, `<b style="font-size:22px;letter-spacing:.2em">${code}</b>`).replace(/\n/g, '<br>') + '</div>';
+  return { to: row.email, subject: `[${brand}] 다른 PC 등록 풀기 확인 번호`, text, html, name: `${SELLER} (${brand})` };
+}
+
+async function release(env, body) {
+  const key = tidyKey(body.key);
+  const instance = String(body.instance || '');
+  const want = body.product || 'jocbo';
+  if (!key || !instance) return fail(400, '라이선스 키와 풀 PC를 골라 주십시오.');
+  const row = await env.DB.prepare('SELECT * FROM licenses WHERE key = ?').bind(key).first();
+  if (!row) return fail(404, '라이선스 키가 맞지 않습니다.');
+  if (row.status !== 'active') return fail(403, '쓸 수 없는 키입니다(환불됨).');
+  if (row.product !== want) return fail(400, `${PRODUCTS[want]?.name || '이 프로그램'} 키가 아닙니다.`);
+  const now = Date.now();
+  const { results } = await env.DB.prepare('SELECT at FROM releases WHERE key = ? AND at > ? ORDER BY at').bind(key, now - RELEASE_WINDOW).all();
+  if (results.length >= RELEASE_LIMIT) {
+    const next = new Date(results[0].at + RELEASE_WINDOW + 9 * 3600 * 1000).toISOString().slice(0, 10);
+    return fail(429, `다른 PC 등록 풀기는 30일에 ${RELEASE_LIMIT}번까지입니다. ${next}부터 다시 풀 수 있습니다.`);
+  }
+  await trimLegacy(env, key, row.max_pcs);
+  const here = await env.DB.prepare('SELECT 1 AS ok FROM activations WHERE key = ? AND instance = ?').bind(key, instance).first();
+  if (!here) return fail(404, '이미 풀린 PC입니다. 키를 다시 등록해 주십시오.');
+
+  const code = String(body.code || '').replace(/\D/g, '');
+  const held = await env.DB.prepare('SELECT * FROM release_codes WHERE key = ?').bind(key).first();
+  if (!code) {
+    // 1단계: 구매한 메일로 확인 번호를 보냅니다. 키만 아는 사람은 이 번호를 받을 수 없습니다.
+    if (!row.email) return fail(400, '이 키에는 구매 메일이 없어 확인 번호를 보낼 수 없습니다.');
+    if (held && now - held.sent < CODE_GAP) return json({ code_sent: true, email: masked(row.email) });
+    const fresh = String(crypto.getRandomValues(new Uint32Array(1))[0] % 1000000).padStart(6, '0');
+    await env.DB.prepare('INSERT INTO release_codes (key, hash, sent, tries) VALUES (?, ?, ?, 0) '
+      + 'ON CONFLICT(key) DO UPDATE SET hash = excluded.hash, sent = excluded.sent, tries = 0').bind(key, await codeHash(key, fresh), now).run();
+    if (!await sendMail(env, codeMail(row, fresh))) return fail(503, '확인 번호 메일을 보내지 못했습니다. 잠시 뒤 다시 시도해 주십시오.');
+    return json({ code_sent: true, email: masked(row.email) });
+  }
+  // 2단계: 받은 번호가 맞으면 풉니다(10분 안, 5번까지).
+  if (!held || now - held.sent > CODE_LIFE) return fail(400, '확인 번호가 지났습니다. 번호를 다시 받아 주십시오.');
+  if (held.tries >= CODE_TRIES) return fail(400, '확인 번호를 여러 번 틀렸습니다. 번호를 다시 받아 주십시오.');
+  if (await codeHash(key, code) !== held.hash) {
+    await env.DB.prepare('UPDATE release_codes SET tries = tries + 1 WHERE key = ?').bind(key).run();
+    return fail(400, '확인 번호가 맞지 않습니다.');
+  }
+  const writes = [
+    env.DB.prepare('DELETE FROM activations WHERE key = ? AND instance = ?').bind(key, instance),
+    env.DB.prepare('INSERT INTO releases (key, instance, at) VALUES (?, ?, ?)').bind(key, instance, now),
+    env.DB.prepare('DELETE FROM release_codes WHERE key = ?').bind(key),
+  ];
+  if (row.source === 'lemonsqueezy') writes.push(env.DB.prepare("UPDATE licenses SET source = 'lemonsqueezy-here' WHERE key = ?").bind(key));
+  await env.DB.batch(writes);
+  return json({ released: true });
 }
 
 // -- 홈페이지: 구매 완료·다시 받기 -------------------------------------------------
@@ -496,5 +589,6 @@ export async function licenseApi(request, env, parts) {
   if (method === 'POST' && parts[1] === 'resend') return opened(request, await resend(env, body));
   if (method === 'POST' && parts[1] === 'activate') return activate(env, body);
   if (method === 'POST' && parts[1] === 'deactivate') return deactivate(env, body);
+  if (method === 'POST' && parts[1] === 'release') return release(env, body);
   return fail(404, '없는 요청입니다.');
 }

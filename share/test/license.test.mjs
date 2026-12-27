@@ -464,3 +464,80 @@ test('운영자 알림: 환불은 처음 한 번만, 승인 전에는 알리지 
   assert.equal(mails.length, 1);
   assert.ok(mails[0].subject.includes('[환불] 우리의 족보 · 홍길동 님'));
 });
+
+// 다른 PC 풀기: 확인 번호를 받아(구매 메일) 넣습니다.
+async function releaseWith(key, instance) {
+  const first = await read(await call('license/release', { key, instance, product: 'jocbo' }));
+  if (!first.code_sent) return first;
+  env.DB.sql.prepare('UPDATE release_codes SET sent = sent - 61000').run(); // 다음 시험에서 새 번호를 받을 수 있게
+  const code = mails.at(-1).text.match(/확인 번호: (\d{6})/)[1];
+  return read(await call('license/release', { key, instance, product: 'jocbo', code }));
+}
+
+test('자리가 다 차면 등록된 PC 목록을 주고, 구매 메일의 확인 번호로 하나를 풀면 바로 등록(30일에 2번까지)', async () => {
+  await hook({ event_type: 'transaction.completed', data: { id: TXN } });
+  const key = env.DB.sql.prepare('SELECT key FROM licenses').get().key;
+  const a = await read(await call('license/activate', { key, name: 'PC-1', product: 'jocbo' }));
+  await call('license/activate', { key, name: 'PC-2', product: 'jocbo' });
+  const third = await read(await call('license/activate', { key, name: 'PC-3', product: 'jocbo' }));
+  assert.equal(third.status, 409);
+  assert.equal(third.full, true);
+  assert.deepEqual(third.pcs.map(p => p.name), ['PC-1', 'PC-2']);
+  // 다른 상품 키·없는 키·없는 자리는 풀지 않음
+  assert.equal((await call('license/release', { key, instance: a.instance, product: 'findinside' })).status, 400);
+  assert.equal((await call('license/release', { key: 'JOCBO-AAAA-BBBB-CCCC-DDDD', instance: a.instance, product: 'jocbo' })).status, 404);
+  assert.equal((await call('license/release', { key, instance: 'ins_none', product: 'jocbo' })).status, 404);
+  // 키만 알아서는 풀리지 않음: 번호는 구매 메일로만 가고, 틀린 번호는 거절
+  const sent = await read(await call('license/release', { key, instance: a.instance, product: 'jocbo' }));
+  assert.equal(sent.code_sent, true);
+  assert.equal(sent.email, 'b****@example.com');
+  assert.equal(mails.at(-1).to, 'buyer@example.com');
+  const wrong = await read(await call('license/release', { key, instance: a.instance, product: 'jocbo', code: '000000' === mails.at(-1).text.match(/(\d{6})/)[1] ? '111111' : '000000' }));
+  assert.equal(wrong.status, 400);
+  assert.equal((await read(await call('license/validate', { key, instance: a.instance, product: 'jocbo' }))).valid, true);
+  assert.equal((await releaseWith(key, a.instance)).released, true);
+  // 풀린 PC는 확인에서 valid:false, 새 PC는 등록됨
+  assert.equal((await read(await call('license/validate', { key, instance: a.instance, product: 'jocbo' }))).valid, false);
+  const c = await read(await call('license/activate', { key, name: 'PC-3', product: 'jocbo' }));
+  assert.equal(c.activated, true);
+  // 두 번째 풀기까지 되고, 세 번째는 30일 기다림
+  const pcs = (await read(await call('license/activate', { key, name: 'PC-4', product: 'jocbo' }))).pcs;
+  assert.equal((await releaseWith(key, pcs[0].instance)).released, true);
+  await call('license/activate', { key, name: 'PC-4', product: 'jocbo' });
+  const more = (await read(await call('license/activate', { key, name: 'PC-5', product: 'jocbo' }))).pcs;
+  const r = await read(await call('license/release', { key, instance: more[0].instance, product: 'jocbo' }));
+  assert.equal(r.status, 429);
+  assert.match(r.detail, /30일에 2번/);
+});
+
+test('확인 번호: 다섯 번 틀리면 막히고, 10분이 지나면 다시 받아야 함', async () => {
+  await hook({ event_type: 'transaction.completed', data: { id: TXN } });
+  const key = env.DB.sql.prepare('SELECT key FROM licenses').get().key;
+  const a = await read(await call('license/activate', { key, name: 'PC-1', product: 'jocbo' }));
+  await call('license/release', { key, instance: a.instance, product: 'jocbo' });
+  const code = mails.at(-1).text.match(/확인 번호: (\d{6})/)[1];
+  const bad = code === '123456' ? '654321' : '123456';
+  for (let i = 0; i < 5; i++) await call('license/release', { key, instance: a.instance, product: 'jocbo', code: bad });
+  const locked = await read(await call('license/release', { key, instance: a.instance, product: 'jocbo', code }));
+  assert.match(locked.detail, /여러 번 틀렸습니다/);
+  env.DB.sql.prepare('UPDATE release_codes SET sent = sent - 700000, tries = 0').run();
+  assert.match((await read(await call('license/release', { key, instance: a.instance, product: 'jocbo', code }))).detail, /지났습니다/);
+});
+
+test('Lemon Squeezy 키: 자리가 다 차면 목록(겹친 자리표는 빼고)을 주고, 풀면 그때부터 여기서 셈', async () => {
+  const key = 'A1B2C3D4-1111-4222-8333-444455556666';
+  await call('license/activate', { key, name: 'PC-2', product: 'jocbo' });
+  // 자리표가 이름 있는 PC와 겹쳐 3건이 된 경우(실제 손님 두 분과 같은 모양)
+  env.DB.sql.prepare("INSERT INTO activations (key, instance, name, created) VALUES (?, 'ins_named', 'PC-1', 1)").run(key);
+  const full = await read(await call('license/activate', { key, name: 'PC-3', product: 'jocbo' }));
+  assert.equal(full.status, 409);
+  assert.equal(full.pcs.length, 2);
+  assert.ok(full.pcs.every(p => !p.instance.startsWith('legacy-')));
+  const target = full.pcs.find(p => p.name === 'PC-1').instance;
+  assert.equal((await releaseWith(key, target)).released, true);
+  assert.equal(mails.at(-2)?.to ?? mails.at(-1).to, 'ls-buyer@example.com');
+  assert.equal(env.DB.sql.prepare('SELECT source FROM licenses').get().source, 'lemonsqueezy-here');
+  const c = await read(await call('license/activate', { key, name: 'PC-3', product: 'jocbo' }));
+  assert.equal(c.activated, true);
+  assert.equal((await read(await call('license/validate', { key, instance: c.instance, product: 'jocbo' }))).valid, true);
+});

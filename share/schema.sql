@@ -57,3 +57,19 @@ CREATE TABLE IF NOT EXISTS mail_log (
   email TEXT PRIMARY KEY,
   last INTEGER NOT NULL
 );
+
+-- 다른 PC 등록 풀기(키를 아는 사람이 남의 자리를 자꾸 빼지 못하게 30일에 2번까지).
+CREATE TABLE IF NOT EXISTS releases (
+  key TEXT NOT NULL,
+  instance TEXT NOT NULL,
+  at INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS releases_key ON releases (key, at);
+
+-- 다른 PC 등록 풀기 확인 번호(구매 메일로 보냄, 10분, 5번까지). 번호는 해시만 둡니다.
+CREATE TABLE IF NOT EXISTS release_codes (
+  key TEXT PRIMARY KEY,
+  hash TEXT NOT NULL,
+  sent INTEGER NOT NULL,
+  tries INTEGER NOT NULL DEFAULT 0
+);
