@@ -6876,6 +6876,7 @@ const HANJA_FIELD_LABELS={note:'기록 / 생애',title:'족보명',clan_name:'�
 // plain reading's characters first and the surname's own put at the front.
 const SURNAME_READINGS={김:'금',이:'리',임:'림',유:'류',나:'라',노:'로',여:'려',양:'량',륙:'유',령:'영'};
 const SURNAME_HANJA={김:'金',이:'李',박:'朴',최:'崔',정:'鄭',강:'姜',조:'趙',윤:'尹',장:'張',임:'林',한:'韓',오:'吳',서:'徐',신:'申',권:'權',황:'黃',안:'安',송:'宋',전:'全',홍:'洪',유:'柳',여:'呂',고:'高',문:'文',양:'梁',손:'孫',배:'裴',백:'白',허:'許',남:'南',심:'沈',노:'盧',추:'秋',우:'禹',구:'具',류:'柳'};
+const SURNAME_VARIANTS={여:[['吕','성씨 려(呂의 간체자)']]};
 // The characters a syllable may be written with: those with a meaning first, in
 // the order they are most used, then the rare rest, which the picker folds away.
 function hanjaCandidates(syllable){
@@ -6896,6 +6897,13 @@ function hanjaCandidates(syllable){
  const at=common.findIndex(one=>one.hanja===first);
  if(at>0)common.unshift(...common.splice(at,1));
  else if(at<0&&rare.includes(first)){rare.splice(rare.indexOf(first),1);common.unshift({hanja:first,meaning:''});}
+ // 성씨로 쓰는 간체자(吕)는 정자(呂) 바로 다음에 둡니다(2026-12-28 사장님: 잘 쓰지 않는 한자 속에 있으면 아무도 못 찾음).
+ for(const [hanja,meaning] of SURNAME_VARIANTS[syllable]||[]){
+  const c=common.findIndex(one=>one.hanja===hanja);
+  if(c>=0)common.splice(c,1);
+  if(rare.includes(hanja))rare.splice(rare.indexOf(hanja),1);
+  common.splice(common[0]?.hanja===first?1:0,0,{hanja,meaning});
+ }
  return {common,rare};
 }
 // 金 under 김: "사람의 성 김", the first of the meanings given for that reading.
@@ -6962,7 +6970,9 @@ function renderHanjaStep(){
   return `<span><b>${esc(picked)}</b> ${esc(meaning||ch)}</span>`;
  }).filter(Boolean);
  $('#hanjaMeaning').innerHTML=meanings.length?meanings.join('<i>·</i>'):'고른 한자의 뜻이 여기에 이어서 나옵니다';
- $('#hanjaCount').innerHTML=`<b>'${esc(syllable)}'</b> 음의 한자 ${common.length+rare.length}자`;
+ // 아래로 더 있는 줄 알게 처음부터 나눠 적습니다(2026-12-28 사장님).
+ $('#hanjaCount').innerHTML=`<b>'${esc(syllable)}'</b> 음의 한자 ${common.length+rare.length}자`
+  +(rare.length&&common.length?`<br>자주 쓰는 ${common.length}자 · 아래로 잘 쓰지 않는 ${rare.length}자`:'');
  $('#hanjaSearch').value='';
  $('#hanjaBack').disabled=index===0;
  $('#hanjaFoot').textContent=hanjaState.keep
@@ -6986,7 +6996,8 @@ function paintHanjaCandidates(){
    ?`<p class="hanja-none">'${esc(query)}' 뜻의 '${esc(syllable)}' 한자가 없습니다. 다른 말로 찾아보세요.</p>`
    :`<p class="hanja-none">'${esc(syllable)}' 음의 한자가 없습니다. 이 글자는 한글로 남습니다.</p>`;
  if(rareShown.length)
-  html+=`<details class="hanja-rare"${query||!shown.length?' open':''}><summary>잘 쓰지 않는 한자 ${rareShown.length}자 더 보기</summary>`
+  // 처음부터 펼쳐 둡니다(2026-12-28 사장님: 접혀 있으면 밑에 더 있는 줄 모름). 머리줄을 누르면 접힙니다.
+  html+=`<details class="hanja-rare" open><summary>잘 쓰지 않는 한자 ${rareShown.length}자</summary>`
    +`<div>${rareShown.map(hanja=>`<button type="button" class="hanja-rare-one${chosen[index]===hanja?' chosen':''}" data-hanja="${esc(hanja)}">${esc(hanja)}</button>`).join('')}</div></details>`;
  const list=$('#hanjaCandidates');
  list.innerHTML=html;
