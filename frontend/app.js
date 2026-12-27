@@ -6867,8 +6867,10 @@ async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await
  hanjaMeanings=await fetch('/hanjahun.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
  // 생김새만 다른 같은 글자의 짝(정자·간체자·이체자). 없으면 짝 없이 그대로 보입니다.
  hanjaVariants=await fetch('/hanjavariant.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+ // 한국 한자 사전에 뜻이 없는 글자의 뜻(짝 글자에서 빌린 뜻, 유니코드 영어 뜻을 옮긴 뜻). 뜻으로 찾기에 씁니다.
+ hanjaExtra=await fetch('/hanjahun-extra.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
  return hanjaIndex;}
-let hanjaMeanings=null,hanjaVariants=null;
+let hanjaMeanings=null,hanjaVariants=null,hanjaExtra=null;
 // The picker walks a queue of fields, one syllable at a time, writing each
 // finished field back where it came from. A person's name is a queue of one.
 const HANJA_FIELD_LABELS={note:'기록 / 생애',title:'족보명',clan_name:'성씨 / 가문',bon_gwan:'본관',branch_name:'파명',founder:'시조',hanja_name:'한자명'};
@@ -6897,7 +6899,7 @@ function hanjaCandidates(syllable){
    if(!seen.has(hanja)){seen.add(hanja);order.push({hanja,meaning});}
  for(const reading of readings)
   for(const hanja of (hanjaIndex[reading]||[]).slice().sort(byStroke))
-   if(!seen.has(hanja)){seen.add(hanja);order.push({hanja,meaning:''});}
+   if(!seen.has(hanja)){seen.add(hanja);order.push({hanja,meaning:hanjaExtra?.[hanja]||''});}
  const first=SURNAME_HANJA[syllable];
  const at=order.findIndex(one=>one.hanja===first);
  if(at>0)order.unshift(...order.splice(at,1));
@@ -6912,7 +6914,7 @@ function hanjaCandidates(syllable){
    // 뜻이 없는 글자는 무슨 글자의 다른 모양인지 적습니다(예: 呂 간체자).
    // kind는 one이 짝에게 무엇인지, 짝 쪽 목록은 짝이 one에게 무엇인지 적혀 있습니다.
    const role=(hanjaVariants[other]||[]).find(([x])=>x===one.hanja)?.[1]||{s:'t',t:'s'}[kind]||'v';
-   put(twin.meaning?twin:{hanja:other,meaning:`${one.hanja}의 ${VARIANT_KIND[role]}`});
+   put(twin.meaning&&!hanjaExtra?.[other]?twin:{hanja:other,meaning:`${one.hanja}의 ${VARIANT_KIND[role]}`+(hanjaExtra?.[other]&&!/의 (간체자|정자|이체자)$/.test(hanjaExtra[other])?`, ${hanjaExtra[other]}`:'')});
   }
  }
  return {common,rare:[]};
@@ -6923,7 +6925,7 @@ function hanjaMeaning(hanja,syllable){
   const found=(hanjaMeanings?.[reading]||[]).find(([one])=>one===hanja);
   if(found)return found[1].split(',')[0].trim();
  }
- return '';
+ return hanjaExtra?.[hanja]?.split(',')[0].trim()||'';
 }
 
 function finishHanjaField(){

@@ -1,0 +1,54 @@
+"""한국 한자 사전(frontend/hanjahun.json)에 뜻이 없는 글자에 뜻을 붙여 frontend/hanjahun-extra.json 을 만듭니다.
+한자 고르는 창의 '뜻으로 찾기'에 걸리게 하려는 것입니다(2026-12-28 사장님).
+
+1. 짝 글자의 뜻 빌리기: 생김새만 다른 같은 글자(frontend/hanjavariant.json)에 뜻이 있으면
+   "餘(남을 여)의 간체자"처럼 적습니다.
+2. 그래도 없으면 유니코드 Unihan 영어 뜻(kDefinition)을 한국어로 옮긴 뜻을 씁니다.
+   옮긴 뜻은 '<한자>\\t<뜻>' 줄로 된 파일들로 받습니다(Claude로 옮김).
+
+    python tools/build_hanjaextra.py <옮긴 뜻 파일> [<옮긴 뜻 파일> ...]
+
+값: {글자: 뜻}.
+"""
+import json
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+FRONT = ROOT / 'frontend'
+KIND = {'s': '간체자', 't': '정자', 'v': '이체자'}
+
+
+def main(files):
+    eum = json.loads((FRONT / 'hanjaeum.json').read_text(encoding='utf-8'))
+    hun = json.loads((FRONT / 'hanjahun.json').read_text(encoding='utf-8'))
+    variants = json.loads((FRONT / 'hanjavariant.json').read_text(encoding='utf-8'))
+    first = {}
+    for entries in hun.values():
+        for hanja, meaning in entries:
+            first.setdefault(hanja, meaning.split(',')[0].strip())
+    out = {}
+    for hanja in eum:
+        if hanja in first:
+            continue
+        for other, kind in variants.get(hanja, []):
+            if other in first:
+                out[hanja] = f'{other}({first[other]})의 {KIND[kind]}'
+                break
+    translated = 0
+    for name in files:
+        for line in Path(name).read_text(encoding='utf-8').splitlines():
+            if '\t' not in line:
+                continue
+            hanja, meaning = line.split('\t', 1)
+            meaning = meaning.strip()
+            if hanja in eum and hanja not in first and hanja not in out and meaning:
+                out[hanja] = meaning
+                translated += 1
+    path = FRONT / 'hanjahun-extra.json'
+    path.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
+    print(f'{path}: {len(out)}자 (짝에서 빌림 {len(out) - translated}, 옮김 {translated})')
+
+
+if __name__ == '__main__':
+    main(sys.argv[1:])
