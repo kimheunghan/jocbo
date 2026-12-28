@@ -62,13 +62,21 @@ def main(kangxi, unihan, meaning_out, todo_out):
             if len(head) == 1 and ord(head) >= 0x3400 and head not in eum:
                 entries[head].append(m.group(2))
     text = {c: clean(' '.join(v)) for c, v in entries.items()}
-    hangul = {}
+    hangul, korean, variants = {}, set(), collections.defaultdict(list)
     with zipfile.ZipFile(unihan) as z:
         for name in z.namelist():
             for line in z.read(name).decode('utf-8').splitlines():
-                if '\tkHangul\t' in line:
-                    cp, _, value = line.split('\t', 2)
-                    hangul[chr(int(cp[2:], 16))] = value.split()[0].split(':')[0]
+                if not line.startswith('U+'):
+                    continue
+                cp, field, value = line.split('\t', 2)
+                c = chr(int(cp[2:], 16))
+                if field == 'kHangul':
+                    hangul[c] = value.split()[0].split(':')[0]
+                elif field == 'kIRG_KSource':
+                    korean.add(c)
+                elif field in ('kZVariant', 'kSemanticVariant', 'kTraditionalVariant', 'kSimplifiedVariant'):
+                    variants[c] += [chr(int(x.split('<')[0][2:], 16)) for x in value.split()]
+    korean_variants = {c: variants[c] for c in korean if c in variants}
 
     def same_as(c, known):
         for pattern in SAME:
@@ -96,9 +104,21 @@ def main(kangxi, unihan, meaning_out, todo_out):
                 x = same_as(c, out)
                 if x:
                     out[c] = out[x]
+    # 강희자전에 없어도 유니코드에 한국어 음이 있는 글자(인명용 한자 등), 한국 표준 글자 가운데
+    # 같은 글자의 다른 모양(정자·간체자·이체자)에 음이 있는 글자(2026-12-28). 호환 한자(U+F900~)는
+    # 이미 있는 글자를 다른 음으로 읽으려고 따로 둔 번호라 넣지 않습니다.
+    for c, value in hangul.items():
+        if c not in eum and c not in out and not 0xF900 <= ord(c) <= 0xFAFF:
+            out[c] = value
+    for c, partners in korean_variants.items():
+        if c not in eum and c not in out:
+            for x in partners:
+                if x in eum or x in out:
+                    out[c] = eum.get(x) or out[x]
+                    break
     path = FRONT / 'hanjaeum-extra.json'
     path.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
-    print(f'{path}: {len(out)}자 (강희자전 글자 {len(text)}자 가운데)')
+    print(f'{path}: {len(out)}자 (강희자전 글자 {len(text)}자, 유니코드 한국어 음·한국 표준 글자 포함)')
 
     only, todo = [], []
     for c in text:
