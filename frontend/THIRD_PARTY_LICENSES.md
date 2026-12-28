@@ -106,7 +106,9 @@ authorization of the copyright holder.
 ---
 
 Some meanings in `hanjahun-extra.json` (rare characters that Unihan gives no
-English definition for) are Korean translations of dictionary glosses from:
+English definition for), and the readings in `hanjaeum-extra.json` (Kangxi
+Dictionary characters missing from `hanjaeum.json`, read from the dictionary's
+own 音X / 同X notes and fanqie), are Korean renderings of material from:
 
 - Wiktionary (English edition https://en.wiktionary.org and Chinese edition
   https://zh.wiktionary.org), by Wiktionary contributors, taken from the
@@ -119,5 +121,6 @@ English definition for) are Korean translations of dictionary glosses from:
 
 These transcriptions and glosses are licensed under the Creative Commons Attribution-ShareAlike 4.0
 International License (https://creativecommons.org/licenses/by-sa/4.0/).
-Changes: glosses were translated into Korean and shortened. The file
-`hanjahun-extra.json` is offered under the same license (CC BY-SA 4.0).
+Changes: glosses were translated into Korean and shortened. The files
+`hanjahun-extra.json` and `hanjaeum-extra.json` are offered under the same
+license (CC BY-SA 4.0).

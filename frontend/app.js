@@ -108,20 +108,33 @@ function noteText(text){
  if(scriptMode!=='hangul')return text;
  return String(text??'').split('\n').map(line=>/^\s*원문\s*[:：]/.test(line)?line:(readingOf(line)||line)).join('\n');
 }
+// 한자 → 한글 음. 한국어 음 사전에 없는 옛 문헌 글자(강희자전 글자, 𠀀 등)의 음은
+// hanjaeum-extra.json 에서 더합니다(2026-12-28, tools/build_hanjaeumextra.py). 없으면 앞 사전만 씁니다.
+let hanjaReadingsLoad=null;
+function fetchHanjaReadings(){
+ if(!hanjaReadingsLoad)hanjaReadingsLoad=Promise.all([
+  fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전 불러오기 실패');return r.json();}),
+  fetch('/hanjaeum-extra.json').then(r=>r.ok?r.json():{}).catch(()=>({}))
+ ]).then(([data,more])=>{for(const [hanja,reading] of Object.entries(more))if(!(hanja in data))data[hanja]=reading;return data;})
+  .catch(err=>{hanjaReadingsLoad=null;throw err;});
+ return hanjaReadingsLoad;
+}
 async function loadHanjaDict(){
  if(hanjaReadings)return hanjaReadings;
- hanjaReadings=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전 불러오기 실패');return r.json();});
+ hanjaReadings=await fetchHanjaReadings();
  return hanjaReadings;
 }
+// 기본 한자에 확장 A·호환 한자·옛 문헌 글자(확장 B 이후, 𠀀 등)까지(2026-12-28).
+const HANJA_CHAR=/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u{20000}-\u{3FFFF}]/u;
 function readingOf(text){
  if(!hanjaReadings||!text)return '';
  const chars=Array.from(String(text));
  let changed=false,given=-1;
  const out=chars.map((ch,index)=>{
-  if(!/[一-鿿]/.test(ch))return ch;
+  if(!HANJA_CHAR.test(ch))return ch;
   // A surname reads as a surname where a name begins: before 氏, or at the start of
   // a word, which is what 金之岱 is inside 英憲公(金之岱).
-  const opensWord=index===0||!/[一-鿿]/.test(chars[index-1]);
+  const opensWord=index===0||!HANJA_CHAR.test(chars[index-1]);
   if(HANJA_SURNAME[ch]&&(chars[index+1]==='氏'||opensWord&&!goldPlace(chars,index))){
    changed=true;
    // The given name after it is a word of its own and takes the same initial
@@ -6858,7 +6871,7 @@ for(const button of document.querySelectorAll('[data-clear-date]')){
 }
 $('#personForm').elements.gender.onchange=paintGenderScript;
 $('#newPerson').onclick=()=>editPerson();$('#cancelPerson').onclick=()=>$('#personDialog').close();$('#closePersonDialog').onclick=()=>$('#personDialog').close();
-async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전 불러오기 실패');return r.json();});hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}
+async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetchHanjaReadings();hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}
  // 訓, the word a character is taught by (天 하늘 천), per reading from the most
  // used character down (tools/build_hanjahun.py). Without it the picker still
  // works, as it did before, on readings alone.
@@ -6893,7 +6906,8 @@ const readingFor=(hanja,syllable)=>{const all=String(hanjaReadings?.[hanja]||'')
 const extraMeaning=(hanja,syllable)=>{const m=hanjaExtra?.[hanja];return m?withReading(m,readingFor(hanja,syllable)):'';};
 function hanjaCandidates(syllable){
  const byStroke=(a,b)=>{
-  const common=ch=>{const at=ch.codePointAt(0);return at>=0x4e00&&at<=0x9fff?0:1;};
+  // 기본 한자, 확장 A, 옛 문헌 글자(확장 B 이후, 𠀀 등) 차례.
+  const common=ch=>{const at=ch.codePointAt(0);return at>=0x4e00&&at<=0x9fff?0:at<0x20000?1:2;};
   return common(a)-common(b)||a.localeCompare(b,'ko');
  };
  const readings=[syllable];

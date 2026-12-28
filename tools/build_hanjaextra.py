@@ -9,6 +9,8 @@
    (2026-12-28, 1,564자). 앞 파일에 있는 글자는 덮지 않으므로 영어 뜻 파일을 먼저 줍니다.
 4. 그래도 없으면 위키낱말사전(영어판·중국어판)과 CC-CEDICT 풀이를 옮긴 파일을 씁니다
    (2026-12-28). 그다음 위키문헌의 강희자전 원문 풀이를 옮긴 파일(1,566자).
+5. 음 사전에 없던 강희자전 글자(frontend/hanjaeum-extra.json)의 뜻: 강희자전 풀이를 옮긴 파일과,
+   tools/build_hanjaeumextra.py 가 적은 'X의 이체자' 파일(맨 뒤에 줌).
    뜻이 '-'인 줄은 풀이에 뜻이 없던 글자라 넣지 않습니다.
 
     python tools/build_hanjaextra.py <옮긴 뜻 파일> [<옮긴 뜻 파일> ...]
@@ -26,6 +28,11 @@ KIND = {'s': '간체자', 't': '정자', 'v': '이체자'}
 
 def main(files):
     eum = json.loads((FRONT / 'hanjaeum.json').read_text(encoding='utf-8'))
+    # 강희자전에서 음을 붙인 글자(tools/build_hanjaeumextra.py)도 뜻을 받습니다.
+    more = FRONT / 'hanjaeum-extra.json'
+    if more.exists():
+        for hanja, reading in json.loads(more.read_text(encoding='utf-8')).items():
+            eum.setdefault(hanja, reading)
     hun = json.loads((FRONT / 'hanjahun.json').read_text(encoding='utf-8'))
     variants = json.loads((FRONT / 'hanjavariant.json').read_text(encoding='utf-8'))
     first = {}
@@ -51,8 +58,12 @@ def main(files):
                 continue
             # 뜻이 'X의 이체자'뿐이면 X의 뜻을 붙임: '馨(꽃다울 형)의 이체자'
             other = meaning[:1]
-            if meaning[1:3] == '의 ' and ',' not in meaning and other in first:
-                meaning = f'{other}({first[other]}){meaning[1:]}'
+            if meaning[1:3] == '의 ' and ',' not in meaning:
+                taught = first.get(other)
+                if not taught and other in out and '(' not in out[other]:
+                    taught = out[other].split(',')[0].strip() + ' ' + eum.get(other, '').split(',')[0]
+                if taught:
+                    meaning = f'{other}({taught.strip()}){meaning[1:]}'
             if hanja in eum and hanja not in first and hanja not in out and meaning:
                 out[hanja] = meaning
                 translated += 1
