@@ -113,8 +113,11 @@ English definition for) are Korean translations of dictionary glosses from:
   wiktextract data at https://kaikki.org.
 - CC-CEDICT (https://www.mdbg.net/chinese/dictionary?page=cc-cedict), by the
   CC-CEDICT contributors.
+- The Kangxi Dictionary (康熙字典, 1716, public domain) as transcribed on
+  Chinese Wikisource (https://zh.wikisource.org/wiki/康熙字典), by Wikisource
+  contributors.
 
-Both are licensed under the Creative Commons Attribution-ShareAlike 4.0
+These transcriptions and glosses are licensed under the Creative Commons Attribution-ShareAlike 4.0
 International License (https://creativecommons.org/licenses/by-sa/4.0/).
 Changes: glosses were translated into Korean and shortened. The file
 `hanjahun-extra.json` is offered under the same license (CC BY-SA 4.0).
