@@ -12,7 +12,10 @@ frontend/hanjaeum-extra.json 을 만듭니다(2026-12-28 사장님: 옛 문헌�
 또 풀이가 'X의 다른 모양'이라는 말뿐인 글자는 뜻 파일 '<한자>\\t<X의 이체자>' 로 적습니다
 (tools/build_hanjaextra.py 에 줍니다). 나머지 풀이는 '<한자>\\t<음>\\t<풀이>' 로 적어 한국어 뜻으로 옮깁니다.
 
-    python tools/build_hanjaeumextra.py <위키문헌 강희자전 JSON> <Unihan.zip> <뜻 파일> <옮길 풀이 파일>
+    python tools/build_hanjaeumextra.py <위키문헌 강희자전 JSON> <Unihan.zip> <뜻 파일> <옮길 풀이 파일> [<음마다 옮길 풀이 파일>]
+
+음마다 옮길 풀이 파일('<한자>\\t<음>\\t<그 음의 풀이>')은 음이 여럿이거나 풀이가 긴 글자의 것이며,
+옮긴 뜻('<한자>\\t<음>\\t<뜻>')은 tools/build_hanjaextra.py 에 줍니다.
 """
 import collections
 import json
@@ -48,19 +51,30 @@ def fanqie(upper, lower, eum):
     return chr(0xAC00 + first * 588 + rest)
 
 
-def main(kangxi, unihan, meaning_out, todo_out):
+def said_reading(piece, c, known):
+    """'又' 마디가 적은 음: '音X'·'X去聲'이면 X의 음, 반절뿐이면 '?', 음 말이 없으면 None(앞 음 그대로)."""
+    for pattern in (r'音(.)', r'(.)[平上去入]聲'):
+        m = re.search(pattern, piece)
+        if m and m.group(1) != c and m.group(1) in known:
+            return known[m.group(1)].split(',')[0]
+    return '?' if '切' in piece else None
+
+
+def main(kangxi, unihan, meaning_out, todo_out, reading_out=None):
     eum = json.loads((FRONT / 'hanjaeum.json').read_text(encoding='utf-8'))
     hun = json.loads((FRONT / 'hanjahun.json').read_text(encoding='utf-8'))
     first = {}
     for entries in hun.values():
         for hanja, meaning in entries:
             first.setdefault(hanja, meaning.split(',')[0].strip())
-    entries = collections.defaultdict(list)
+    entries, every = collections.defaultdict(list), collections.defaultdict(list)
     for page in json.loads(Path(kangxi).read_text(encoding='utf-8')).values():
         for m in re.finditer(r'^==\s*([^=\n]+?)\s*==\s*\n(.*?)(?=^==|\Z)', page, re.M | re.S):
             head = m.group(1).strip()
-            if len(head) == 1 and ord(head) >= 0x3400 and head not in eum:
-                entries[head].append(m.group(2))
+            if len(head) == 1 and ord(head) >= 0x3400:
+                every[head].append(m.group(2))
+                if head not in eum:
+                    entries[head].append(m.group(2))
     text = {c: clean(' '.join(v)) for c, v in entries.items()}
     hangul, korean, variants = {}, set(), collections.defaultdict(list)
     with zipfile.ZipFile(unihan) as z:
@@ -116,6 +130,39 @@ def main(kangxi, unihan, meaning_out, todo_out):
                 if x in eum or x in out:
                     out[c] = eum.get(x) or out[x]
                     break
+    # 둘째 음 이하(2026-12-28 사장님: 옛 뜻·옛 음도 모두). 풀이의 '又' 마디마다 '音X'·'X去聲'처럼
+    # 같은 음의 글자를 적어 둔 것만 음으로 씁니다. 반절만 있는 마디는 우리 한자음과 어긋나기
+    # 쉬워(他念切 → 텸) 그 마디를 뺍니다. 한국 한자 사전(hanjahun.json)에 있는 글자는 그 사전의 음과 뜻을 씁니다.
+    known = {**out, **eum}
+    taught = set(first)
+    per_reading = []
+    for c, parts in every.items():
+        if c not in known or c in taught:
+            continue
+        whole = re.sub(r'【考證】.*$', '', clean(' '.join(parts)))
+        pieces = [p.strip() for p in re.split(r'\s又', ' ' + whole) if p.strip()]
+        base = known[c].split(',')[0]
+        now, groups = base, {}
+        for i, piece in enumerate(pieces):
+            r = base if i == 0 else said_reading(piece, c, known)
+            if r == '?':
+                now = '?'
+            elif r:
+                now = r
+            groups.setdefault(now, []).append(piece)
+        groups.pop('?', None)
+        groups.setdefault(base, [])
+        more = [r for r in groups if r != base]
+        if more:
+            have = known[c].split(',')
+            out[c] = ','.join(have + [r for r in more if r not in have])
+        if more or len(pieces) > 1 or len(whole) > 120:
+            for r, g in groups.items():
+                if g:
+                    per_reading.append(f'{c}\t{r}\t{" 又 ".join(g)[:600]}')
+    if reading_out:
+        Path(reading_out).write_text('\n'.join(per_reading) + '\n', encoding='utf-8')
+        print(f'음마다 옮길 풀이 {len(per_reading)}줄')
     path = FRONT / 'hanjaeum-extra.json'
     path.write_text(json.dumps(out, ensure_ascii=False, separators=(',', ':')), encoding='utf-8')
     print(f'{path}: {len(out)}자 (강희자전 글자 {len(text)}자, 유니코드 한국어 음·한국 표준 글자 포함)')
@@ -142,4 +189,4 @@ def main(kangxi, unihan, meaning_out, todo_out):
 
 
 if __name__ == '__main__':
-    main(*sys.argv[1:5])
+    main(*sys.argv[1:6])

@@ -115,7 +115,15 @@ function fetchHanjaReadings(){
  if(!hanjaReadingsLoad)hanjaReadingsLoad=Promise.all([
   fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전 불러오기 실패');return r.json();}),
   fetch('/hanjaeum-extra.json').then(r=>r.ok?r.json():{}).catch(()=>({}))
- ]).then(([data,more])=>{for(const [hanja,reading] of Object.entries(more))if(!(hanja in data))data[hanja]=reading;return data;})
+ ]).then(([data,more])=>{
+  // 강희자전의 둘째 음 이하(又 音X)도 더합니다. 첫 음은 그대로 두어 '한글로 보기'는 전처럼 읽습니다.
+  for(const [hanja,reading] of Object.entries(more)){
+   if(!(hanja in data)){data[hanja]=reading;continue;}
+   const have=new Set(data[hanja].split(/[,/\s]+/).filter(Boolean));
+   const add=reading.split(',').filter(one=>one&&!have.has(one));
+   if(add.length)data[hanja]+=','+add.join(',');
+  }
+  return data;})
   .catch(err=>{hanjaReadingsLoad=null;throw err;});
  return hanjaReadingsLoad;
 }
@@ -6903,7 +6911,9 @@ const VARIANT_KIND={s:'간체자',t:'정자',v:'이체자'};
 const withReading=(meaning,reading)=>!reading?meaning:meaning.split(', ').map(x=>x.endsWith(' '+reading)?x:`${x} ${reading}`).join(', ');
 // 글자의 음: 여러 음이 있으면 지금 고르는 음절(여)이나 그 성씨 음(려) 쪽을 씁니다.
 const readingFor=(hanja,syllable)=>{const all=String(hanjaReadings?.[hanja]||'').split(/[,/\s]+/).filter(Boolean);return all.find(r=>r===syllable)||all.find(r=>r===SURNAME_READINGS[syllable])||all[0]||syllable||'';};
-const extraMeaning=(hanja,syllable)=>{const m=hanjaExtra?.[hanja];return m?withReading(m,readingFor(hanja,syllable)):'';};
+// 뜻은 글자마다 하나("핥을, 맛볼")이거나, 음마다 따로({"개":"빌, 줄","갈":"빌"})입니다(2026-12-28 옛 뜻·옛 음).
+const extraRaw=(hanja,syllable)=>{const m=hanjaExtra?.[hanja];if(!m||typeof m==='string')return m||'';const r=readingFor(hanja,syllable);return m[r]||m[SURNAME_READINGS[syllable]]||Object.values(m)[0]||'';};
+const extraMeaning=(hanja,syllable)=>{const m=extraRaw(hanja,syllable);return m?withReading(m,readingFor(hanja,syllable)):'';};
 function hanjaCandidates(syllable){
  const byStroke=(a,b)=>{
   // 기본 한자, 확장 A, 옛 문헌 글자(확장 B 이후, 𠀀 등) 차례.
@@ -6933,7 +6943,9 @@ function hanjaCandidates(syllable){
    // 뜻이 없는 글자는 무슨 글자의 다른 모양인지 적습니다(예: 呂 간체자).
    // kind는 one이 짝에게 무엇인지, 짝 쪽 목록은 짝이 one에게 무엇인지 적혀 있습니다.
    const role=(hanjaVariants[other]||[]).find(([x])=>x===one.hanja)?.[1]||{s:'t',t:'s'}[kind]||'v';
-   put(twin.meaning&&!hanjaExtra?.[other]?twin:{hanja:other,meaning:withReading(`${one.hanja}의 ${VARIANT_KIND[role]}`,readingFor(other,syllable))+(hanjaExtra?.[other]&&!/의 (간체자|정자|이체자)$/.test(hanjaExtra[other])?`, ${extraMeaning(other,syllable)}`:'')});
+   // 짝 글자 뜻 가운데 'one의 이체자'처럼 앞 말과 겹치는 것은 빼고 나머지 뜻(빌, 취할)을 잇습니다.
+   const own=extraRaw(other,syllable).split(', ').filter(x=>x&&!x.startsWith(one.hanja)).join(', ');
+   put(twin.meaning&&!extraRaw(other,syllable)?twin:{hanja:other,meaning:withReading(`${one.hanja}의 ${VARIANT_KIND[role]}`,readingFor(other,syllable))+(own?`, ${withReading(own,readingFor(other,syllable))}`:'')});
   }
  }
  // 어느 자료에도 뜻이 없는 글자는 맨 뒤에, 제 음과 함께 "뜻 미상 려"로 적습니다(2026-12-28 사장님: '여'만 있으면 무엇인지 모름).
