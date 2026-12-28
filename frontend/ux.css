@@ -3871,6 +3871,27 @@ button {
   border-top: 1px solid var(--line-soft);
 }
 
+/* 키 찾기·다른 PC 등록 풀기(2026-12-27 사장님): 같은 창에서 단계마다 내용이 바뀝니다. */
+.license-pcs {
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.license-pcs li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line-soft);
+}
+
+.license-pcs button.picked {
+  border-color: var(--accent, #9b2c2c);
+  color: var(--accent, #9b2c2c);
+}
+
 #workspace > aside .plan-note {
   cursor: pointer;
 }

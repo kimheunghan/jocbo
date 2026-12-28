@@ -108,20 +108,41 @@ function noteText(text){
  if(scriptMode!=='hangul')return text;
  return String(text??'').split('\n').map(line=>/^\s*원문\s*[:：]/.test(line)?line:(readingOf(line)||line)).join('\n');
 }
+// 한자 → 한글 음. 한국어 음 사전에 없는 옛 문헌 글자(강희자전 글자, 𠀀 등)의 음은
+// hanjaeum-extra.json 에서 더합니다(2026-12-28, tools/build_hanjaeumextra.py). 없으면 앞 사전만 씁니다.
+let hanjaReadingsLoad=null;
+function fetchHanjaReadings(){
+ if(!hanjaReadingsLoad)hanjaReadingsLoad=Promise.all([
+  fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전 불러오기 실패');return r.json();}),
+  fetch('/hanjaeum-extra.json').then(r=>r.ok?r.json():{}).catch(()=>({}))
+ ]).then(([data,more])=>{
+  // 강희자전의 둘째 음 이하(又 音X)도 더합니다. 첫 음은 그대로 두어 '한글로 보기'는 전처럼 읽습니다.
+  for(const [hanja,reading] of Object.entries(more)){
+   if(!(hanja in data)){data[hanja]=reading;continue;}
+   const have=new Set(data[hanja].split(/[,/\s]+/).filter(Boolean));
+   const add=reading.split(',').filter(one=>one&&!have.has(one));
+   if(add.length)data[hanja]+=','+add.join(',');
+  }
+  return data;})
+  .catch(err=>{hanjaReadingsLoad=null;throw err;});
+ return hanjaReadingsLoad;
+}
 async function loadHanjaDict(){
  if(hanjaReadings)return hanjaReadings;
- hanjaReadings=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전 불러오기 실패');return r.json();});
+ hanjaReadings=await fetchHanjaReadings();
  return hanjaReadings;
 }
+// 기본 한자에 확장 A·호환 한자·옛 문헌 글자(확장 B 이후, 𠀀 등)까지(2026-12-28).
+const HANJA_CHAR=/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF\u{20000}-\u{3FFFF}]/u;
 function readingOf(text){
  if(!hanjaReadings||!text)return '';
  const chars=Array.from(String(text));
  let changed=false,given=-1;
  const out=chars.map((ch,index)=>{
-  if(!/[一-鿿]/.test(ch))return ch;
+  if(!HANJA_CHAR.test(ch))return ch;
   // A surname reads as a surname where a name begins: before 氏, or at the start of
   // a word, which is what 金之岱 is inside 英憲公(金之岱).
-  const opensWord=index===0||!/[一-鿿]/.test(chars[index-1]);
+  const opensWord=index===0||!HANJA_CHAR.test(chars[index-1]);
   if(HANJA_SURNAME[ch]&&(chars[index+1]==='氏'||opensWord&&!goldPlace(chars,index))){
    changed=true;
    // The given name after it is a word of its own and takes the same initial
@@ -492,7 +513,8 @@ async function api(path, method='GET', data) {
   // Past the free number of people the server answers 402; the window says so, and
   // the error is kept quiet so the same words do not show twice.
   if(r.status===402){const text=errorText(result.detail);paywall(text);throw Object.assign(Error(text),{quiet:true});}
-  if(!r.ok) throw Error(errorText(result.detail));
+  // 서버가 준 답 전체(예: PC 자리가 다 찼을 때의 등록된 PC 목록)도 함께 넘깁니다.
+  if(!r.ok) throw Object.assign(Error(errorText(result.detail)),{status:r.status,data:result});
   return result;
 }
 // The installed launcher stops the server once this window goes quiet.
@@ -709,17 +731,72 @@ async function openLicense(){
    $('#licenseDialog').close();paintPlan();message('이 PC 등록 해제 완료');
   });
  }else{
-  $('#licenseHeading').textContent='정식판으로 전환';
-  body.innerHTML=`<p>지금은 <b>무료판</b>입니다. 무료판은 인물 <b>${me.free_people}명까지</b> 등록할 수 있고(지금 ${me.people}명), 그 이상 등록하려면 정식판(유료)으로 전환해야 합니다. 정식판은 인원 제한이 없고, 한 번 구매로 PC 2대에서 씁니다.</p>`
+  // 한 창 안에서 한 단계씩 바뀝니다(2026-12-27 사장님): 처음 → 키 찾기 / 다른 PC 등록 풀기 → 확인 번호.
+  // 단계마다 제목과 내용이 바뀌고 [이전]으로 돌아갑니다. 창이 길어지지 않게 한 번에 한 단계만 보입니다.
+  const day=t=>t?new Date(t).toLocaleDateString('ko-KR'):'';
+  const back='<button type="button" class="secondary" data-back>이전</button>';
+  body.innerHTML=`<section data-step="main">`
+   // 정식판이 풀린 까닭(다른 PC로 옮긴 자료, 환불 등)을 맨 위에 적습니다.
+   +(me.license_note?`<p><b>${me.license_note.split('\n').map(esc).join('<br>')}</b></p>`:'')
+   +`<p>지금은 <b>무료판</b>입니다. 무료판은 인물 <b>${me.free_people}명까지</b> 등록할 수 있고(지금 ${me.people}명), 그 이상 등록하려면 정식판(유료)으로 전환해야 합니다. 정식판은 인원 제한이 없고, 한 번 구매로 PC 2대에서 씁니다.</p>`
    +'<ol class="license-steps"><li>[구매하기]로 결제합니다.</li><li>결제 화면과 이메일로 라이선스 키가 옵니다.</li><li>아래 칸에 키를 붙여 넣고 [키 등록]을 누릅니다.</li></ol>'
    +`<div class="actions"><button type="button" id="licenseBuy">구매하기 ${PRICE}</button></div>`
    +'<form id="licenseForm"><label>이미 구매했다면 라이선스 키<input name="key" required minlength="8" maxlength="100" autocomplete="off" spellcheck="false" placeholder="예: JOCBO-1A2B-3C4D-… (구매 완료 화면과 이메일에 있음)"></label>'
-   +'<div class="actions"><button class="secondary">키 등록</button></div></form>';
+   +'<div class="actions"><button class="secondary">키 등록</button><button type="button" id="licenseFindOpen" class="secondary">키 찾기</button></div></form></section>'
+   // 키 찾기: 구매한 메일로 키를 다시 받습니다. 문의 없이 손님이 직접.
+   +'<section data-step="find" hidden><p>구매한 메일 주소로 라이선스 키를 다시 보냅니다.</p>'
+   +'<form id="licenseFind"><label>구매한 메일 주소<input name="email" type="email" required maxlength="200" autocomplete="email" placeholder="예: name@example.com"></label>'
+   +`<p id="licenseFindDone" hidden></p><div class="actions">${back}<button>키 받기</button></div></form></section>`
+   // PC 2대가 다 찼을 때: 쓰지 않는 PC를 골라 풉니다.
+   +`<section data-step="pcs" hidden><p>이 키는 PC 2대에 등록되어 있습니다. 쓰지 않는 PC의 등록을 풀면 이 PC가 등록됩니다.</p><ul class="license-pcs"></ul><div class="actions">${back}</div></section>`
+   // 확인 번호: 구매 메일로만 가므로 키만 아는 사람은 풀 수 없습니다.
+   +'<section data-step="code" hidden><p id="licenseCodeTo"></p>'
+   +'<form id="licenseCode"><label>확인 번호(6자리)<input name="code" required inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" placeholder="예: 123456"></label>'
+   +`<div class="actions">${back}<button>확인</button></div></form></section>`;
+  const titles={main:'정식판으로 전환',find:'키 찾기',pcs:'다른 PC 등록 풀기',code:'확인 번호 입력'},trail=[];
+  const step=(name,remember=true)=>{
+   const now=body.querySelector('section[data-step]:not([hidden])')?.dataset.step;
+   if(remember&&now&&now!==name)trail.push(now);
+   body.querySelectorAll('section[data-step]').forEach(x=>x.hidden=x.dataset.step!==name);
+   $('#licenseHeading').textContent=titles[name];
+   body.querySelector(`section[data-step="${name}"] input`)?.focus();
+  };
+  body.querySelectorAll('[data-back]').forEach(b=>b.onclick=()=>step(trail.pop()||'main',false));
+  step('main',false);
   $('#licenseBuy').onclick=()=>{if(me.checkout_url)window.open(me.checkout_url,'_blank');else message('결제 페이지 여는 중');};
+  if(me.license_last)$('#licenseForm').elements.key.value=me.license_last;
+  const done=()=>{$('#licenseDialog').close();paintPlan();message('정식판 전환 완료 · 인물 수 제한 없음');};
+  let key='',picked='';
   $('#licenseForm').onsubmit=run(async e=>{
    e.preventDefault();
-   await busy(e.target.querySelector('button'),'확인하는 중…',()=>api('/license','POST',{key:e.target.elements.key.value.trim()}));
-   $('#licenseDialog').close();paintPlan();message('정식판 전환 완료 · 인물 수 제한 없음');
+   key=e.target.elements.key.value.trim();
+   try{await busy(e.target.querySelector('button'),'확인하는 중…',()=>api('/license','POST',{key}));}
+   catch(err){if(err.data?.pcs?.length){showPcs(err.data.pcs);return;}throw err;}
+   done();
+  });
+  $('#licenseFindOpen').onclick=()=>{const f=$('#licenseFind');f.elements.email.value=f.elements.email.value||me.email||'';$('#licenseFindDone').hidden=true;step('find');};
+  $('#licenseFind').onsubmit=run(async e=>{
+   e.preventDefault();
+   const r=await busy(e.target.querySelector('button:not([data-back])'),'보내는 중…',()=>api('/license/resend','POST',{email:e.target.elements.email.value.trim()}));
+   const out=$('#licenseFindDone');out.hidden=false;out.textContent=r.detail;
+  });
+  function showPcs(pcs){
+   const list=body.querySelector('.license-pcs');
+   list.innerHTML=pcs.map(p=>`<li><span>${esc(p.name)}${p.created?' · '+esc(day(p.created))+' 등록':''}</span><button type="button" class="secondary" data-instance="${esc(p.instance)}">등록 풀기</button></li>`).join('');
+   list.querySelectorAll('[data-instance]').forEach(b=>b.onclick=run(async()=>{
+    picked=b.dataset.instance;
+    const r=await busy(b,'보내는 중…',()=>api('/license/release','POST',{key,instance:picked}));
+    if(!r.code_sent){done();return;}
+    $('#licenseCodeTo').textContent=`${b.previousElementSibling.textContent.split(' · ')[0]} 등록 풀기 · ${r.email}로 보낸 확인 번호를 10분 안에 입력`;
+    $('#licenseCode').elements.code.value='';
+    step('code');
+   }));
+   step('pcs');
+  }
+  $('#licenseCode').onsubmit=run(async e=>{
+   e.preventDefault();
+   await busy(e.target.querySelector('button:not([data-back])'),'확인하는 중…',()=>api('/license/release','POST',{key,instance:picked,code:e.target.elements.code.value.trim()}));
+   done();
   });
  }
  if(!$('#licenseDialog').open)$('#licenseDialog').showModal();
@@ -741,6 +818,7 @@ async function paintPlan(){
  if(note.hidden)return;
  note.onclick=openLicense;
  if(me.licensed){note.classList.remove('full');note.textContent='정식판 사용 중 · 인물 수 제한 없음';return;}
+ if(me.license_note){note.classList.add('full');note.textContent=me.license_note.split('\n')[0]+' ▸ 눌러서 키 등록';return;}
  const full=me.people>=me.free_people;
  note.classList.toggle('full',full);
  note.textContent=full
@@ -6801,15 +6879,19 @@ for(const button of document.querySelectorAll('[data-clear-date]')){
 }
 $('#personForm').elements.gender.onchange=paintGenderScript;
 $('#newPerson').onclick=()=>editPerson();$('#cancelPerson').onclick=()=>$('#personDialog').close();$('#closePersonDialog').onclick=()=>$('#personDialog').close();
-async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetch('/hanjaeum.json').then(r=>{if(!r.ok)throw Error('한자 사전 불러오기 실패');return r.json();});hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}
+async function loadHanjaIndex(){if(hanjaIndex)return hanjaIndex;const data=await fetchHanjaReadings();hanjaIndex={};for(const [hanja,readings] of Object.entries(data))for(const reading of readings.split(/[,/\s]+/)){if(!hanjaIndex[reading])hanjaIndex[reading]=[];hanjaIndex[reading].push(hanja);}
  // 訓, the word a character is taught by (天 하늘 천), per reading from the most
  // used character down (tools/build_hanjahun.py). Without it the picker still
  // works, as it did before, on readings alone.
  // The same dictionary reads a field already in hanja back to hangul.
  if(!hanjaReadings)hanjaReadings=data;
  hanjaMeanings=await fetch('/hanjahun.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+ // 생김새만 다른 같은 글자의 짝(정자·간체자·이체자). 없으면 짝 없이 그대로 보입니다.
+ hanjaVariants=await fetch('/hanjavariant.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
+ // 한국 한자 사전에 뜻이 없는 글자의 뜻(짝 글자에서 빌린 뜻, 유니코드 영어 뜻을 옮긴 뜻). 뜻으로 찾기에 씁니다.
+ hanjaExtra=await fetch('/hanjahun-extra.json').then(r=>r.ok?r.json():{}).catch(()=>({}));
  return hanjaIndex;}
-let hanjaMeanings=null;
+let hanjaMeanings=null,hanjaVariants=null,hanjaExtra=null;
 // The picker walks a queue of fields, one syllable at a time, writing each
 // finished field back where it came from. A person's name is a queue of one.
 const HANJA_FIELD_LABELS={note:'기록 / 생애',title:'족보명',clan_name:'성씨 / 가문',bon_gwan:'본관',branch_name:'파명',founder:'시조',hanja_name:'한자명'};
@@ -6819,27 +6901,57 @@ const HANJA_FIELD_LABELS={note:'기록 / 생애',title:'족보명',clan_name:'�
 // plain reading's characters first and the surname's own put at the front.
 const SURNAME_READINGS={김:'금',이:'리',임:'림',유:'류',나:'라',노:'로',여:'려',양:'량',륙:'유',령:'영'};
 const SURNAME_HANJA={김:'金',이:'李',박:'朴',최:'崔',정:'鄭',강:'姜',조:'趙',윤:'尹',장:'張',임:'林',한:'韓',오:'吳',서:'徐',신:'申',권:'權',황:'黃',안:'安',송:'宋',전:'全',홍:'洪',유:'柳',여:'呂',고:'高',문:'文',양:'梁',손:'孫',배:'裴',백:'白',허:'許',남:'南',심:'沈',노:'盧',추:'秋',우:'禹',구:'具',류:'柳'};
-// The characters a syllable may be written with: those with a meaning first, in
-// the order they are most used, then the rare rest, which the picker folds away.
+// The characters a syllable may be written with, in one list (2026-12-28 사장님: 잘 쓰지 않는
+// 한자를 접어 두면 아래에 더 있는 줄 모름): those with a meaning first, in the order they are
+// most used, then the rest by stroke. A character written another way (呂·吕, 峰·峯) stands right
+// beside the one first met, so look-alikes are found together (tools/build_hanjavariant.py).
+// A character read two ways (呂 여·려) comes once.
+const VARIANT_KIND={s:'간체자',t:'정자',v:'이체자'};
+// 사전처럼 뜻마다 음을 붙입니다(핥을 첨, 맛볼 첨, 呂의 간체자 려).
+const withReading=(meaning,reading)=>!reading?meaning:meaning.split(', ').map(x=>x.endsWith(' '+reading)?x:`${x} ${reading}`).join(', ');
+// 글자의 음: 여러 음이 있으면 지금 고르는 음절(여)이나 그 성씨 음(려) 쪽을 씁니다.
+const readingFor=(hanja,syllable)=>{const all=String(hanjaReadings?.[hanja]||'').split(/[,/\s]+/).filter(Boolean);return all.find(r=>r===syllable)||all.find(r=>r===SURNAME_READINGS[syllable])||all[0]||syllable||'';};
+// 뜻은 글자마다 하나("핥을, 맛볼")이거나, 음마다 따로({"개":"빌, 줄","갈":"빌"})입니다(2026-12-28 옛 뜻·옛 음).
+const extraRaw=(hanja,syllable)=>{const m=hanjaExtra?.[hanja];if(!m||typeof m==='string')return m||'';const r=readingFor(hanja,syllable);return m[r]||m[SURNAME_READINGS[syllable]]||Object.values(m)[0]||'';};
+const extraMeaning=(hanja,syllable)=>{const m=extraRaw(hanja,syllable);return m?withReading(m,readingFor(hanja,syllable)):'';};
 function hanjaCandidates(syllable){
  const byStroke=(a,b)=>{
-  const common=ch=>{const at=ch.codePointAt(0);return at>=0x4e00&&at<=0x9fff?0:1;};
+  // 기본 한자, 확장 A, 옛 문헌 글자(확장 B 이후, 𠀀 등) 차례.
+  const common=ch=>{const at=ch.codePointAt(0);return at>=0x4e00&&at<=0x9fff?0:at<0x20000?1:2;};
   return common(a)-common(b)||a.localeCompare(b,'ko');
  };
  const readings=[syllable];
  if(SURNAME_READINGS[syllable])readings.push(SURNAME_READINGS[syllable]);
- const seen=new Set(),common=[],rare=[];
+ const seen=new Set(),order=[];
  for(const reading of readings)
   for(const [hanja,meaning] of (hanjaMeanings?.[reading]||[]))
-   if(!seen.has(hanja)){seen.add(hanja);common.push({hanja,meaning});}
+   if(!seen.has(hanja)){seen.add(hanja);order.push({hanja,meaning});}
  for(const reading of readings)
   for(const hanja of (hanjaIndex[reading]||[]).slice().sort(byStroke))
-   if(!seen.has(hanja)){seen.add(hanja);rare.push(hanja);}
+   if(!seen.has(hanja)){seen.add(hanja);order.push({hanja,meaning:extraMeaning(hanja,syllable)});}
  const first=SURNAME_HANJA[syllable];
- const at=common.findIndex(one=>one.hanja===first);
- if(at>0)common.unshift(...common.splice(at,1));
- else if(at<0&&rare.includes(first)){rare.splice(rare.indexOf(first),1);common.unshift({hanja:first,meaning:''});}
- return {common,rare};
+ const at=order.findIndex(one=>one.hanja===first);
+ if(at>0)order.unshift(...order.splice(at,1));
+ const byHanja=new Map(order.map(one=>[one.hanja,one])),placed=new Set(),common=[];
+ const put=one=>{placed.add(one.hanja);common.push(one);};
+ for(const one of order){
+  if(placed.has(one.hanja))continue;
+  put(one);
+  for(const [other,kind] of hanjaVariants?.[one.hanja]||[]){
+   const twin=byHanja.get(other);
+   if(!twin||placed.has(other))continue;
+   // 뜻이 없는 글자는 무슨 글자의 다른 모양인지 적습니다(예: 呂 간체자).
+   // kind는 one이 짝에게 무엇인지, 짝 쪽 목록은 짝이 one에게 무엇인지 적혀 있습니다.
+   const role=(hanjaVariants[other]||[]).find(([x])=>x===one.hanja)?.[1]||{s:'t',t:'s'}[kind]||'v';
+   // 짝 글자 뜻 가운데 'one의 이체자'처럼 앞 말과 겹치는 것은 빼고 나머지 뜻(빌, 취할)을 잇습니다.
+   const own=extraRaw(other,syllable).split(', ').filter(x=>x&&!x.startsWith(one.hanja)).join(', ');
+   put(twin.meaning&&!extraRaw(other,syllable)?twin:{hanja:other,meaning:withReading(`${one.hanja}의 ${VARIANT_KIND[role]}`,readingFor(other,syllable))+(own?`, ${withReading(own,readingFor(other,syllable))}`:'')});
+  }
+ }
+ // 어느 자료에도 뜻이 없는 글자는 맨 뒤에, 제 음과 함께 "뜻 미상 려"로 적습니다(2026-12-28 사장님: '여'만 있으면 무엇인지 모름).
+ const known=common.filter(one=>one.meaning),unknown=common.filter(one=>!one.meaning)
+  .map(one=>({hanja:one.hanja,meaning:`뜻 미상 ${readingFor(one.hanja,syllable)}`,unknown:true}));
+ return {common:[...known,...unknown],rare:[]};
 }
 // 金 under 김: "사람의 성 김", the first of the meanings given for that reading.
 function hanjaMeaning(hanja,syllable){
@@ -6847,7 +6959,7 @@ function hanjaMeaning(hanja,syllable){
   const found=(hanjaMeanings?.[reading]||[]).find(([one])=>one===hanja);
   if(found)return found[1].split(',')[0].trim();
  }
- return '';
+ return extraMeaning(hanja,syllable).split(',')[0].trim();
 }
 
 function finishHanjaField(){
@@ -6910,7 +7022,7 @@ function renderHanjaStep(){
  $('#hanjaBack').disabled=index===0;
  $('#hanjaFoot').textContent=hanjaState.keep
   ?'바꿀 글자 칸을 누르고 한자를 고른 뒤 [반영]을 누릅니다. 고른 한자를 한 번 더 누르면 취소되고, ×를 누르면 아무것도 바뀌지 않습니다.'
-  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. [반영]을 누르면 들어가고, 고르지 않은 글자는 한글로 남습니다.';
+  :'위의 글자 칸을 누르면 그 글자를 다시 고릅니다. [반영]을 누르면 들어가고, 고르지 않은 글자는 한글로 남습니다. ×를 누르면 아무것도 바뀌지 않습니다.';
  paintHanjaCandidates();
  // A mouse user starts on the list; the box is a keystroke away for anyone who types.
  if(!matchMedia('(pointer: coarse)').matches)$('#hanjaSearch').focus();
@@ -6918,7 +7030,7 @@ function renderHanjaStep(){
 function paintHanjaCandidates(){
  const {chars,chosen,index,candidates:{common,rare}}=hanjaState;
  const syllable=chars[index],query=$('#hanjaSearch').value.trim();
- const matches=one=>!query||one.hanja===query||one.meaning.includes(query);
+ const matches=one=>!query||one.hanja===query||(!one.unknown&&one.meaning.includes(query));
  const shown=common.filter(matches);
  const rareShown=query?rare.filter(one=>one===query):rare;
  const card=(hanja,meaning)=>`<button type="button" class="hanja-card${chosen[index]===hanja?' chosen':''}" data-hanja="${esc(hanja)}"${meaning?` title="${esc(meaning)}"`:''}>`
@@ -6949,9 +7061,11 @@ function pickHanja(hanja){
   return;
  }
  state.chosen[state.index]=hanja;
+ // 다음 글자로 넘어가기만 하고, 칸에는 [반영]을 눌러야 들어갑니다(2026-12-28 사장님: 고르기만 했는데 들어감).
  let next=state.chars.findIndex((_,i)=>i>state.index&&!state.chosen[i]);
  if(next<0)next=state.chars.findIndex((_,i)=>!state.chosen[i]);
- state.index=next<0?state.chars.length:next;
+ if(next<0)next=Math.min(state.index+1,state.chars.length-1);
+ state.index=next;
  renderHanjaStep();
 }
 // A name already in hanja, one character to each syllable, opens with its
@@ -6971,14 +7085,24 @@ $('#hanjaSyllables').onclick=event=>{
 };
 $('#hanjaSearch').oninput=()=>{if(hanjaState?.chars)paintHanjaCandidates();};
 $('#hanjaSearch').onkeydown=event=>{
- if(event.key!=='Enter'||!hanjaState?.chars)return;
+ // 한글을 조합하는 중의 Enter는 글자를 끝내는 키입니다. 여기서 고르면 Enter 한 번에 두 글자가 골라지고,
+ // 끝난 글자가 다음 음절의 찾기 칸에 미리 들어가 있습니다(2026-12-28 사장님: 두 개씩, 미리 작성됨).
+ if(event.key!=='Enter'||event.isComposing||event.keyCode===229||!hanjaState?.chars)return;
  event.preventDefault();
  const first=$('#hanjaCandidates [data-hanja]');
  if(first)pickHanja(first.dataset.hanja);
 };
 $('#hanjaBack').onclick=()=>{if(hanjaState?.chars&&hanjaState.index>0){hanjaState.index--;renderHanjaStep();}};
 $('#hanjaDone').onclick=()=>{if(hanjaState?.chars)finishHanjaField();};
+// 창이 닫히면 키보드 자리를 연 단추로 돌려놓습니다. 이름 칸으로 가 있으면 그때 누른 글쇠(한글 ㅇ 등)가 이름 뒤에 붙습니다(2026-12-28 사장님).
+let hanjaOpener=null;
+$('#hanjaDialog').addEventListener('close',()=>{
+ const back=hanjaOpener;hanjaOpener=null;
+ $('#hanjaSearch').value='';
+ if(back&&back.id!=='noteHanja'&&back.isConnected)requestAnimationFrame(()=>back.focus());
+});
 async function openHanjaPicker(fields,busyButton){
+ hanjaOpener=busyButton||null;
  const queue=fields.filter(field=>field&&field.value.trim());
  if(!queue.length)return '한글로 적은 칸이 없습니다.';
  await busy(busyButton,'사전 여는 중…',loadHanjaIndex);
@@ -6988,12 +7112,8 @@ async function openHanjaPicker(fields,busyButton){
  startHanjaField();
  return '';
 }
-// × keeps what was picked in a field filled syllable by syllable, as it always
-// has. In 기록 / 생애, where [반영] puts the picks in, × puts nothing in.
-$('#closeHanja').onclick=()=>{
- if(hanjaState&&hanjaState.target&&!hanjaState.keep)finishHanjaField();
- else{$('#hanjaDialog').close();hanjaState=null;}
-};
+// ×는 아무것도 넣지 않고 닫습니다. 고른 한자는 [반영]을 눌러야 칸에 들어갑니다(2026-12-28 사장님).
+$('#closeHanja').onclick=()=>{$('#hanjaDialog').close();hanjaState=null;};
 $('#convertHanja').onclick=async()=>{
  const form=$('#personForm'),name=form.elements.korean_name.value.trim();
  if(Array.from(name).filter(ch=>/[가-힣]/.test(ch)).length<2){
