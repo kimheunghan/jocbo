@@ -7085,7 +7085,9 @@ $('#hanjaSyllables').onclick=event=>{
 };
 $('#hanjaSearch').oninput=()=>{if(hanjaState?.chars)paintHanjaCandidates();};
 $('#hanjaSearch').onkeydown=event=>{
- if(event.key!=='Enter'||!hanjaState?.chars)return;
+ // 한글을 조합하는 중의 Enter는 글자를 끝내는 키입니다. 여기서 고르면 Enter 한 번에 두 글자가 골라지고,
+ // 끝난 글자가 다음 음절의 찾기 칸에 미리 들어가 있습니다(2026-12-28 사장님: 두 개씩, 미리 작성됨).
+ if(event.key!=='Enter'||event.isComposing||event.keyCode===229||!hanjaState?.chars)return;
  event.preventDefault();
  const first=$('#hanjaCandidates [data-hanja]');
  if(first)pickHanja(first.dataset.hanja);
