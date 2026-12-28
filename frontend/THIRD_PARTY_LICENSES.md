@@ -102,3 +102,19 @@ Except as contained in this notice, the name of a copyright holder shall
 not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
+
+---
+
+Some meanings in `hanjahun-extra.json` (rare characters that Unihan gives no
+English definition for) are Korean translations of dictionary glosses from:
+
+- Wiktionary (English edition https://en.wiktionary.org and Chinese edition
+  https://zh.wiktionary.org), by Wiktionary contributors, taken from the
+  wiktextract data at https://kaikki.org.
+- CC-CEDICT (https://www.mdbg.net/chinese/dictionary?page=cc-cedict), by the
+  CC-CEDICT contributors.
+
+Both are licensed under the Creative Commons Attribution-ShareAlike 4.0
+International License (https://creativecommons.org/licenses/by-sa/4.0/).
+Changes: glosses were translated into Korean and shortened. The file
+`hanjahun-extra.json` is offered under the same license (CC BY-SA 4.0).

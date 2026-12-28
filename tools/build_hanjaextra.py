@@ -7,6 +7,8 @@
    옮긴 뜻은 '<한자>\\t<뜻>' 줄로 된 파일들로 받습니다(Claude로 옮김).
 3. 영어 뜻도 없으면 Unihan 일본 훈독(kJapaneseKun)을 한국어 뜻으로 옮긴 파일을 씁니다
    (2026-12-28, 1,564자). 앞 파일에 있는 글자는 덮지 않으므로 영어 뜻 파일을 먼저 줍니다.
+4. 그래도 없으면 위키낱말사전(영어판·중국어판)과 CC-CEDICT 풀이를 옮긴 파일을 씁니다
+   (2026-12-28). 뜻이 '-'인 줄은 풀이에 뜻이 없던 글자라 넣지 않습니다.
 
     python tools/build_hanjaextra.py <옮긴 뜻 파일> [<옮긴 뜻 파일> ...]
 
@@ -44,6 +46,12 @@ def main(files):
                 continue
             hanja, meaning = line.split('\t', 1)
             meaning = meaning.strip()
+            if meaning == '-':
+                continue
+            # 뜻이 'X의 이체자'뿐이면 X의 뜻을 붙임: '馨(꽃다울 형)의 이체자'
+            other = meaning[:1]
+            if meaning[1:3] == '의 ' and ',' not in meaning and other in first:
+                meaning = f'{other}({first[other]}){meaning[1:]}'
             if hanja in eum and hanja not in first and hanja not in out and meaning:
                 out[hanja] = meaning
                 translated += 1
