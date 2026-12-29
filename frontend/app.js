@@ -106,8 +106,34 @@ try{
 // 바로 아래 `음독:` 줄과 같은 글이 두 번 나옴).
 function noteText(text){
  if(scriptMode!=='hangul')return text;
- return String(text??'').split('\n').map(line=>/^\s*원문\s*[:：]/.test(line)?line:(readingOf(line)||line)).join('\n');
+ // 기록 줄 맨 앞에 손으로 적은 "子 宜姬"·"女 鄭"은 이름 위의 子·女처럼 아들·딸로 읽습니다(2026-12-29 손님).
+ return String(text??'').split('\n').map(line=>/^\s*원문\s*[:：]/.test(line)?line:(readingOf(leadWord(line))||leadWord(line))).join('\n');
 }
+const leadWord=line=>line.replace(/^([ \u3000]*)([子女])(?=[ \u3000])/,(all,space,mark)=>space+(mark==='子'?'아들':'딸'));
+// 족보책 기록 줄 맨 앞의 子·女(한글로 보기는 아들·딸)를 이름 위의 子·女와 같은 글꼴로 적습니다.
+// 글자 수가 같은 표시 글자로 바꾸어 두었다가 evenText가 되돌리므로, 글자 모양 편집의 자리는 그대로입니다.
+const LEAD_MARKS='子女아들딸';
+// 기록 줄 맨 앞 子·女·아들·딸 글자의 자리.
+function leadSpots(text){
+ const spots=new Set();
+ for(const m of String(text).matchAll(/(^|\n)([ \u3000]*)(子|女|아들|딸)(?=[ \u3000])/g)){
+  const at=m.index+m[1].length+m[2].length;
+  for(let i=0;i<m[3].length;i++)spots.add(at+i);
+ }
+ return spots;
+}
+// 글자 모양 편집은 빈칸·줄바꿈을 뺀 글자(bareText) 순서로 셉니다. 같은 자리를 그 순서로 돌려줍니다.
+function leadBare(text){
+ const spots=leadSpots(text),bare=new Set();
+ let at=0;
+ String(text).split('').forEach((c,i)=>{if(/\s/.test(c))return;if(spots.has(i))bare.add(at);at++;});
+ return bare;
+}
+// 이 글자들은 처음부터 굵으므로, 족보책 편집의 [굵게] 표시가 붙어 있으면 거꾸로 '굵게 풀림'입니다(2026-12-29 사장님:
+// 굵게를 원치 않는 손님도 있음). plain은 굵게를 푼 자리(bareText 순서), 그 글자는 표시 글자로 바꾸지 않아 기록 글자 그대로 나옵니다.
+const markLeads=(text,plain=new Set())=>{const spots=leadSpots(text);let at=0;return String(text).split('').map((c,i)=>{const n=/\s/.test(c)?-1:at++;return spots.has(i)&&!plain.has(n)?String.fromCharCode(0xE000+LEAD_MARKS.indexOf(c)):c;}).join('');};
+// 화면에 보이는 굵기: 줄 맨 앞 子·女는 [굵게] 표시와 반대입니다.
+const shownBold=(spots,i,flag)=>spots.has(i)?!flag:!!flag;
 // 한자 → 한글 음. 한국어 음 사전에 없는 옛 문헌 글자(강희자전 글자, 𠀀 등)의 음은
 // hanjaeum-extra.json 에서 더합니다(2026-12-28, tools/build_hanjaeumextra.py). 없으면 앞 사전만 씁니다.
 let hanjaReadingsLoad=null;
@@ -2095,7 +2121,8 @@ function lineName(person,surname){
 // 세로쓰기 속 아라비아 숫자(2026-12-13 사장님: 숫자가 오른쪽으로 누움): 두 자리까지는 한 칸에
 // 가로로(23), 세 자리부터는 한 글자씩 세워(1390) 씁니다. &#39; 같은 글자 표기 속 숫자는 건드리지 않습니다.
 function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<b class="thin-one">一</b>')
- .replace(/&#\d+;|\d+/g,m=>m[0]==='&'?m:`<b class="${m.length<=2?'num-across':'num-upright'}">${m}</b>`);}
+ .replace(/&#\d+;|\d+/g,m=>m[0]==='&'?m:`<b class="${m.length<=2?'num-across':'num-upright'}">${m}</b>`)
+ .replace(/[\uE000-\uE004]+/g,m=>`<b class="lead-mark">${[...m].map(c=>LEAD_MARKS[c.charCodeAt(0)-0xE000]).join('')}</b>`);}
 // ── 족보책 글자 모양: 드래그한 구간만 글자 크기·자간·굵게 (2026-12-17 사장님: 아래한글 기능처럼) ──
 // 사람마다 book_style 칸에 JSON으로 둡니다: {"h:n":{"t":글,"r":[[시작,끝,크기,자간%,굵게,줄간격%],…],"l":칸 전체의 줄간격%,"e":[엔터],"j":[붙인 줄],"s":[넣은 공백],"x":[지운 공백]}}.
 // 열쇠는 h(한자)·k(한글 보기) + 칸(b 생, d 졸, n 기록, s0… 배우자). 두 보기는 글과 글자 수가 서로 달라
@@ -2208,11 +2235,16 @@ function namePiece(person,key,tag,text){
   return look&&!sameLook(look,null)?`<b class="look" style="${key==='w'&&look[2]?'':'font-weight:inherit;'}${css(look)}">${esc(unit)}</b>`:esc(unit);
  }).join('')+`</${tag}>`;
 }
+// 족보책 기록 칸에 나오는 글(줄바꿈 그대로).
+const bookNote=person=>noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
 // 족보책의 한 칸(생·졸·기록·배우자). 칸 전체가 같은 모양이면 칸 자체에, 아니면 구간마다 입힙니다.
 function bookPiece(person,key,text,cls=''){
- const chars=runsOn(person,key,text),lines=new Set(chars?.map(look=>look?.[3]||0)),mixed=lines.size>1,line=mixed?0:[...lines][0]||0,spots=breaksOn(person,key,text),{e,j,s,x}=spots,spread=line?`line-height:${line/100};`:'',open=style=>`<span data-run="${key}"${cls?` class="${cls}"`:''}${style?` style="${style}"`:''}>`;
+ // 기록 줄 맨 앞 子·女: [굵게] 표시가 있으면 굵게를 푼 것이라 표시 글자로 바꾸지 않고, 둘 다 칸의 굵게는 입히지 않습니다.
+ const leads=key==='n'?leadBare(text):new Set(),stored=runsOn(person,key,text),unbold=new Set([...leads].filter(i=>stored?.[i]?.[2]));
+ const chars=stored&&leads.size?stored.map((look,i)=>leads.has(i)&&look?.[2]?[look[0],look[1],0,look[3]||0]:look):stored,lines=new Set(chars?.map(look=>look?.[3]||0)),mixed=lines.size>1,line=mixed?0:[...lines][0]||0,spots=breaksOn(person,key,text),{e,j,s,x}=spots,spread=line?`line-height:${line/100};`:'',open=style=>`<span data-run="${key}"${cls?` class="${cls}"`:''}${style?` style="${style}"`:''}>`;
  const same=!chars||chars.every(look=>sameFont(look,chars[0])),whole=same&&chars?lookCSS(fullLook(chars[0]),line):'';
- if(same&&!mixed&&!SPOTS.some(one=>spots[one].length))return open(whole+spread)+evenText(text)+'</span>';
+ const shown=key==='n'?markLeads(text,unbold):text;
+ if(same&&!mixed&&!SPOTS.some(one=>spots[one].length))return open(whole+spread)+evenText(shown)+'</span>';
  let out='',piece='',look=null,at=0;
  // 줄간격이 줄마다 다른 칸: 바탕 줄간격(low)은 가장 좁은 것으로 두고, 그보다 넓은 글자에 제 줄간격을 입힙니다. 바탕이
  // 넓으면 그보다 좁힌 줄이 좁아지지 않습니다. 드래그하지 않은 줄은 전과 같은 폭입니다.
@@ -2224,7 +2256,7 @@ function bookPiece(person,key,text,cls=''){
   return one?.[3]||low<plain||font?`<b class="look" style="${one?.[2]&&!oneFont?'':'font-weight:inherit;'}${font}line-height:${tall(one)};">${html}</b>`:html;
  };
  const put=()=>{if(piece&&mixed)out+=wrap(look,evenText(piece));else if(piece)out+=look&&!sameFont(look,null)?`<b class="look" style="${look[2]?'':'font-weight:inherit;'}${lookCSS(look,line)}">${evenText(piece)}</b>`:evenText(piece);piece='';};
- for(const unit of String(text).split('')){
+ for(const unit of String(shown).split('')){
   if(/\s/.test(unit)){
    const row=unit==='\n'&&!j.includes(at);
    // 줄바꿈을 글자와 함께 싸면 다음 줄까지 넓어집니다.
@@ -2242,15 +2274,26 @@ function bookPiece(person,key,text,cls=''){
  put();
  return open(mixed?(oneFont?lookCSS(fullLook(chars[0]),1):'')+(low<plain||oneFont&&chars[0]?.[0]?`line-height:${low};`:''):whole+spread)+out+'</span>';
 }
+// 자녀가 이어진 사람(부모 쪽 id). 족보가 바뀔 때만 다시 셉니다.
+let bookParentsKept={relations:null,ids:new Set()};
+function bookParents(){
+ if(bookParentsKept.relations!==book.relations)bookParentsKept={relations:book.relations,ids:new Set(book.relations.filter(r=>r.kind==='parent').map(r=>r.source_id))};
+ return bookParentsKept.ids;
+}
 function personEntry(person,spouses,surname,adopted=adoptedIds()){
  const hangul=scriptMode==='hangul';
  // 입양된 사람은 系子(양자)·養女(양녀)로 적습니다.
- const prefix=adopted.has(person.id)
+ // 성별 미상이고 배우자도 자녀도 없는 사람은 아들인지 모르므로 子를 적지 않습니다. 대를 잇는 사람은 성별을
+ // 비워 두었어도 子를 그대로 적습니다. 이름을 "-"로 적으면 이름도 적지 않아, 윗사람 기록을 아래 칸에 이어 쓰는
+ // 칸으로 쓸 수 있습니다(2026-12-29 손님: 未詳이면 子가 없어야 함).
+ const unknown=person.gender==='미상'&&!spouses.length&&!bookParents().has(person.id);
+ const blank=unknown&&(person.korean_name||'').trim()==='-'&&['','-'].includes((person.hanja_name||'').trim());
+ const prefix=unknown?'':adopted.has(person.id)
   ?(person.gender==='여'?bookWord('養女','양녀'):bookWord('系子','양자'))
   :(person.gender==='여'?bookWord('女','딸'):bookWord('子','아들'));
- const name=lineName(person,surname);
+ const name=blank?{hanja:'',korean:''}:lineName(person,surname);
  const lines=[['b',bookBirth(person)],['d',bookDate(person.death_date,'卒',person.death_cal)]].filter(([,line])=>line);
- const note=noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
+ const note=bookNote(person);
  // 기록 줄바꿈: each line of the note opens a column of its own.
  const broken=noteBreaks?' broken':'',step=textStep();
  return `<section class="genealogy-person"${step?` data-step="${step}"`:''} data-book-person="${person.id}"><strong>${namePiece(person,'p','i',prefix)}`
@@ -3513,6 +3556,7 @@ function bookLetGo(){bookHeld=null;if(window.CSS&&CSS.highlights)CSS.highlights.
 let pointerPresses=0;
 addEventListener('pointerdown',event=>{
  if(!bookEditing||event.target.closest?.('#bookEdit'))return;
+ caretAnchor=null;
  commitSize();
  pointerPresses++;
  bookLetGo();
@@ -3768,6 +3812,23 @@ function moveCaret(code){
  }
  paintCaret();
 }
+// Shift+방향키: 커서를 둔 자리에서 옮긴 자리까지 드래그한 것처럼 고릅니다(2026-12-29 사장님).
+let caretAnchor=null;
+// 커서 자리(글자 앞)를 화면 글자의 자리로. 칸 끝이면 마지막 글자 뒤입니다.
+function caretNode({id,key,nth,at}){
+ const part=bookSections(id)[Math.min(nth||0,bookSections(id).length-1)]?.querySelector(`[data-run="${key}"]`);
+ if(!part)return null;
+ const size=bareText(part.textContent).length;
+ return at<size?bookSpot({id,key,nth:nth||0},at,false):bookSpot({id,key,nth:nth||0},size,true);
+}
+function shiftCaret(code){
+ if(!caretAnchor)caretAnchor={...bookCaret};
+ moveCaret(code);
+ const from=caretNode(caretAnchor),to=caretNode(bookCaret),selection=getSelection();
+ bookLetGo();
+ if(from&&to)selection.setBaseAndExtent(...from,...to);
+ paintBookEditSoon();
+}
 const EDIT_ELSEWHERE='글자를 고치거나 지우려면 인물 목록이나 가계도에서 해당 인물을 선택해서 수정해 주세요.';
 const LINK_FIXED='쪽 번호는 프로그램이 자동으로 넣습니다. 크기, 자간, 굵게만 바꿀 수 있습니다.';
 const typedHint=()=>{const picked=bookPicked();return bookCaret?.key==='q'||picked.length&&picked.every(one=>one.key==='q')?LINK_FIXED:EDIT_ELSEWHERE;};
@@ -3842,14 +3903,15 @@ function changeBookStyle([what,step]){
   const person=people.get(one.id),name=one.id+'|'+one.key;
   if(!person)continue;
   const chars=jobs.get(name)?.chars||Array.from(runsOn(person,one.key,one.text)||Array(one.text.length).fill(null),look=>fullLook(look));
-  if(!jobs.has(name))jobs.set(name,{person,key:one.key,text:one.text,chars,on:new Set()});
+  if(!jobs.has(name))jobs.set(name,{person,key:one.key,text:one.text,chars,on:new Set(),leads:one.key==='n'?leadBare(bookNote(person)):new Set()});
   const [from,to]=what==='line'?wholeRows(one):[one.from,one.to];
   for(let i=from;i<to;i++)jobs.get(name).on.add(i);
  }
- const all=[...jobs.values()],bold=all.every(job=>[...job.on].every(i=>job.chars[i][2]))?0:1;
+ // 기록 줄 맨 앞 子·女는 기본이 굵게라 [굵게] 표시가 반대(표시가 있으면 보통 글씨)입니다.
+ const all=[...jobs.values()],bold=all.every(job=>[...job.on].every(i=>shownBold(job.leads,i,job.chars[i][2])))?0:1;
  const keep=(value,[low,high])=>Math.min(high,Math.max(low,value));
  const was=new Map(all.map(job=>[job.person.id,job.person.book_style||'']));
- for(const {person,key,text,chars,on} of all){
+ for(const {person,key,text,chars,on,leads} of all){
   const base=runBase(key),plain=runLine(key);
   for(const i of on){
    const look=chars[i];
@@ -3858,7 +3920,7 @@ function changeBookStyle([what,step]){
     const now=look[0]||base,size=what==='size'?now+step*PT_PX/2:ptOf(base+textStep())===step?base:step*PT_PX-textStep(),kept=pxRound(keep(size,sizeRange(key)));look[0]=kept===base?0:kept;}
    else if(what==='gap')look[1]=keep(look[1]+step,RUN_GAP);
    else if(what==='line'){const line=keep((look[3]||plain)+step,RUN_LINE);look[3]=line===plain?0:line;}
-   else look[2]=bold;
+   else look[2]=leads.has(i)?1-bold:bold;
   }
   putBookStyle(person,bookStyleOf(person),key,text,runsFrom(chars),breaksOn(person,key,text));
  }
@@ -4053,7 +4115,7 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Enter'){event.preventDefault();typeAtCaret('line');return;}
   if(event.key===' '){event.preventDefault();typeAtCaret('space');return;}
   if(event.key==='Backspace'||event.key==='Delete'){event.preventDefault();typeAtCaret('back');return;}
-  if(/^Arrow/.test(event.key)){event.preventDefault();moveCaret(event.key);return;}
+  if(/^Arrow/.test(event.key)){event.preventDefault();if(event.shiftKey)shiftCaret(event.key);else{caretAnchor=null;getSelection().removeAllRanges();moveCaret(event.key);}return;}
   if(event.key==='Escape')dropCaret();
  }
  // 편집하는 동안 스페이스는 공백을 넣는 키입니다. 커서가 없어도 화면이 내려가지 않습니다.
@@ -4078,8 +4140,8 @@ function paintBookEdit(){
  for(const one of bookPicked()){
   const person=people.get(one.id);
   if(!person)continue;
-  const chars=runsOn(person,one.key,one.text);
-  for(let i=one.from;i<one.to;i++)bold.add(chars?.[i]?.[2]||0);
+  const chars=runsOn(person,one.key,one.text),leads=one.key==='n'?leadBare(bookNote(person)):new Set();
+  for(let i=one.from;i<one.to;i++)bold.add(shownBold(leads,i,chars?.[i]?.[2])?1:0);
  }
  bar.querySelector('[data-edit=bold]').setAttribute('aria-pressed',String(bold.size===1&&bold.has(1)));
  paintSize();
@@ -6963,13 +7025,16 @@ function hanjaMeaning(hanja,syllable){
 }
 
 function finishHanjaField(){
- const {target,chosen,chars,rest}=hanjaState;
+ const {target,chosen,chars,text}=hanjaState;
  // Every syllable comes back, those not picked as hangul, so a syllable with
  // no hanja (a native Korean name) is skipped by simply not picking it.
  const picked=chars.map((ch,i)=>chosen[i]||ch);
  // Closing before picking anything leaves the field as it was.
  if(picked.some((h,i)=>h!==chars[i])){
-  target.value=picked.join('')+rest;
+  // 한글 글자 자리에만 고른 한자를 넣고, 한자·띄어쓰기는 적힌 자리에 둡니다
+  // (2026-12-29 사장님: 金海金 뒤에 "씨세명"을 적고 반영했더니 氏世明金海金으로 앞뒤가 바뀜).
+  let at=0;
+  target.value=Array.from(text).map(ch=>/[가-힣]/.test(ch)?picked[at++]:ch).join('');
   target.dispatchEvent(new Event('input',{bubbles:true}));
  }
  startHanjaField();
@@ -6987,10 +7052,9 @@ function startHanjaField(){
   if(/^[가-힣]+$/.test(read)&&read.length===Array.from(text).length){written=Array.from(text);text=read;}
  }
  const chars=Array.from(text).filter(ch=>/[가-힣]/.test(ch));
- const rest=Array.from(text).filter(ch=>!/[가-힣]/.test(ch)).join('');
  if(!chars.length){hanjaState.queue=queue;startHanjaField();return;}
  const keep=next.dataset.keep==='1';
- hanjaState={chars,chosen:written||[],index:0,target:next,rest,queue,label:HANJA_FIELD_LABELS[next.name]||'',keep};
+ hanjaState={chars,chosen:written||[],index:0,target:next,text,queue,label:HANJA_FIELD_LABELS[next.name]||'',keep};
  if(!$('#hanjaDialog').open)$('#hanjaDialog').showModal();
  renderHanjaStep();
 }
@@ -7291,7 +7355,8 @@ $('#fileInput').onchange=async()=>{
 function fileListHTML(id){
  // 사진(PNG·JPG)이 둘 이상이면 줄마다 ★(대표)·☆, 아래에 안내 한 줄(사장님: 별표, 글씨는 짧게).
  const photos=book.files.filter(x=>x.person_id===id&&/\.(png|jpe?g)$/i.test(x.name)),chosen=photos.some(x=>x.main),auto=chosen?null:latestPhoto(id);
- return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="${fileSrc(x)}" data-view-file="${x.id}">${esc(x.name)}</a>`
+ // 주소(href)를 두지 않습니다. 마우스를 올리면 창 왼쪽 아래에 사진 주소가 떴습니다(2026-12-30, 웹 공유와 같게).
+ return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a role="button" tabindex="0" data-view-file="${x.id}">${esc(x.name)}</a>`
   +(photos.length>1&&photos.includes(x)?`<button type="button" class="file-main${x.main?' on':x===auto?' auto':''}" title="${x.main?'대표 사진 · 누르면 해제(마지막 사진이 대표)':x===auto?'대표 사진(마지막에 올린 사진) · 누르면 고정':'누르면 대표 사진'}" aria-label="${esc(x.name)} 대표 사진" aria-pressed="${x.main||x===auto?'true':'false'}" data-main-file="${x.id}">${x.main||x===auto?'★':'☆'}</button>`:'')
   +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('');
 }
@@ -7320,6 +7385,10 @@ $('#fileView').addEventListener('close',()=>{$('#fileView .file-view-body').inne
 $('#fileView').addEventListener('click',event=>{if(event.target===$('#fileView'))$('#fileView').close();});
 // 작은 사진을 눌러도 이름을 누를 때와 같이 크게 봅니다(사장님: 사진을 누르면 커져야 함).
 $('#personPortrait').onclick=event=>{const img=event.target.closest('[data-view-file]');if(!img)return;const file=book.files.find(x=>x.id===Number(img.dataset.viewFile));if(file)viewFile(file);};
+// 주소가 없는 사진 이름도 Tab으로 가서 Enter·스페이스로 크게 봅니다.
+$('#fileList').addEventListener('keydown',event=>{
+ if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-view-file]')){event.preventDefault();event.target.click();}
+});
 $('#fileList').onclick=async event=>{
  const link=event.target.closest('[data-view-file]');
  if(link){event.preventDefault();const file=book.files.find(x=>x.id===Number(link.dataset.viewFile));if(file)viewFile(file);return;}
@@ -7888,7 +7957,7 @@ function hanjaNumber(n){
  const t=Math.floor(n/10),o=n%10;
  return (t?(t>1?HANJA_DIGIT[t]:'')+'十':'')+(o?HANJA_DIGIT[o]:'');
 }
-function coverParts(){
+function coverParts(what){
  const hangul=scriptMode==='hangul',raw=v=>String(v||'').trim();
  const named=raw(book.bon_gwan)&&raw(book.clan_name)&&raw(book.branch_name);
  // 한글 보기는 말마다 읽습니다(例示派 → 예시파; 이어 읽으면 "례시파").
@@ -7899,7 +7968,10 @@ function coverParts(){
  // 한 글자만 같은 것은 합치지 않습니다(尙州+周 → 상주+주: 성씨가 빠지면 안 됨).
  const glue=(sum,part)=>{if(!part)return sum;for(let k=Math.min(sum.length,part.length);k>=2;k--)if(sum.endsWith(part.slice(0,k)))return sum+part.slice(k);return part.includes(sum)&&sum?part:sum+part;};
  const joined=[book.bon_gwan,book.clan_name,book.branch_name].map(v=>hangul?scriptText(raw(v)):raw(v)).reduce(glue,'');
- const title=named?joined:scriptText(raw(book.title));
+ // 인쇄 창에서 적은 표지·속지 제목이 있으면 그것을 적은 그대로 씁니다(2026-12-30 사장님, 손님 문의: 표지와 속지가 같게 나옴).
+ // 속지 제목이 비면 표지와 같은 제목, 표지 제목도 비면 전처럼 본관·성씨·파명(없으면 족보명).
+ const own=what==='inner'?raw(book.inner_title)||raw(book.cover_title):what==='front'?raw(book.cover_title):'';
+ const title=own?scriptText(own):named?joined:scriptText(raw(book.title));
  const v=raw(book.volume),num=/^\d+$/.test(v)?Number(v):0;
  const volume=!v?'':hangul?(num?`${num}권`:scriptText(v)):num?`卷${hanjaNumber(num)}`:v;
  const founder=raw(book.founder)?(hangul?'시조 ':'始祖 ')+scriptText(raw(book.founder)):'';
@@ -7909,7 +7981,7 @@ function coverParts(){
  return {title,volume,founder,date};
 }
 function coverPageHTML(what){
- const {title,volume,founder,date}=coverParts(),len=[...title].length||1;
+ const {title,volume,founder,date}=coverParts(what),len=[...title].length||1;
  if(what==='back')return '<section class="cover-page cover-old" data-no="1"></section>';
  // 겉표지 띠(안 높이 183mm)에 제목과 권 표시가 함께 들어가게 글자 크기를 줄입니다(권 글자 7.5mm, 줄 간격 1.06).
  if(what==='front')return `<section class="cover-page cover-old" data-no="1"><div class="cover-slip"><b style="font-size:${Math.min(14,(183-(volume?[...volume].length*7.5*1.06+8:0))/(len*1.06)).toFixed(2)}mm">${esc(title)}</b>${volume?`<span>${esc(volume)}</span>`:''}</div></section>`;
@@ -7923,6 +7995,7 @@ function coverPagesPut(what){
  const box=document.createElement('div');box.className='cover-print-pages';box.innerHTML=coverPageHTML(what);
  $('#view').append(box);
  coverFit();
+ paintCoverTitleHint();
 }
 // 미리보기에서는 한 장이 칸 안에 다 보이게 줄입니다(인쇄·PDF 크기는 그대로).
 function coverFit(){
@@ -7937,10 +8010,53 @@ function paintPrintWhat(){
  document.querySelectorAll('[data-print-what]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.printWhat===printWhat)));
  const cover=printWhat!=='book';
  $('#printPagesBox').hidden=cover;
+ paintCoverTitleField();
  if(cover){$('#printLayerInfo').textContent=`1장 · ${printPaper()}`;}
  else if(printBookCount)$('#printLayerInfo').textContent=`모두 ${printBookCount}장 · ${printPaper()}`;
  else $('#printLayerInfo').textContent='';
 }
+// 표지·속지 제목 칸(2026-12-30 사장님): [표지]·[속지]를 골랐을 때만 그 아래에 나옵니다.
+// 적은 그대로 표지·속지에 찍고([한글]/[漢字]는 찍을 때만 따름), 족보마다 저장합니다. 비우면 전과 같습니다.
+const COVER_TITLE_FIELDS={
+ // 표지를 비우면 무엇으로 찍히는지 그 족보에 맞는 말 하나만 적습니다
+ // (2026-12-30 사장님: "(없으면 족보명)"·"비우면 金海金氏三賢派" 모두 뜻을 알기 어려움).
+ front:{key:'cover_title',word:'표지 제목',example:'예: 金海金氏世譜',
+  hint:()=>[book.bon_gwan,book.clan_name,book.branch_name].every(v=>String(v||'').trim())?'※ 비우면 본관·성씨·파명으로 인쇄':'※ 비우면 족보명으로 인쇄'},
+ inner:{key:'inner_title',word:'속지 제목',example:'예: 金海金氏三賢派譜',hint:()=>'※ 비우면 표지와 같은 제목'},
+};
+// [한글]/[漢字]를 바꾸면 비웠을 때 나올 제목도 그 글자로 다시 적습니다.
+function paintCoverTitleHint(){
+ const field=!$('#printCoverTitle').hidden&&book?COVER_TITLE_FIELDS[printWhat]:null;
+ if(field)$('#printCoverTitleHint').textContent=field.hint();
+}
+let coverTitleTimer=0;
+function paintCoverTitleField(){
+ const field=printLayerKind==='book'&&book?COVER_TITLE_FIELDS[printWhat]:null,box=$('#printCoverTitle'),input=$('#printCoverTitleInput');
+ box.hidden=!field;
+ if(!field)return;
+ $('#printCoverTitleWord').textContent=field.word;
+ $('#printCoverTitleHint').textContent=field.hint();
+ input.placeholder=field.example;
+ input.dataset.key=field.key;
+ input.value=book[field.key]||'';
+}
+// 적은 때의 족보와 글을 들고 있다가 보냅니다. 그 사이 다른 족보를 열어도 적은 족보에 저장됩니다.
+let coverTitlePending=null;
+function saveCoverTitles(){
+ clearTimeout(coverTitleTimer);coverTitleTimer=0;
+ const pending=coverTitlePending;coverTitlePending=null;
+ if(!pending)return Promise.resolve();
+ return api(`/books/${pending.id}/cover-titles`,'PUT',pending.body).catch(err=>message(err.message,'error'));
+}
+$('#printCoverTitleInput').addEventListener('input',event=>{
+ const key=event.target.dataset.key;
+ if(!book||!key)return;
+ book[key]=event.target.value;
+ coverTitlePending={id:book.id,body:{cover_title:book.cover_title||'',inner_title:book.inner_title||''}};
+ coverPagesPut(printWhat);
+ clearTimeout(coverTitleTimer);coverTitleTimer=setTimeout(saveCoverTitles,600);
+});
+$('#printCoverTitleInput').addEventListener('change',saveCoverTitles);
 function setPrintWhat(what){
  if(printWhat===what||printLayerKind!=='book')return;
  const was=printWhat;printWhat=what;
@@ -8014,7 +8130,9 @@ function printLayerReady(count){
  paintBookDuplex();
  $('#printLayerInfo').textContent=`모두 ${count}장 · ${printPaper()}`;
  $('#printAllCount').textContent=`(${count}장)`;
- if(printWhat!=='book')paintPrintWhat();
+ // 본문을 만드는 동안 [표지]·[속지]·[뒷지]를 누르면, 본문을 그리며 미리보기 자리를 비워 그 장이 지워졌습니다.
+ // 다 만든 뒤 지워졌으면 다시 넣습니다(2026-12-30: 인쇄 창을 열자마자 [표지]를 누르면 빈 화면).
+ if(printWhat!=='book'){if(!document.querySelector('.cover-print-pages'))coverPagesPut(printWhat);paintPrintWhat();}
  document.body.classList.remove('print-waiting');
  printShowCurrent();
  // 만드는 중에 누른 인쇄·PDF가 아직 도는 중이면 그 표시와 잠금은 그대로 둡니다.
@@ -8127,6 +8245,8 @@ async function printKeptInBrowser(kind,all,keep){
 async function startPrint(target,pass=null){
  // 세대 칸이 틀렸으면 앞의 장을 그대로 인쇄하지 않고 고치게 합니다.
  if(printLayerKind==='tree'&&!treeGensCheck()){$('#printGens').focus();return;}
+ // 인쇄·PDF는 저장된 족보로 만들므로, 방금 적은 표지·속지 제목을 먼저 저장합니다.
+ await saveCoverTitles();
  await printLoadPrinters();
  if(!printDirect){printInBrowser();return;}
  const cover=printLayerKind==='book'&&printWhat!=='book';

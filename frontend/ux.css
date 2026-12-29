@@ -1713,6 +1713,13 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
   letter-spacing: 0;
 }
 
+/* 기록 줄 맨 앞에 손으로 적은 子·女(아들·딸)는 이름 위의 子·女와 같은 글꼴로 적습니다(2026-12-29 손님). */
+.genealogy-person b.lead-mark {
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
 /* 이름 뒤 작은 이름(한자 또는 한글)과 사이를 2px 띄웁니다(2026-12-23 사장님: 딱 붙어 보임). */
 .genealogy-person strong em {
   margin-inline-start: 2px;
@@ -4845,6 +4852,13 @@ body.print-preview .book-making-bar {
 .print-what button { flex: 1; min-height: 0; height: 32px; padding: 0 6px; border: 0; border-radius: 7px; background: #efe4cc; color: #1b2233; font-size: 13.5px; font-weight: 600; }
 .print-what button:hover { background: #e4d3ae; }
 .print-what button[aria-pressed="true"] { background: #7a5a2e; color: #fff; box-shadow: 0 2px 4px rgba(60,40,10,.3); }
+/* 표지·속지 제목(2026-12-30 사장님): [표지]·[속지]를 골랐을 때만 그 아래에 */
+.print-cover-title { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.print-cover-title[hidden] { display: none; }
+.print-cover-title .hanja-control { display: flex; gap: 6px; }
+.print-cover-title input { flex: 1; min-width: 0; }
+.print-what .print-cover-title button { flex: none; padding: 0 14px; }
+.print-cover-title small { font-size: 13px; font-weight: 400; color: #3a372f; }
 .cover-print-pages { display: none; }
 .cover-page { position: relative; box-sizing: border-box; width: 210mm; height: 297mm; overflow: hidden; background: #fff; color: #1a1208; font-family: "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "Nanum Myeongjo", "Batang", serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .cover-old { background: #c9a96b url("hanji.jpg") center / cover no-repeat; }
@@ -4920,6 +4934,8 @@ body.print-preview .book-making-bar {
 #fileView .file-view-body iframe { width: 96vw; height: calc(96vh - 56px); border: 0; background: #fff; }
 
 #personPortrait img[data-view-file] { cursor: zoom-in; }
+/* 사진 이름은 주소 없는 링크라 글자 모양을 링크 그대로 둡니다(2026-12-30) */
+#fileList a[data-view-file] { color: rgb(28, 58, 110); text-decoration: underline; cursor: pointer; }
 
 /* 창 아래에 붙는 가로 스크롤바: 보기 칸의 아래 끝이 창 밖일 때만 보입니다. */
 .zoom-hbar { position: sticky; bottom: 0; z-index: 6; height: 18px; overflow-x: auto; overflow-y: hidden;
