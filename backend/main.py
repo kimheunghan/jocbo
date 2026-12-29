@@ -43,7 +43,7 @@ meta = MetaData()
 FREE_PERSONS = 20
 users = Table('users', meta, Column('id', Integer, primary_key=True), Column('email', String(255), nullable=False, unique=True), Column('password_hash', String(255), nullable=False), Column('plan', String(10), nullable=False, server_default='free'), Column('license_key', String(100), nullable=False, server_default=''), Column('license_instance', String(100), nullable=False, server_default=''), Column('license_pc', String(100), nullable=False, server_default=''), Column('license_checked', Integer, nullable=False, server_default='0'), Column('license_note', Text, nullable=False, server_default=''), Column('license_last', String(100), nullable=False, server_default=''))
 sessions = Table('sessions', meta, Column('token_hash', String(64), primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('expires', Integer, nullable=False))
-books = Table('family_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('clan_name', String(200), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('branch_name', String(200), nullable=False, server_default=''), Column('volume', String(50), nullable=False, server_default=''), Column('founder', String(200), nullable=False, server_default=''), Column('page', String(50), nullable=False, server_default=''), Column('lineage', String(200), nullable=False, server_default=''), Column('page_breaks', String(200), nullable=False, server_default=''), Column('description', Text, nullable=False), Column('book_key', String(32), nullable=False, server_default=''), Column('parents_filled', Integer, nullable=False, server_default='0'))
+books = Table('family_books', meta, Column('id', Integer, primary_key=True), Column('user_id', ForeignKey('users.id', ondelete='CASCADE'), nullable=False), Column('title', String(200), nullable=False), Column('clan_name', String(200), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('branch_name', String(200), nullable=False, server_default=''), Column('volume', String(50), nullable=False, server_default=''), Column('founder', String(200), nullable=False, server_default=''), Column('page', String(50), nullable=False, server_default=''), Column('lineage', String(200), nullable=False, server_default=''), Column('page_breaks', String(200), nullable=False, server_default=''), Column('description', Text, nullable=False), Column('book_key', String(32), nullable=False, server_default=''), Column('parents_filled', Integer, nullable=False, server_default='0'), Column('cover_title', String(200), nullable=False, server_default=''), Column('inner_title', String(200), nullable=False, server_default=''))
 persons = Table('persons', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('korean_name', String(100), nullable=False), Column('hanja_name', String(100), nullable=False), Column('bon_gwan', String(200), nullable=False, server_default=''), Column('generation', Integer, nullable=False), Column('gender', String(10), nullable=False), Column('birth_date', String(10), nullable=False), Column('death_date', String(10), nullable=False), Column('note', Text, nullable=False), Column('birth_cal', String(10), nullable=False, server_default=''), Column('death_cal', String(10), nullable=False, server_default=''), CheckConstraint('generation > 0'), Column('book_style', Text, nullable=False, server_default=''), Column('sibling_order', Integer, nullable=False, server_default='0'))
 relations = Table('relations', meta, Column('id', Integer, primary_key=True), Column('source_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('target_id', ForeignKey('persons.id', ondelete='CASCADE'), nullable=False), Column('kind', String(20), nullable=False), Column('marriage_order', Integer, nullable=False, server_default='0'), Column('adopted', Integer, nullable=False, server_default='0'), UniqueConstraint('source_id', 'target_id', 'kind'), CheckConstraint('source_id <> target_id'), CheckConstraint("kind IN ('parent', 'spouse')"))
 scans = Table('scans', meta, Column('id', Integer, primary_key=True), Column('book_id', ForeignKey('family_books.id', ondelete='CASCADE'), nullable=False, index=True), Column('name', String(255), nullable=False), Column('storage_key', String(80), nullable=False, unique=True))
@@ -75,7 +75,10 @@ async def lifespan(app):
                          'page': 'VARCHAR(50)', 'lineage': 'VARCHAR(200)', 'page_breaks': 'VARCHAR(200)',
                          'book_key': 'VARCHAR(32)',
                          # 1이면 빠진 부모 줄을 한 번 채운 족보(fill_missing_parents). 0은 처음 열 때 채움.
-                         'parents_filled': 'INTEGER'},
+                         'parents_filled': 'INTEGER',
+                         # 족보책 인쇄 창의 표지·속지 제목(2026-12-30 사장님, 손님 문의: 표지와 속지가 같게 나옴).
+                         # 지금 있는 족보는 ''로 시작해 표지·속지가 전과 같습니다.
+                         'cover_title': 'VARCHAR(200)', 'inner_title': 'VARCHAR(200)'},
         # 생졸의 양력·음력(2026-12-12 손님 건의). 지금 있는 날짜는 ''(구분 안 함)으로 시작합니다.
         'persons': {'bon_gwan': 'VARCHAR(200)', 'birth_cal': 'VARCHAR(10)', 'death_cal': 'VARCHAR(10)',
                     # 족보책에서 드래그해 바꾼 글자 크기·자간·굵게(JSON, 화면이 읽고 씀). ''는 바꾼 것 없음.
@@ -201,6 +204,9 @@ class Book(Input):
     # '31세 660쪽' — the sheet that opens with 31世 is page 660.
     page_breaks: str = Field(default='', max_length=200)
     description: str = Field(default='', max_length=5000)
+    # 인쇄 창의 표지·속지 제목. 불러온 파일에 실려 오면 받고, [선택한 족보 정보] 저장은 보내지 않아 그대로 둡니다.
+    cover_title: str = Field(default='', max_length=200)
+    inner_title: str = Field(default='', max_length=200)
 
 # A book often knows only part of a date: the year alone, the year and month, or
 # the month and day a spouse is remembered on with no year at all. Each is kept
@@ -519,7 +525,21 @@ def add_sample_book(uid=Depends(auth)):
 def edit_book(bid: int, data: Book, uid=Depends(auth)):
     with engine.begin() as c:
         own_book(c, bid, uid)
-        c.execute(books.update().where(books.c.id == bid).values(**data.model_dump()))
+        # 보내지 않은 표지·속지 제목은 지우지 않습니다(족보 정보 [수정] 저장에는 없음).
+        values = data.model_dump(exclude={'cover_title', 'inner_title'} - data.model_fields_set)
+        c.execute(books.update().where(books.c.id == bid).values(**values))
+    return {'ok': True}
+
+class CoverTitles(Input):
+    cover_title: str = Field(default='', max_length=200)
+    inner_title: str = Field(default='', max_length=200)
+
+@app.put('/api/books/{bid}/cover-titles')
+def save_cover_titles(bid: int, data: CoverTitles, uid=Depends(auth)):
+    """족보책 인쇄 창의 표지·속지 제목. ''이면 전처럼 본관·성씨·파명(없으면 족보명)을 씁니다."""
+    with engine.begin() as c:
+        own_book(c, bid, uid)
+        c.execute(books.update().where(books.c.id == bid).values(cover_title=data.cover_title.strip(), inner_title=data.inner_title.strip()))
     return {'ok': True}
 
 @app.get('/api/books/{bid}')

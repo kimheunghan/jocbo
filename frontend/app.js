@@ -7952,7 +7952,7 @@ function hanjaNumber(n){
  const t=Math.floor(n/10),o=n%10;
  return (t?(t>1?HANJA_DIGIT[t]:'')+'十':'')+(o?HANJA_DIGIT[o]:'');
 }
-function coverParts(){
+function coverParts(what){
  const hangul=scriptMode==='hangul',raw=v=>String(v||'').trim();
  const named=raw(book.bon_gwan)&&raw(book.clan_name)&&raw(book.branch_name);
  // 한글 보기는 말마다 읽습니다(例示派 → 예시파; 이어 읽으면 "례시파").
@@ -7963,7 +7963,10 @@ function coverParts(){
  // 한 글자만 같은 것은 합치지 않습니다(尙州+周 → 상주+주: 성씨가 빠지면 안 됨).
  const glue=(sum,part)=>{if(!part)return sum;for(let k=Math.min(sum.length,part.length);k>=2;k--)if(sum.endsWith(part.slice(0,k)))return sum+part.slice(k);return part.includes(sum)&&sum?part:sum+part;};
  const joined=[book.bon_gwan,book.clan_name,book.branch_name].map(v=>hangul?scriptText(raw(v)):raw(v)).reduce(glue,'');
- const title=named?joined:scriptText(raw(book.title));
+ // 인쇄 창에서 적은 표지·속지 제목이 있으면 그것을 적은 그대로 씁니다(2026-12-30 사장님, 손님 문의: 표지와 속지가 같게 나옴).
+ // 속지 제목이 비면 표지와 같은 제목, 표지 제목도 비면 전처럼 본관·성씨·파명(없으면 족보명).
+ const own=what==='inner'?raw(book.inner_title)||raw(book.cover_title):what==='front'?raw(book.cover_title):'';
+ const title=own?scriptText(own):named?joined:scriptText(raw(book.title));
  const v=raw(book.volume),num=/^\d+$/.test(v)?Number(v):0;
  const volume=!v?'':hangul?(num?`${num}권`:scriptText(v)):num?`卷${hanjaNumber(num)}`:v;
  const founder=raw(book.founder)?(hangul?'시조 ':'始祖 ')+scriptText(raw(book.founder)):'';
@@ -7973,7 +7976,7 @@ function coverParts(){
  return {title,volume,founder,date};
 }
 function coverPageHTML(what){
- const {title,volume,founder,date}=coverParts(),len=[...title].length||1;
+ const {title,volume,founder,date}=coverParts(what),len=[...title].length||1;
  if(what==='back')return '<section class="cover-page cover-old" data-no="1"></section>';
  // 겉표지 띠(안 높이 183mm)에 제목과 권 표시가 함께 들어가게 글자 크기를 줄입니다(권 글자 7.5mm, 줄 간격 1.06).
  if(what==='front')return `<section class="cover-page cover-old" data-no="1"><div class="cover-slip"><b style="font-size:${Math.min(14,(183-(volume?[...volume].length*7.5*1.06+8:0))/(len*1.06)).toFixed(2)}mm">${esc(title)}</b>${volume?`<span>${esc(volume)}</span>`:''}</div></section>`;
@@ -7987,6 +7990,7 @@ function coverPagesPut(what){
  const box=document.createElement('div');box.className='cover-print-pages';box.innerHTML=coverPageHTML(what);
  $('#view').append(box);
  coverFit();
+ paintCoverTitleHint();
 }
 // 미리보기에서는 한 장이 칸 안에 다 보이게 줄입니다(인쇄·PDF 크기는 그대로).
 function coverFit(){
@@ -8001,10 +8005,51 @@ function paintPrintWhat(){
  document.querySelectorAll('[data-print-what]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.printWhat===printWhat)));
  const cover=printWhat!=='book';
  $('#printPagesBox').hidden=cover;
+ paintCoverTitleField();
  if(cover){$('#printLayerInfo').textContent=`1장 · ${printPaper()}`;}
  else if(printBookCount)$('#printLayerInfo').textContent=`모두 ${printBookCount}장 · ${printPaper()}`;
  else $('#printLayerInfo').textContent='';
 }
+// 표지·속지 제목 칸(2026-12-30 사장님): [표지]·[속지]를 골랐을 때만 그 아래에 나옵니다.
+// 적은 그대로 표지·속지에 찍고([한글]/[漢字]는 찍을 때만 따름), 족보마다 저장합니다. 비우면 전과 같습니다.
+const COVER_TITLE_FIELDS={
+ // 표지를 비우면 나올 제목은 족보마다 다르므로 그 제목을 그대로 보여 줍니다(2026-12-30 사장님: "없으면…" 설명이 어려움).
+ front:{key:'cover_title',word:'표지 제목',example:'예: 金海金氏世譜',hint:()=>`※ 비우면 ${coverParts('').title}`},
+ inner:{key:'inner_title',word:'속지 제목',example:'예: 金海金氏三賢派譜',hint:()=>'※ 비우면 표지와 같은 제목'},
+};
+// [한글]/[漢字]를 바꾸면 비웠을 때 나올 제목도 그 글자로 다시 적습니다.
+function paintCoverTitleHint(){
+ const field=!$('#printCoverTitle').hidden&&book?COVER_TITLE_FIELDS[printWhat]:null;
+ if(field)$('#printCoverTitleHint').textContent=field.hint();
+}
+let coverTitleTimer=0;
+function paintCoverTitleField(){
+ const field=printLayerKind==='book'&&book?COVER_TITLE_FIELDS[printWhat]:null,box=$('#printCoverTitle'),input=$('#printCoverTitleInput');
+ box.hidden=!field;
+ if(!field)return;
+ $('#printCoverTitleWord').textContent=field.word;
+ $('#printCoverTitleHint').textContent=field.hint();
+ input.placeholder=field.example;
+ input.dataset.key=field.key;
+ input.value=book[field.key]||'';
+}
+// 적은 때의 족보와 글을 들고 있다가 보냅니다. 그 사이 다른 족보를 열어도 적은 족보에 저장됩니다.
+let coverTitlePending=null;
+function saveCoverTitles(){
+ clearTimeout(coverTitleTimer);coverTitleTimer=0;
+ const pending=coverTitlePending;coverTitlePending=null;
+ if(!pending)return Promise.resolve();
+ return api(`/books/${pending.id}/cover-titles`,'PUT',pending.body).catch(err=>message(err.message,'error'));
+}
+$('#printCoverTitleInput').addEventListener('input',event=>{
+ const key=event.target.dataset.key;
+ if(!book||!key)return;
+ book[key]=event.target.value;
+ coverTitlePending={id:book.id,body:{cover_title:book.cover_title||'',inner_title:book.inner_title||''}};
+ coverPagesPut(printWhat);
+ clearTimeout(coverTitleTimer);coverTitleTimer=setTimeout(saveCoverTitles,600);
+});
+$('#printCoverTitleInput').addEventListener('change',saveCoverTitles);
 function setPrintWhat(what){
  if(printWhat===what||printLayerKind!=='book')return;
  const was=printWhat;printWhat=what;
@@ -8078,7 +8123,9 @@ function printLayerReady(count){
  paintBookDuplex();
  $('#printLayerInfo').textContent=`모두 ${count}장 · ${printPaper()}`;
  $('#printAllCount').textContent=`(${count}장)`;
- if(printWhat!=='book')paintPrintWhat();
+ // 본문을 만드는 동안 [표지]·[속지]·[뒷지]를 누르면, 본문을 그리며 미리보기 자리를 비워 그 장이 지워졌습니다.
+ // 다 만든 뒤 지워졌으면 다시 넣습니다(2026-12-30: 인쇄 창을 열자마자 [표지]를 누르면 빈 화면).
+ if(printWhat!=='book'){if(!document.querySelector('.cover-print-pages'))coverPagesPut(printWhat);paintPrintWhat();}
  document.body.classList.remove('print-waiting');
  printShowCurrent();
  // 만드는 중에 누른 인쇄·PDF가 아직 도는 중이면 그 표시와 잠금은 그대로 둡니다.
@@ -8191,6 +8238,8 @@ async function printKeptInBrowser(kind,all,keep){
 async function startPrint(target,pass=null){
  // 세대 칸이 틀렸으면 앞의 장을 그대로 인쇄하지 않고 고치게 합니다.
  if(printLayerKind==='tree'&&!treeGensCheck()){$('#printGens').focus();return;}
+ // 인쇄·PDF는 저장된 족보로 만들므로, 방금 적은 표지·속지 제목을 먼저 저장합니다.
+ await saveCoverTitles();
  await printLoadPrinters();
  if(!printDirect){printInBrowser();return;}
  const cover=printLayerKind==='book'&&printWhat!=='book';

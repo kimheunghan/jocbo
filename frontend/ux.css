@@ -4852,6 +4852,13 @@ body.print-preview .book-making-bar {
 .print-what button { flex: 1; min-height: 0; height: 32px; padding: 0 6px; border: 0; border-radius: 7px; background: #efe4cc; color: #1b2233; font-size: 13.5px; font-weight: 600; }
 .print-what button:hover { background: #e4d3ae; }
 .print-what button[aria-pressed="true"] { background: #7a5a2e; color: #fff; box-shadow: 0 2px 4px rgba(60,40,10,.3); }
+/* 표지·속지 제목(2026-12-30 사장님): [표지]·[속지]를 골랐을 때만 그 아래에 */
+.print-cover-title { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.print-cover-title[hidden] { display: none; }
+.print-cover-title .hanja-control { display: flex; gap: 6px; }
+.print-cover-title input { flex: 1; min-width: 0; }
+.print-what .print-cover-title button { flex: none; padding: 0 14px; }
+.print-cover-title small { font-size: 13px; font-weight: 400; color: #3a372f; }
 .cover-print-pages { display: none; }
 .cover-page { position: relative; box-sizing: border-box; width: 210mm; height: 297mm; overflow: hidden; background: #fff; color: #1a1208; font-family: "Noto Serif KR", "Noto Serif TC", "Noto Serif SC", "Jigmo", "HCR Batang", "Nanum Myeongjo", "Batang", serif; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .cover-old { background: #c9a96b url("hanji.jpg") center / cover no-repeat; }

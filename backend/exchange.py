@@ -30,7 +30,9 @@ HANGUL = re.compile(r'[\uac00-\ud7a3]')
 MONTHS = ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']
 LIMITS = {'korean_name': 100, 'hanja_name': 100, 'bon_gwan': 200, 'note': 10000}
 BOOK_LIMITS = {'title': 200, 'clan_name': 200, 'bon_gwan': 200, 'branch_name': 200, 'volume': 50,
-               'founder': 200, 'page': 50, 'lineage': 200, 'page_breaks': 200, 'description': 5000}
+               'founder': 200, 'page': 50, 'lineage': 200, 'page_breaks': 200, 'description': 5000,
+               # 족보책 인쇄 창에서 적는 표지·속지 제목(2026-12-30 사장님). ''이면 본관·성씨·파명(없으면 족보명).
+               'cover_title': 200, 'inner_title': 200}
 # A safety cap, not a sales limit: 25,508 people came in one customer's file, and a
 # 大同譜 running back to early Joseon holds far more (2026-12-12 사장님: 30만 명까지).
 MAX_PEOPLE = 300000
@@ -1326,7 +1328,8 @@ def tree_xlsx(book):
               else ('spouse', *sorted((r['source_id'], r['target_id'])))
               for r in book['relations'] if r['source_id'] in by_id and r['target_id'] in by_id}
     program = [['이 시트는 프로그램이 쓰는 정보입니다. 고치지 마십시오.'], [],
-               ['항목', '내용']] + [[word, (book.get(field) or '', 'text')] for field, word in BOOK_WORDS]
+               ['항목', '내용']] + [[word, (book.get(field) or '', 'text')] for field, word in BOOK_WORDS
+                                   if field not in BOOK_WORDS_IF_SET or book.get(field)]
     if book.get('book_key'):
         program.append([KEY_WORD, (book['book_key'], 'text')])
     # 가계도에서 바꾼 형제 순서(번호:순서). 한 칸에 들어가는 글자 수가 정해져 있어 나누어 적습니다.
@@ -1499,7 +1502,10 @@ def template_xlsx():
 INFO_SHEET = '족보 정보'
 BOOK_WORDS = [('title', '족보명'), ('clan_name', '성씨/가문'), ('bon_gwan', '본관'), ('branch_name', '파명'),
               ('volume', '권'), ('page', '페이지'), ('page_breaks', '쪽 이어짐'), ('founder', '시조'),
-              ('lineage', '계통'), ('description', '설명')]
+              ('lineage', '계통'), ('description', '설명'),
+              # 적은 족보만 파일에 실립니다(BOOK_WORDS_IF_SET).
+              ('cover_title', '표지 제목'), ('inner_title', '속지 제목')]
+BOOK_WORDS_IF_SET = {'cover_title', 'inner_title'}
 
 
 # The key that ties a file to the book it came from (see main.export_book).
