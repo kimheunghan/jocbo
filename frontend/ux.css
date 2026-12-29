@@ -4934,6 +4934,8 @@ body.print-preview .book-making-bar {
 #fileView .file-view-body iframe { width: 96vw; height: calc(96vh - 56px); border: 0; background: #fff; }
 
 #personPortrait img[data-view-file] { cursor: zoom-in; }
+/* 사진 이름은 주소 없는 링크라 글자 모양을 링크 그대로 둡니다(2026-12-30) */
+#fileList a[data-view-file] { color: rgb(28, 58, 110); text-decoration: underline; cursor: pointer; }
 
 /* 창 아래에 붙는 가로 스크롤바: 보기 칸의 아래 끝이 창 밖일 때만 보입니다. */
 .zoom-hbar { position: sticky; bottom: 0; z-index: 6; height: 18px; overflow-x: auto; overflow-y: hidden;

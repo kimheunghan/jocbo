@@ -7355,7 +7355,8 @@ $('#fileInput').onchange=async()=>{
 function fileListHTML(id){
  // 사진(PNG·JPG)이 둘 이상이면 줄마다 ★(대표)·☆, 아래에 안내 한 줄(사장님: 별표, 글씨는 짧게).
  const photos=book.files.filter(x=>x.person_id===id&&/\.(png|jpe?g)$/i.test(x.name)),chosen=photos.some(x=>x.main),auto=chosen?null:latestPhoto(id);
- return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a href="${fileSrc(x)}" data-view-file="${x.id}">${esc(x.name)}</a>`
+ // 주소(href)를 두지 않습니다. 마우스를 올리면 창 왼쪽 아래에 사진 주소가 떴습니다(2026-12-30, 웹 공유와 같게).
+ return book.files.filter(x=>x.person_id===id).map(x=>`<p class="file-row"><a role="button" tabindex="0" data-view-file="${x.id}">${esc(x.name)}</a>`
   +(photos.length>1&&photos.includes(x)?`<button type="button" class="file-main${x.main?' on':x===auto?' auto':''}" title="${x.main?'대표 사진 · 누르면 해제(마지막 사진이 대표)':x===auto?'대표 사진(마지막에 올린 사진) · 누르면 고정':'누르면 대표 사진'}" aria-label="${esc(x.name)} 대표 사진" aria-pressed="${x.main||x===auto?'true':'false'}" data-main-file="${x.id}">${x.main||x===auto?'★':'☆'}</button>`:'')
   +`<button type="button" class="danger small" data-remove-file="${x.id}">삭제</button></p>`).join('');
 }
@@ -7384,6 +7385,10 @@ $('#fileView').addEventListener('close',()=>{$('#fileView .file-view-body').inne
 $('#fileView').addEventListener('click',event=>{if(event.target===$('#fileView'))$('#fileView').close();});
 // 작은 사진을 눌러도 이름을 누를 때와 같이 크게 봅니다(사장님: 사진을 누르면 커져야 함).
 $('#personPortrait').onclick=event=>{const img=event.target.closest('[data-view-file]');if(!img)return;const file=book.files.find(x=>x.id===Number(img.dataset.viewFile));if(file)viewFile(file);};
+// 주소가 없는 사진 이름도 Tab으로 가서 Enter·스페이스로 크게 봅니다.
+$('#fileList').addEventListener('keydown',event=>{
+ if((event.key==='Enter'||event.key===' ')&&event.target.matches('[data-view-file]')){event.preventDefault();event.target.click();}
+});
 $('#fileList').onclick=async event=>{
  const link=event.target.closest('[data-view-file]');
  if(link){event.preventDefault();const file=book.files.find(x=>x.id===Number(link.dataset.viewFile));if(file)viewFile(file);return;}
