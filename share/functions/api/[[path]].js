@@ -79,6 +79,11 @@ async function bookOf(env, id) {
   return row ? JSON.parse(row.data) : null;
 }
 
+/** 족보 사본의 사진 번호 → 표식(v: 저장 이름의 앞 8자). 표식을 보내지 않는 옛 프로그램이면 빈 글자. */
+function versions(book) {
+  return new Map((book?.files || []).map(file => [Number(file.id), String(file.v ?? '')]));
+}
+
 /** PC 프로그램이 보낸 올리기 열쇠가 이 공유의 것인지. */
 async function owner(request, env, id) {
   const found = await share(env, id);
@@ -113,8 +118,12 @@ export async function onRequest({ request, env, params }) {
       if (!body || typeof body.book !== 'object') return fail(400, '족보 사본이 없습니다.');
       await db.prepare('INSERT INTO books (id, data) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET data = excluded.data')
         .bind(id, JSON.stringify(body.book)).run();
-      const { results } = await db.prepare("SELECT fid FROM files WHERE id = ? AND kind = 'files'").bind(id).all();
-      return json({ ok: true, files: results.map(row => String(row.fid)) });
+      // PC 프로그램은 마지막 사진을 지우고 새로 올리면 같은 번호를 다시 씁니다. 번호만 보면 옛 사진이
+      // 남으므로(2026-12-29 손님 문의), 사진마다 받은 때의 표식(v)이 지금 사본의 것과 같을 때만 "있음"으로 답합니다.
+      // 다르면 PC 프로그램이 그 사진을 다시 올립니다.
+      const wanted = versions(body.book);
+      const { results } = await db.prepare("SELECT fid, v FROM files WHERE id = ? AND kind = 'files'").bind(id).all();
+      return json({ ok: true, files: results.filter(row => (row.v || '') === (wanted.get(row.fid) ?? '')).map(row => String(row.fid)) });
     }
 
     if (method === 'PUT' && parts[2] === 'files' && parts[3]) {
@@ -123,9 +132,11 @@ export async function onRequest({ request, env, params }) {
       const data = await request.arrayBuffer();
       if (data.byteLength > LARGEST) return fail(413, '파일이 너무 커서 올리지 않았습니다.');
       const type = request.headers.get('content-type') || 'application/octet-stream';
-      await db.prepare('INSERT INTO files (id, fid, kind, type, data) VALUES (?, ?, ?, ?, ?) '
-        + 'ON CONFLICT(id, fid, kind) DO UPDATE SET type = excluded.type, data = excluded.data')
-        .bind(id, Number(parts[3]), kind, type, data).run();
+      // 사진의 표식은 바로 앞에 올라온 족보 사본에서 읽습니다(PC 프로그램은 사본을 먼저 올리고 사진을 올립니다).
+      const fid = Number(parts[3]), v = versions(await bookOf(env, id)).get(fid) ?? '';
+      await db.prepare('INSERT INTO files (id, fid, kind, type, data, v) VALUES (?, ?, ?, ?, ?, ?) '
+        + 'ON CONFLICT(id, fid, kind) DO UPDATE SET type = excluded.type, data = excluded.data, v = excluded.v')
+        .bind(id, fid, kind, type, data, v).run();
       return json({ ok: true });
     }
 

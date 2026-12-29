@@ -21,6 +21,9 @@ CREATE TABLE IF NOT EXISTS files (
   kind TEXT NOT NULL,
   type TEXT NOT NULL,
   data BLOB NOT NULL,
+  -- 받은 때의 사진 표식(족보 사본 files[].v). 지운 사진의 번호를 다시 쓴 새 사진을 알아봅니다(2026-12-29).
+  -- 이미 있는 표에는: ALTER TABLE files ADD COLUMN v TEXT NOT NULL DEFAULT '';
+  v TEXT NOT NULL DEFAULT '',
   PRIMARY KEY (id, fid, kind)
 );
 

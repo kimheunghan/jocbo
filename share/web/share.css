@@ -30,7 +30,8 @@
 .share-mode #noteHanja,
 .share-mode .note-hint,
 .share-mode #pendingFile,
-.share-mode .person-files-list .field-hint,
+.share-mode .person-files-list .field-hint:not(#fileHint),
+.share-mode #fileHint:not(:has(.share-star)),
 /* 인물 창 가족 칸의 관계 삭제 [×]와 그 안내·묻는 글: 공유는 보기 전용(2026-12-24 사장님: 공유에서 [×]가 눌려 지워진 표시가 됨). */
 .share-mode .family-cut,
 .share-mode .family-warn,
@@ -239,9 +240,15 @@
 }
 
 /* 공유 화면은 보기 전용: 대표 사진을 고르는 ☆·★와 올리기 안내 줄은 감춥니다. 누르면 바꿀 수 없다는 오류만 났습니다(2026-12-26). */
-.share-mode .file-main,
-.share-mode .file-main-note,
-.share-mode #fileHint { display: none !important; }
+/* 대표 사진의 ★는 앱과 같이 보여 주되 누를 수 없게 하고, 고르는 ☆만 감춥니다(2026-12-29 사장님: 별표도 표시). */
+/* 안내 줄은 share.js 가 "★ 대표"만 남깁니다(비어 있으면 줄도 차지하지 않음). */
+.share-mode .file-main:not(.on):not(.auto),
+.share-mode .file-main-note:not(.share-star),
+.share-mode #fileHint:empty { display: none !important; }
+.share-mode .file-main.on,
+.share-mode .file-main.auto { pointer-events: none; cursor: default; }
+/* 사진·원문 자료 칸: 옆 입력 칸 줄 높이만큼 늘어나 아래가 비었습니다. 공유 화면은 올리기 단추가 없으니 내용만큼만(2026-12-29 사장님). */
+.share-mode #attachments { align-self: start; }
 
 /* 휴대폰 공유 화면: 머리의 "우리의 족보"가 "우리의 족 / 보"로 쪼개지고, 검색 안내가 "김* / 웅"처럼 낱말 가운데서 끊기던 것(2026-12-26).
    제목은 한 줄로 두고 [가족 공유 · 보기 전용]은 자리가 모자라면 아래 줄로, 안내 글은 낱말 단위로 줄을 바꿉니다. */

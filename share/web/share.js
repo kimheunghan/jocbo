@@ -5,6 +5,34 @@
 (() => {
   const id = (location.pathname.match(/^\/s\/([a-z0-9]{12})\/?$/) || [])[1] || '';
   document.documentElement.classList.add('share-mode');
+  // 대표 사진 ★는 보여 주기만 합니다. 키보드로 눌러도 앱의 대표 바꾸기가 돌지 않게 먼저 막습니다(2026-12-29).
+  document.addEventListener('click', event => {
+    if (event.target.closest?.('[data-main-file]')) { event.preventDefault(); event.stopImmediatePropagation(); }
+  }, true);
+  // 사진 안내 줄: 앱의 "★ 대표 · ☆ 변경 · PNG, JPG, PDF · 최대 5MB" 가운데 공유 화면은 "★ 대표"만 적습니다
+  // (2026-12-29 사장님: ★ 설명도 나와야 함. 바꾸기·올리기는 공유 화면에서 할 수 없음).
+  addEventListener('DOMContentLoaded', () => {
+    const hint = document.getElementById('fileHint');
+    if (!hint) return;
+    new MutationObserver(() => {
+      if (hint.querySelector('.share-star') || !hint.innerHTML) return;
+      hint.innerHTML = hint.querySelector('.file-main-note') ? '<b class="file-main-note share-star">※ ★ 대표 이미지 · 첫 화면 사진</b>' : '';
+    }).observe(hint, { childList: true });
+    // 사진 이름은 링크라 마우스를 올리면 브라우저가 왼쪽 아래에 사진 주소를 띄웠습니다(2026-12-29 사장님).
+    // 주소(href)를 빼고 누르기·Enter 로만 크게 봅니다. 크게 보기는 앱이 data-view-file 로 엽니다.
+    const list = document.getElementById('fileList');
+    if (list) new MutationObserver(() => {
+      list.querySelectorAll('a[href][data-view-file]').forEach(link => {
+        link.removeAttribute('href'); link.setAttribute('role', 'button'); link.tabIndex = 0; link.style.cursor = 'pointer';
+      });
+    }).observe(list, { childList: true, subtree: true });
+    list?.addEventListener('keydown', event => {
+      if (event.key === 'Enter' && event.target.matches('a[data-view-file]')) event.target.click();
+    });
+  });
+  document.addEventListener('focusin', event => {
+    if (event.target.matches?.('[data-main-file]')) event.target.tabIndex = -1, event.target.blur();
+  });
 
   // 족보는 링크를 여는 즉시 한 번에 받아 옵니다(쿠키도 함께 받아 사진이 열립니다).
   // 화면(app.js)이 묻는 나와 족보 목록·족보 내용은 이 하나로 바로 답해, 공유 사이트에

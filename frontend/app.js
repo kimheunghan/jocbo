@@ -7300,10 +7300,20 @@ function viewFile(file){
  box.innerHTML=/\.pdf$/i.test(file.name)?`<iframe src="${url}" title="${esc(file.name)}"></iframe>`:`<img src="${url}" alt="${esc(file.name)}">`;
  $('#fileView .file-view-name').textContent=file.name;
  // 사진은 비율을 지켜 화면의 96%(가로·세로)까지 키우고(2026-12-25 사장님: 좀 더 확대), 창은 사진 크기에 맞춥니다(사장님: 창은 크고 사진은 작음).
- const img=box.querySelector('img');
- if(img)img.onload=()=>{const k=Math.min(innerWidth*.96/img.naturalWidth,(innerHeight*.96-56)/img.naturalHeight);
-  const w=Math.max(360,Math.round(img.naturalWidth*k));img.style.width=w+'px';img.style.height=Math.round(img.naturalHeight*k)+'px';$('#fileView').style.width=w+'px';};
- $('#fileView').showModal();
+ const img=box.querySelector('img'),view=$('#fileView');
+ if(!img){view.showModal();return;}
+ // 사진이 오기 전에 창을 띄우면 이름 줄만 있는 긴 막대가 잠깐 보였습니다(2026-12-29 사장님). 사진이 오면 그 크기로 띄우고,
+ // 0.3초 넘게 걸리면 먼저 "사진 불러오는 중" 창을 띄웠다가 사진 크기로 바꿉니다.
+ const slow=setTimeout(()=>{if(img.isConnected&&!view.open){box.classList.add('loading');view.style.width='360px';view.showModal();}},300);
+ img.onload=img.onerror=()=>{
+  clearTimeout(slow);
+  // 그사이 창을 닫았거나 다른 사진을 열었으면 그대로 둡니다.
+  if(!img.isConnected)return;
+  box.classList.remove('loading');
+  if(img.naturalWidth){const k=Math.min(innerWidth*.96/img.naturalWidth,(innerHeight*.96-56)/img.naturalHeight);
+   const w=Math.max(360,Math.round(img.naturalWidth*k));img.style.width=w+'px';img.style.height=Math.round(img.naturalHeight*k)+'px';view.style.width=w+'px';}
+  if(!view.open)view.showModal();
+ };
 }
 $('#closeFileView').onclick=()=>$('#fileView').close();
 $('#fileView').addEventListener('close',()=>{$('#fileView .file-view-body').innerHTML='';$('#fileView').style.width='';});
