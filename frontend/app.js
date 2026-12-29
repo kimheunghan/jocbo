@@ -7025,13 +7025,16 @@ function hanjaMeaning(hanja,syllable){
 }
 
 function finishHanjaField(){
- const {target,chosen,chars,rest}=hanjaState;
+ const {target,chosen,chars,text}=hanjaState;
  // Every syllable comes back, those not picked as hangul, so a syllable with
  // no hanja (a native Korean name) is skipped by simply not picking it.
  const picked=chars.map((ch,i)=>chosen[i]||ch);
  // Closing before picking anything leaves the field as it was.
  if(picked.some((h,i)=>h!==chars[i])){
-  target.value=picked.join('')+rest;
+  // 한글 글자 자리에만 고른 한자를 넣고, 한자·띄어쓰기는 적힌 자리에 둡니다
+  // (2026-12-29 사장님: 金海金 뒤에 "씨세명"을 적고 반영했더니 氏世明金海金으로 앞뒤가 바뀜).
+  let at=0;
+  target.value=Array.from(text).map(ch=>/[가-힣]/.test(ch)?picked[at++]:ch).join('');
   target.dispatchEvent(new Event('input',{bubbles:true}));
  }
  startHanjaField();
@@ -7049,10 +7052,9 @@ function startHanjaField(){
   if(/^[가-힣]+$/.test(read)&&read.length===Array.from(text).length){written=Array.from(text);text=read;}
  }
  const chars=Array.from(text).filter(ch=>/[가-힣]/.test(ch));
- const rest=Array.from(text).filter(ch=>!/[가-힣]/.test(ch)).join('');
  if(!chars.length){hanjaState.queue=queue;startHanjaField();return;}
  const keep=next.dataset.keep==='1';
- hanjaState={chars,chosen:written||[],index:0,target:next,rest,queue,label:HANJA_FIELD_LABELS[next.name]||'',keep};
+ hanjaState={chars,chosen:written||[],index:0,target:next,text,queue,label:HANJA_FIELD_LABELS[next.name]||'',keep};
  if(!$('#hanjaDialog').open)$('#hanjaDialog').showModal();
  renderHanjaStep();
 }
