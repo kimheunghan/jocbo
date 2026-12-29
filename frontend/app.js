@@ -113,7 +113,27 @@ const leadWord=line=>line.replace(/^([ \u3000]*)([子女])(?=[ \u3000])/,(all,sp
 // 족보책 기록 줄 맨 앞의 子·女(한글로 보기는 아들·딸)를 이름 위의 子·女와 같은 글꼴로 적습니다.
 // 글자 수가 같은 표시 글자로 바꾸어 두었다가 evenText가 되돌리므로, 글자 모양 편집의 자리는 그대로입니다.
 const LEAD_MARKS='子女아들딸';
-const markLeads=text=>String(text).replace(/(^|\n)([ \u3000]*)(子|女|아들|딸)(?=[ \u3000])/g,(all,start,space,word)=>start+space+[...word].map(c=>String.fromCharCode(0xE000+LEAD_MARKS.indexOf(c))).join(''));
+// 기록 줄 맨 앞 子·女·아들·딸 글자의 자리.
+function leadSpots(text){
+ const spots=new Set();
+ for(const m of String(text).matchAll(/(^|\n)([ \u3000]*)(子|女|아들|딸)(?=[ \u3000])/g)){
+  const at=m.index+m[1].length+m[2].length;
+  for(let i=0;i<m[3].length;i++)spots.add(at+i);
+ }
+ return spots;
+}
+// 글자 모양 편집은 빈칸·줄바꿈을 뺀 글자(bareText) 순서로 셉니다. 같은 자리를 그 순서로 돌려줍니다.
+function leadBare(text){
+ const spots=leadSpots(text),bare=new Set();
+ let at=0;
+ String(text).split('').forEach((c,i)=>{if(/\s/.test(c))return;if(spots.has(i))bare.add(at);at++;});
+ return bare;
+}
+// 이 글자들은 처음부터 굵으므로, 족보책 편집의 [굵게] 표시가 붙어 있으면 거꾸로 '굵게 풀림'입니다(2026-12-29 사장님:
+// 굵게를 원치 않는 손님도 있음). plain은 굵게를 푼 자리(bareText 순서), 그 글자는 표시 글자로 바꾸지 않아 기록 글자 그대로 나옵니다.
+const markLeads=(text,plain=new Set())=>{const spots=leadSpots(text);let at=0;return String(text).split('').map((c,i)=>{const n=/\s/.test(c)?-1:at++;return spots.has(i)&&!plain.has(n)?String.fromCharCode(0xE000+LEAD_MARKS.indexOf(c)):c;}).join('');};
+// 화면에 보이는 굵기: 줄 맨 앞 子·女는 [굵게] 표시와 반대입니다.
+const shownBold=(spots,i,flag)=>spots.has(i)?!flag:!!flag;
 // 한자 → 한글 음. 한국어 음 사전에 없는 옛 문헌 글자(강희자전 글자, 𠀀 등)의 음은
 // hanjaeum-extra.json 에서 더합니다(2026-12-28, tools/build_hanjaeumextra.py). 없으면 앞 사전만 씁니다.
 let hanjaReadingsLoad=null;
@@ -2215,11 +2235,15 @@ function namePiece(person,key,tag,text){
   return look&&!sameLook(look,null)?`<b class="look" style="${key==='w'&&look[2]?'':'font-weight:inherit;'}${css(look)}">${esc(unit)}</b>`:esc(unit);
  }).join('')+`</${tag}>`;
 }
+// 족보책 기록 칸에 나오는 글(줄바꿈 그대로).
+const bookNote=person=>noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
 // 족보책의 한 칸(생·졸·기록·배우자). 칸 전체가 같은 모양이면 칸 자체에, 아니면 구간마다 입힙니다.
 function bookPiece(person,key,text,cls=''){
- const chars=runsOn(person,key,text),lines=new Set(chars?.map(look=>look?.[3]||0)),mixed=lines.size>1,line=mixed?0:[...lines][0]||0,spots=breaksOn(person,key,text),{e,j,s,x}=spots,spread=line?`line-height:${line/100};`:'',open=style=>`<span data-run="${key}"${cls?` class="${cls}"`:''}${style?` style="${style}"`:''}>`;
+ // 기록 줄 맨 앞 子·女: [굵게] 표시가 있으면 굵게를 푼 것이라 표시 글자로 바꾸지 않고, 둘 다 칸의 굵게는 입히지 않습니다.
+ const leads=key==='n'?leadBare(text):new Set(),stored=runsOn(person,key,text),unbold=new Set([...leads].filter(i=>stored?.[i]?.[2]));
+ const chars=stored&&leads.size?stored.map((look,i)=>leads.has(i)&&look?.[2]?[look[0],look[1],0,look[3]||0]:look):stored,lines=new Set(chars?.map(look=>look?.[3]||0)),mixed=lines.size>1,line=mixed?0:[...lines][0]||0,spots=breaksOn(person,key,text),{e,j,s,x}=spots,spread=line?`line-height:${line/100};`:'',open=style=>`<span data-run="${key}"${cls?` class="${cls}"`:''}${style?` style="${style}"`:''}>`;
  const same=!chars||chars.every(look=>sameFont(look,chars[0])),whole=same&&chars?lookCSS(fullLook(chars[0]),line):'';
- const shown=key==='n'?markLeads(text):text;
+ const shown=key==='n'?markLeads(text,unbold):text;
  if(same&&!mixed&&!SPOTS.some(one=>spots[one].length))return open(whole+spread)+evenText(shown)+'</span>';
  let out='',piece='',look=null,at=0;
  // 줄간격이 줄마다 다른 칸: 바탕 줄간격(low)은 가장 좁은 것으로 두고, 그보다 넓은 글자에 제 줄간격을 입힙니다. 바탕이
@@ -2269,7 +2293,7 @@ function personEntry(person,spouses,surname,adopted=adoptedIds()){
   :(person.gender==='여'?bookWord('女','딸'):bookWord('子','아들'));
  const name=blank?{hanja:'',korean:''}:lineName(person,surname);
  const lines=[['b',bookBirth(person)],['d',bookDate(person.death_date,'卒',person.death_cal)]].filter(([,line])=>line);
- const note=noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
+ const note=bookNote(person);
  // 기록 줄바꿈: each line of the note opens a column of its own.
  const broken=noteBreaks?' broken':'',step=textStep();
  return `<section class="genealogy-person"${step?` data-step="${step}"`:''} data-book-person="${person.id}"><strong>${namePiece(person,'p','i',prefix)}`
@@ -3861,14 +3885,15 @@ function changeBookStyle([what,step]){
   const person=people.get(one.id),name=one.id+'|'+one.key;
   if(!person)continue;
   const chars=jobs.get(name)?.chars||Array.from(runsOn(person,one.key,one.text)||Array(one.text.length).fill(null),look=>fullLook(look));
-  if(!jobs.has(name))jobs.set(name,{person,key:one.key,text:one.text,chars,on:new Set()});
+  if(!jobs.has(name))jobs.set(name,{person,key:one.key,text:one.text,chars,on:new Set(),leads:one.key==='n'?leadBare(bookNote(person)):new Set()});
   const [from,to]=what==='line'?wholeRows(one):[one.from,one.to];
   for(let i=from;i<to;i++)jobs.get(name).on.add(i);
  }
- const all=[...jobs.values()],bold=all.every(job=>[...job.on].every(i=>job.chars[i][2]))?0:1;
+ // 기록 줄 맨 앞 子·女는 기본이 굵게라 [굵게] 표시가 반대(표시가 있으면 보통 글씨)입니다.
+ const all=[...jobs.values()],bold=all.every(job=>[...job.on].every(i=>shownBold(job.leads,i,job.chars[i][2])))?0:1;
  const keep=(value,[low,high])=>Math.min(high,Math.max(low,value));
  const was=new Map(all.map(job=>[job.person.id,job.person.book_style||'']));
- for(const {person,key,text,chars,on} of all){
+ for(const {person,key,text,chars,on,leads} of all){
   const base=runBase(key),plain=runLine(key);
   for(const i of on){
    const look=chars[i];
@@ -3877,7 +3902,7 @@ function changeBookStyle([what,step]){
     const now=look[0]||base,size=what==='size'?now+step*PT_PX/2:ptOf(base+textStep())===step?base:step*PT_PX-textStep(),kept=pxRound(keep(size,sizeRange(key)));look[0]=kept===base?0:kept;}
    else if(what==='gap')look[1]=keep(look[1]+step,RUN_GAP);
    else if(what==='line'){const line=keep((look[3]||plain)+step,RUN_LINE);look[3]=line===plain?0:line;}
-   else look[2]=bold;
+   else look[2]=leads.has(i)?1-bold:bold;
   }
   putBookStyle(person,bookStyleOf(person),key,text,runsFrom(chars),breaksOn(person,key,text));
  }
@@ -4097,8 +4122,8 @@ function paintBookEdit(){
  for(const one of bookPicked()){
   const person=people.get(one.id);
   if(!person)continue;
-  const chars=runsOn(person,one.key,one.text);
-  for(let i=one.from;i<one.to;i++)bold.add(chars?.[i]?.[2]||0);
+  const chars=runsOn(person,one.key,one.text),leads=one.key==='n'?leadBare(bookNote(person)):new Set();
+  for(let i=one.from;i<one.to;i++)bold.add(shownBold(leads,i,chars?.[i]?.[2])?1:0);
  }
  bar.querySelector('[data-edit=bold]').setAttribute('aria-pressed',String(bold.size===1&&bold.has(1)));
  paintSize();
