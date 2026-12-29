@@ -2250,15 +2250,24 @@ function bookPiece(person,key,text,cls=''){
  put();
  return open(mixed?(oneFont?lookCSS(fullLook(chars[0]),1):'')+(low<plain||oneFont&&chars[0]?.[0]?`line-height:${low};`:''):whole+spread)+out+'</span>';
 }
+// 자녀가 이어진 사람(부모 쪽 id). 족보가 바뀔 때만 다시 셉니다.
+let bookParentsKept={relations:null,ids:new Set()};
+function bookParents(){
+ if(bookParentsKept.relations!==book.relations)bookParentsKept={relations:book.relations,ids:new Set(book.relations.filter(r=>r.kind==='parent').map(r=>r.source_id))};
+ return bookParentsKept.ids;
+}
 function personEntry(person,spouses,surname,adopted=adoptedIds()){
  const hangul=scriptMode==='hangul';
  // 입양된 사람은 系子(양자)·養女(양녀)로 적습니다.
- // 이름을 "-"로 적고 성별을 미상으로 둔 칸은 윗사람 기록을 이어 쓰는 칸으로 보고 子와 이름을 적지 않습니다(2026-12-29 손님).
- const filler=person.gender==='미상'&&(person.korean_name||'').trim()==='-'&&['','-'].includes((person.hanja_name||'').trim());
- const prefix=filler?'':adopted.has(person.id)
+ // 성별 미상이고 배우자도 자녀도 없는 사람은 아들인지 모르므로 子를 적지 않습니다. 대를 잇는 사람은 성별을
+ // 비워 두었어도 子를 그대로 적습니다. 이름을 "-"로 적으면 이름도 적지 않아, 윗사람 기록을 아래 칸에 이어 쓰는
+ // 칸으로 쓸 수 있습니다(2026-12-29 손님: 未詳이면 子가 없어야 함).
+ const unknown=person.gender==='미상'&&!spouses.length&&!bookParents().has(person.id);
+ const blank=unknown&&(person.korean_name||'').trim()==='-'&&['','-'].includes((person.hanja_name||'').trim());
+ const prefix=unknown?'':adopted.has(person.id)
   ?(person.gender==='여'?bookWord('養女','양녀'):bookWord('系子','양자'))
   :(person.gender==='여'?bookWord('女','딸'):bookWord('子','아들'));
- const name=filler?{hanja:'',korean:''}:lineName(person,surname);
+ const name=blank?{hanja:'',korean:''}:lineName(person,surname);
  const lines=[['b',bookBirth(person)],['d',bookDate(person.death_date,'卒',person.death_cal)]].filter(([,line])=>line);
  const note=noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
  // 기록 줄바꿈: each line of the note opens a column of its own.
