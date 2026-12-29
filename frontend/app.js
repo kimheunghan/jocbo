@@ -3556,6 +3556,7 @@ function bookLetGo(){bookHeld=null;if(window.CSS&&CSS.highlights)CSS.highlights.
 let pointerPresses=0;
 addEventListener('pointerdown',event=>{
  if(!bookEditing||event.target.closest?.('#bookEdit'))return;
+ caretAnchor=null;
  commitSize();
  pointerPresses++;
  bookLetGo();
@@ -3810,6 +3811,23 @@ function moveCaret(code){
   if(spot)setCaret(spot.offsetNode,spot.offset);
  }
  paintCaret();
+}
+// Shift+방향키: 커서를 둔 자리에서 옮긴 자리까지 드래그한 것처럼 고릅니다(2026-12-29 사장님).
+let caretAnchor=null;
+// 커서 자리(글자 앞)를 화면 글자의 자리로. 칸 끝이면 마지막 글자 뒤입니다.
+function caretNode({id,key,nth,at}){
+ const part=bookSections(id)[Math.min(nth||0,bookSections(id).length-1)]?.querySelector(`[data-run="${key}"]`);
+ if(!part)return null;
+ const size=bareText(part.textContent).length;
+ return at<size?bookSpot({id,key,nth:nth||0},at,false):bookSpot({id,key,nth:nth||0},size,true);
+}
+function shiftCaret(code){
+ if(!caretAnchor)caretAnchor={...bookCaret};
+ moveCaret(code);
+ const from=caretNode(caretAnchor),to=caretNode(bookCaret),selection=getSelection();
+ bookLetGo();
+ if(from&&to)selection.setBaseAndExtent(...from,...to);
+ paintBookEditSoon();
 }
 const EDIT_ELSEWHERE='글자를 고치거나 지우려면 인물 목록이나 가계도에서 해당 인물을 선택해서 수정해 주세요.';
 const LINK_FIXED='쪽 번호는 프로그램이 자동으로 넣습니다. 크기, 자간, 굵게만 바꿀 수 있습니다.';
@@ -4097,7 +4115,7 @@ document.addEventListener('keydown',event=>{
   if(event.key==='Enter'){event.preventDefault();typeAtCaret('line');return;}
   if(event.key===' '){event.preventDefault();typeAtCaret('space');return;}
   if(event.key==='Backspace'||event.key==='Delete'){event.preventDefault();typeAtCaret('back');return;}
-  if(/^Arrow/.test(event.key)){event.preventDefault();moveCaret(event.key);return;}
+  if(/^Arrow/.test(event.key)){event.preventDefault();if(event.shiftKey)shiftCaret(event.key);else{caretAnchor=null;getSelection().removeAllRanges();moveCaret(event.key);}return;}
   if(event.key==='Escape')dropCaret();
  }
  // 편집하는 동안 스페이스는 공백을 넣는 키입니다. 커서가 없어도 화면이 내려가지 않습니다.
