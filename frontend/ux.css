@@ -4919,6 +4919,10 @@ body.print-preview .book-making-bar {
 #fileView .dialog-close { position: static; float: none; margin: 0; width: 34px; height: 34px; font-size: 24px; }
 #fileView .file-view-body { display: flex; align-items: center; justify-content: center; background: #f4f1ea; }
 #fileView .file-view-body img { display: block; max-width: 96vw; max-height: calc(96vh - 56px); object-fit: contain; }
+/* 사진이 늦게 올 때: 빈 막대 대신 "사진 불러오는 중"(2026-12-29). */
+#fileView .file-view-body.loading { min-height: 240px; }
+#fileView .file-view-body.loading img { position: absolute; width: 1px; height: 1px; opacity: 0; }
+#fileView .file-view-body.loading::after { content: "사진 불러오는 중"; color: var(--navy, #13254a); font-weight: 700; font-size: 15px; }
 #fileView:has(iframe) { width: 96vw; }
 #fileView .file-view-body iframe { width: 96vw; height: calc(96vh - 56px); border: 0; background: #fff; }
 
@@ -4943,3 +4947,8 @@ body.print-preview .book-making-bar {
 #fileHint .file-main-note { color: var(--navy, #13254a); font-weight: 700; }
 #fileList .file-row a { flex: 1; min-width: 0; }
 
+
+/* 사진 크게 보기: 인물 창 위에 어두운 막이 한 번에 덮여 화면이 번쩍였습니다(2026-12-29 사장님). 막은 옅게, 창과 함께 부드럽게 나타납니다. */
+#fileView::backdrop { background: #26242055; }
+#fileView[open], #fileView[open]::backdrop { animation: file-view-in .15s ease-out; }
+@keyframes file-view-in { from { opacity: 0; } to { opacity: 1; } }
