@@ -106,8 +106,14 @@ try{
 // 바로 아래 `음독:` 줄과 같은 글이 두 번 나옴).
 function noteText(text){
  if(scriptMode!=='hangul')return text;
- return String(text??'').split('\n').map(line=>/^\s*원문\s*[:：]/.test(line)?line:(readingOf(line)||line)).join('\n');
+ // 기록 줄 맨 앞에 손으로 적은 "子 宜姬"·"女 鄭"은 이름 위의 子·女처럼 아들·딸로 읽습니다(2026-12-29 손님).
+ return String(text??'').split('\n').map(line=>/^\s*원문\s*[:：]/.test(line)?line:(readingOf(leadWord(line))||leadWord(line))).join('\n');
 }
+const leadWord=line=>line.replace(/^([ \u3000]*)([子女])(?=[ \u3000])/,(all,space,mark)=>space+(mark==='子'?'아들':'딸'));
+// 족보책 기록 줄 맨 앞의 子·女(한글로 보기는 아들·딸)를 이름 위의 子·女와 같은 글꼴로 적습니다.
+// 글자 수가 같은 표시 글자로 바꾸어 두었다가 evenText가 되돌리므로, 글자 모양 편집의 자리는 그대로입니다.
+const LEAD_MARKS='子女아들딸';
+const markLeads=text=>String(text).replace(/(^|\n)([ \u3000]*)(子|女|아들|딸)(?=[ \u3000])/g,(all,start,space,word)=>start+space+[...word].map(c=>String.fromCharCode(0xE000+LEAD_MARKS.indexOf(c))).join(''));
 // 한자 → 한글 음. 한국어 음 사전에 없는 옛 문헌 글자(강희자전 글자, 𠀀 등)의 음은
 // hanjaeum-extra.json 에서 더합니다(2026-12-28, tools/build_hanjaeumextra.py). 없으면 앞 사전만 씁니다.
 let hanjaReadingsLoad=null;
@@ -2095,7 +2101,8 @@ function lineName(person,surname){
 // 세로쓰기 속 아라비아 숫자(2026-12-13 사장님: 숫자가 오른쪽으로 누움): 두 자리까지는 한 칸에
 // 가로로(23), 세 자리부터는 한 글자씩 세워(1390) 씁니다. &#39; 같은 글자 표기 속 숫자는 건드리지 않습니다.
 function evenText(text){return esc(text).replace(/…/g,'︙').replace(/一/g,'<b class="thin-one">一</b>')
- .replace(/&#\d+;|\d+/g,m=>m[0]==='&'?m:`<b class="${m.length<=2?'num-across':'num-upright'}">${m}</b>`);}
+ .replace(/&#\d+;|\d+/g,m=>m[0]==='&'?m:`<b class="${m.length<=2?'num-across':'num-upright'}">${m}</b>`)
+ .replace(/[\uE000-\uE004]+/g,m=>`<b class="lead-mark">${[...m].map(c=>LEAD_MARKS[c.charCodeAt(0)-0xE000]).join('')}</b>`);}
 // ── 족보책 글자 모양: 드래그한 구간만 글자 크기·자간·굵게 (2026-12-17 사장님: 아래한글 기능처럼) ──
 // 사람마다 book_style 칸에 JSON으로 둡니다: {"h:n":{"t":글,"r":[[시작,끝,크기,자간%,굵게,줄간격%],…],"l":칸 전체의 줄간격%,"e":[엔터],"j":[붙인 줄],"s":[넣은 공백],"x":[지운 공백]}}.
 // 열쇠는 h(한자)·k(한글 보기) + 칸(b 생, d 졸, n 기록, s0… 배우자). 두 보기는 글과 글자 수가 서로 달라
@@ -2212,7 +2219,8 @@ function namePiece(person,key,tag,text){
 function bookPiece(person,key,text,cls=''){
  const chars=runsOn(person,key,text),lines=new Set(chars?.map(look=>look?.[3]||0)),mixed=lines.size>1,line=mixed?0:[...lines][0]||0,spots=breaksOn(person,key,text),{e,j,s,x}=spots,spread=line?`line-height:${line/100};`:'',open=style=>`<span data-run="${key}"${cls?` class="${cls}"`:''}${style?` style="${style}"`:''}>`;
  const same=!chars||chars.every(look=>sameFont(look,chars[0])),whole=same&&chars?lookCSS(fullLook(chars[0]),line):'';
- if(same&&!mixed&&!SPOTS.some(one=>spots[one].length))return open(whole+spread)+evenText(text)+'</span>';
+ const shown=key==='n'?markLeads(text):text;
+ if(same&&!mixed&&!SPOTS.some(one=>spots[one].length))return open(whole+spread)+evenText(shown)+'</span>';
  let out='',piece='',look=null,at=0;
  // 줄간격이 줄마다 다른 칸: 바탕 줄간격(low)은 가장 좁은 것으로 두고, 그보다 넓은 글자에 제 줄간격을 입힙니다. 바탕이
  // 넓으면 그보다 좁힌 줄이 좁아지지 않습니다. 드래그하지 않은 줄은 전과 같은 폭입니다.
@@ -2224,7 +2232,7 @@ function bookPiece(person,key,text,cls=''){
   return one?.[3]||low<plain||font?`<b class="look" style="${one?.[2]&&!oneFont?'':'font-weight:inherit;'}${font}line-height:${tall(one)};">${html}</b>`:html;
  };
  const put=()=>{if(piece&&mixed)out+=wrap(look,evenText(piece));else if(piece)out+=look&&!sameFont(look,null)?`<b class="look" style="${look[2]?'':'font-weight:inherit;'}${lookCSS(look,line)}">${evenText(piece)}</b>`:evenText(piece);piece='';};
- for(const unit of String(text).split('')){
+ for(const unit of String(shown).split('')){
   if(/\s/.test(unit)){
    const row=unit==='\n'&&!j.includes(at);
    // 줄바꿈을 글자와 함께 싸면 다음 줄까지 넓어집니다.
@@ -2245,10 +2253,12 @@ function bookPiece(person,key,text,cls=''){
 function personEntry(person,spouses,surname,adopted=adoptedIds()){
  const hangul=scriptMode==='hangul';
  // 입양된 사람은 系子(양자)·養女(양녀)로 적습니다.
- const prefix=adopted.has(person.id)
+ // 이름을 "-"로 적고 성별을 미상으로 둔 칸은 윗사람 기록을 이어 쓰는 칸으로 보고 子와 이름을 적지 않습니다(2026-12-29 손님).
+ const filler=person.gender==='미상'&&(person.korean_name||'').trim()==='-'&&['','-'].includes((person.hanja_name||'').trim());
+ const prefix=filler?'':adopted.has(person.id)
   ?(person.gender==='여'?bookWord('養女','양녀'):bookWord('系子','양자'))
   :(person.gender==='여'?bookWord('女','딸'):bookWord('子','아들'));
- const name=lineName(person,surname);
+ const name=filler?{hanja:'',korean:''}:lineName(person,surname);
  const lines=[['b',bookBirth(person)],['d',bookDate(person.death_date,'卒',person.death_cal)]].filter(([,line])=>line);
  const note=noteText(noteWithoutGeneration(noteWithoutRite(person.note,person.death_date),person.generation)).trim();
  // 기록 줄바꿈: each line of the note opens a column of its own.

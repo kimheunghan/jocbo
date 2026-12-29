@@ -1713,6 +1713,13 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
   letter-spacing: 0;
 }
 
+/* 기록 줄 맨 앞에 손으로 적은 子·女(아들·딸)는 이름 위의 子·女와 같은 글꼴로 적습니다(2026-12-29 손님). */
+.genealogy-person b.lead-mark {
+  font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif;
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
 /* 이름 뒤 작은 이름(한자 또는 한글)과 사이를 2px 띄웁니다(2026-12-23 사장님: 딱 붙어 보임). */
 .genealogy-person strong em {
   margin-inline-start: 2px;
