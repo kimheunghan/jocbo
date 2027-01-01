@@ -9569,14 +9569,18 @@ function paintScanMatch(row){
  // 崔氏 in the same 세대 and 본관 is likely the one on record, yet two brothers'
  // wives can both be 全州崔氏: the line may still be filed apart.
  const namesakes=book.persons.filter(person=>person.korean_name===found.korean_name).length>1||clanOnly(row,found);
- if((isNamesake(row,found)&&!sameHanja)||other){
+ // 李氏처럼 본관·성씨만 적힌 부인은 같은 세대·본관이어도 다른 사람일 때가 많아, 기존 인물로 묶지 않고
+ // [업데이트]·[별도 등록]을 묻고 [모두 등록]에서는 따로 등록합니다(2027-01-01 손님 메일: 여러 부인이 한 사람으로
+ // 합쳐져 한 부인에게 남편이 여럿 붙음).
+ const clan=clanOnly(row,found);
+ if((isNamesake(row,found)&&!sameHanja)||other||clan){
   row.dataset.matchId=String(found.id);
   row.dataset.replace='';
   row.dataset.shownId='';
   // Filed with the page, a line with other characters is a new person; one
   // with the very characters of a record is that record.
   const same=scanRowFields(row)('hanja_name').value.trim()===found.hanja_name;
-  if(row.dataset.namesake!==String(found.id)){row.dataset.namesake=String(found.id);row.dataset.fillId=same&&!other?String(found.id):'';}
+  if(row.dataset.namesake!==String(found.id)){row.dataset.namesake=String(found.id);row.dataset.fillId=same&&!other&&!clan?String(found.id):'';}
   row.classList.remove('filling');
   note.hidden=false;
   const bon=found.bon_gwan&&clanOnly(row,found)?` · ${esc(found.bon_gwan)}`:'';
