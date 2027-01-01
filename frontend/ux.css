@@ -4026,7 +4026,7 @@ button {
   border-radius: 50%;
   animation: draw-wait-turn 0.9s linear infinite;
 }
-.tree-role { margin-left: 4px; padding: 0 4px; border-radius: 4px; background: var(--paper-sunk); color: var(--ink-soft); font-size: 11px; font-style: normal; font-weight: 600; vertical-align: 2px; }
+.tree-role { margin-left: 4px; padding: 0 4px; border-radius: 4px; background: var(--paper-sunk); color: var(--ink-soft); font-size: calc(11px + var(--tree-role, 0px)); font-style: normal; font-weight: 600; vertical-align: 2px; }
 .relation-detail { display: inline-flex; align-items: center; gap: 6px; margin: 0 8px; font-size: 13px; white-space: nowrap; }
 .relation-detail select { width: auto; min-height: 0; padding: 2px 6px; }
 .relation-detail input { width: auto; min-height: 0; margin: 0; }

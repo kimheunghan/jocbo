@@ -3320,7 +3320,8 @@ function saveTreeOptions(){try{localStorage.setItem('jocbo.tree',JSON.stringify(
 // 세대·이름 병기·본관·출생일·사망일·나이도 따로따로이고, 이름은 [표시 항목]과 같게 적습니다(2026-12-20 사장님: 다 따로따로). 사진은 높이(px)이고 폭은 78:94 비율로 따라갑니다.
 // 글자는 한 번에 0.5씩(2026-12-24 사장님: 2씩이 아니고 0.5씩), 사진은 10씩.
 // 글자는 모두 30까지(2026-12-26 사장님). 가장 크게 = 30 − 처음 크기.
-const TREE_SIZES=[['level','왼쪽 세대',12,0.5,-4,18],['name','이름',16,0.5,-4,14],['gen','세대',11.5,0.5,-2,18.5],['alt','이름 병기',11.5,0.5,-2,18.5],['bon','본관',11.5,0.5,-2,18.5],['birth','출생일',11.5,0.5,-2,18.5],['death','사망일',11.5,0.5,-2,18.5],['age','나이',11.5,0.5,-2,18.5],['photo','사진',94,10,-40,60],['note','기록/생애',11,0.5,-2,19]];
+// 配·繼配·壻 표시도 따로(2027-01-01 사장님: 처·사위 글자가 작음).
+const TREE_SIZES=[['level','왼쪽 세대',12,0.5,-4,18],['name','이름',16,0.5,-4,14],['role','配·壻 표시',11,0.5,-2,19],['gen','세대',11.5,0.5,-2,18.5],['alt','이름 병기',11.5,0.5,-2,18.5],['bon','본관',11.5,0.5,-2,18.5],['birth','출생일',11.5,0.5,-2,18.5],['death','사망일',11.5,0.5,-2,18.5],['age','나이',11.5,0.5,-2,18.5],['photo','사진',94,10,-40,60],['note','기록/생애',11,0.5,-2,19]];
 function treeSizeStep(item,way){const [,,,by,least,most]=TREE_SIZES.find(([name])=>name===item);return Math.max(least,Math.min(most,treeSizes[item]+way*by));}
 // 이 항목들을 한 번 누른 뒤의 크기. 더 바뀔 것이 없으면 null.
 // 카드 안에 자리가 없으면 카드를 넓히고, 그래도 안 들어가면 다음 줄로 넘겨 카드가 길어집니다. 그래서 모든 글자가
@@ -3345,7 +3346,8 @@ function treeCardSize(sizes){
  if(![...on].some(item=>item!=='level'&&sizes[item]>0))return {nodeW:baseW,nodeH:baseH,rowGap:pitch-baseH,fits:true,dateBreak:false};
  const em=treeLongest(),px=item=>on.has(item)?11.5+sizes[item]:0,half=calShown?8:6.4;
  // 생몰일이 한 줄에 안 들어가면 두 줄로 적습니다. 다른 줄은 이 족보에서 가장 긴 글이 들어가게 봅니다.
- const widths=[sizes.name>0?em.name*(16+sizes.name)+52:0,sizes.gen>0||sizes.alt>0?(px('gen')?4.2:0)*px('gen')+em.alt*px('alt')+22:0,
+ // 配·壻 표시는 이름 줄 끝에 붙어, 키우면 이름 줄이 그만큼 길어집니다(한두 글자 + 안쪽 여백).
+ const widths=[sizes.name>0||sizes.role>0?em.name*(16+sizes.name)+52+Math.max(0,sizes.role)*2.2:0,sizes.gen>0||sizes.alt>0?(px('gen')?4.2:0)*px('gen')+em.alt*px('alt')+22:0,
   sizes.bon>0?(2.4+em.bon)*px('bon')+22:0,sizes.birth>0?half*px('birth')+22:0,sizes.death>0?half*px('death')+22:0,sizes.age>0?5*px('age')+22:0,sizes.photo>0?treePhotoW(sizes.photo)+22:0];
  // 카드는 처음 폭의 1.5배까지 넓히고, 그래도 넘치는 줄은 다음 줄로 넘깁니다(그만큼 카드가 길어짐).
  const nodeW=Math.ceil(Math.min(Math.round(baseW*1.5),Math.max(baseW,...widths)));
@@ -3377,14 +3379,14 @@ function treeLongest(){
 let treeSizes=Object.fromEntries(TREE_SIZES.map(([item])=>[item,0])),treeSizeOpen=false,treeSizeFocus='';
 try{const kept=JSON.parse(localStorage.getItem('jocbo.treeSizes')||'{}');for(const [item,,,,least,most] of TREE_SIZES){const v=Math.round(Number(kept[item])*2)/2;if(v)treeSizes[item]=Math.max(least,Math.min(most,v));}}catch{}
 // 바꾼 항목만 적으므로, 바꾸지 않았으면 그림이 전과 글자 하나 다르지 않습니다.
-function treeSizeStyle(){return ['level','name','note'].filter(item=>treeSizes[item]).map(item=>`;--tree-${item}:${treeSizes[item]}px`).join('')+(treeSizes.note>0?`;--tree-note-lines:${treeNoteLines(treeSizes.note)}`:'');}
+function treeSizeStyle(){return ['level','name','role','note'].filter(item=>treeSizes[item]).map(item=>`;--tree-${item}:${treeSizes[item]}px`).join('')+(treeSizes.note>0?`;--tree-note-lines:${treeNoteLines(treeSizes.note)}`:'');}
 // 기록을 크게 하면 한 줄에 드는 글자가 줄어드는 만큼 줄을 늘려, 보이던 글이 그대로 보이게 합니다.
 function treeNoteLines(note){return Math.ceil(2*(1+Math.max(0,note)/11));}
 const treeLevelWidth=(px,digits)=>Math.ceil(px*(1.84+.6*digits));
 // 항목마다 자기 [−][+]가 있어 고를 것 없이 여러 항목을 이어서 바꿉니다. 체크 칸은 쓰지 않습니다
 // (2026-12-20 사장님: 하나만 고르면 안 됨, 체크 칸은 표시 항목으로 오인할 수 있음).
 function treeSizeItems(which){
- const shown={level:true,name:true,gen:treeOptions.generation,alt:treeOptions.hanja,bon:treeOptions.bon_gwan,birth:treeOptions.birth,death:treeOptions.death,age:treeOptions.age,photo:treeOptions.photo,note:treeOptions.note};
+ const shown={level:true,name:true,role:true,gen:treeOptions.generation,alt:treeOptions.hanja,bon:treeOptions.bon_gwan,birth:treeOptions.birth,death:treeOptions.death,age:treeOptions.age,photo:treeOptions.photo,note:treeOptions.note};
  return TREE_SIZES.map(([item])=>item).filter(item=>shown[item]&&(which==='all'||which===item));
 }
 function treeSizeHTML(){
@@ -5022,7 +5024,7 @@ function treeLayout(people){
   return `<div class="tree-node" data-tree-node="${p.id}" style="left:${at.x-shiftX}px;top:${at.y}px;width:${nodeW}px;height:${nodeH}px">`
    +`<div class="tree-card${tone}" data-tree-person="${p.id}" role="button" tabindex="0">`
    +(treeOptions.photo?`<span class="tree-photo"${treeSizes.photo?` style="width:${treePhotoW(treeSizes.photo)}px;height:${94+treeSizes.photo}px"`:''}>${photo?`<img src="${fileSrc(photo,240)}" alt="">`:''}</span>`:'')
-   +`<strong${treeSizes.name>0?' class="wrap"':''}>${esc(displayName(p).primary)}${roles.has(p.id)?`<em class="tree-role">${esc(roles.get(p.id))}</em>`:''}</strong>`
+   +`<strong${treeSizes.name>0||treeSizes.role>0?' class="wrap"':''}>${esc(displayName(p).primary)}${roles.has(p.id)?`<em class="tree-role">${esc(roles.get(p.id))}</em>`:''}</strong>`
    +treeDetails(p,outside.has(p.id)).map((row,i)=>treeLineHTML(row,lineItems[i],dateBreak)).join('')
    +(treeOptions.note?`<small>${esc(noteText(p.note||''))}</small>`:'')
    +'</div>'
