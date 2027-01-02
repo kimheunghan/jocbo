@@ -2495,8 +2495,25 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 }
 
 #scanCount {
-  margin-right: auto;
   font-size: 12.5px;
+}
+
+/* 기존 인물도 신규 등록(2027-01-03 손님 메일: 업데이트 대신 모두 새로 등록). */
+.scan-all-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 auto 0 14px;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.scan-all-new input {
+  width: 16px;
+  height: 16px;
+  margin: 0;
 }
 
 @media (max-width: 900px) {

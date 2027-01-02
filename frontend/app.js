@@ -9418,8 +9418,9 @@ function paintScanScript(){
  }
 }
 function scanRowHTML(id,generation){
- const genders=['미상','남','여']
-  .map(value=>`<option value="${value}">${value}</option>`).join('');
+ // 壻(사위): 딸의 남편 줄. 성별은 남으로 저장하고 바로 위 딸과 부부로 잇습니다(2027-01-03 손님 메일: 女 사위이름이 두 사람으로 나뉘어 헷갈림).
+ const genders=[['미상','미상'],['남','남'],['여','여'],['壻','壻(사위)']]
+  .map(([value,label])=>`<option value="${value}">${label}</option>`).join('');
  return `<div class="scan-row" data-row="${id}">
   <label>세대<input name="generation" type="number" min="1" max="200" value="${generation}" placeholder="예: 9"></label>
   <label>한글명<input name="korean_name" maxlength="100" autocomplete="off" placeholder="예: 김지대"></label>
@@ -9575,18 +9576,21 @@ function paintScanMatch(row){
  // [업데이트]·[별도 등록]을 묻고 [모두 등록]에서는 따로 등록합니다(2027-01-01 손님 메일: 여러 부인이 한 사람으로
  // 합쳐져 한 부인에게 남편이 여럿 붙음).
  const clan=clanOnly(row,found);
- if((isNamesake(row,found)&&!sameHanja)||other||clan){
+ // [기존 인물도 신규 등록]을 켜면 같은 사람이 있어도 새로 등록이 기본입니다. 줄마다 [업데이트]로 바꿀 수 있습니다
+ // (2027-01-03 손님 메일: 앞 페이지 끝에 이름만 적힌 사람이 다음 페이지에 다시 나오면 업데이트보다 새로 등록 뒤 중복을 지움).
+ const allNew=$('#scanAllNew').checked;
+ if((isNamesake(row,found)&&!sameHanja)||other||clan||allNew){
   row.dataset.matchId=String(found.id);
   row.dataset.replace='';
   row.dataset.shownId='';
   // Filed with the page, a line with other characters is a new person; one
   // with the very characters of a record is that record.
   const same=scanRowFields(row)('hanja_name').value.trim()===found.hanja_name;
-  if(row.dataset.namesake!==String(found.id)){row.dataset.namesake=String(found.id);row.dataset.fillId=same&&!other&&!clan?String(found.id):'';}
+  if(row.dataset.namesake!==String(found.id)){row.dataset.namesake=String(found.id);row.dataset.fillId=same&&!other&&!clan&&!allNew?String(found.id):'';}
   row.classList.remove('filling');
   note.hidden=false;
   const bon=found.bon_gwan&&clanOnly(row,found)?` · ${esc(found.bon_gwan)}`:'';
-  note.innerHTML=`<span>동명이인: <strong>${esc(displayName(found,dialogScriptMode).primary)}</strong> · ${found.generation}세대${bon}</span>`
+  note.innerHTML=`<span>${same&&!other&&!clan?'기존 인물':'동명이인'}: <strong>${esc(displayName(found,dialogScriptMode).primary)}</strong> · ${found.generation}세대${bon}</span>`
    +'<button type="button" class="scan-new scan-update" data-namesake="update" title="기존 인물의 빈칸·미상만 채움">업데이트</button>'
    +'<button type="button" class="scan-new" data-namesake="apart" title="다른 사람으로 따로 등록">별도 등록</button>';
   note.querySelector('[data-namesake="update"]').onclick=()=>{row.dataset.fillId=String(found.id);saveScanRow(row);};
@@ -9606,6 +9610,8 @@ function paintScanMatch(row){
  // correct, and nothing puts back what was taken out.
  const get=scanRowFields(row);
  if(row.dataset.shownId!==String(found.id)){
+  // 판독한 그대로를 남겨 두어 [기존 인물도 신규 등록]을 켜면 되돌립니다.
+  if(!row.dataset.reading)row.dataset.reading=JSON.stringify(Object.fromEntries(['generation','note',...SCAN_FILLABLE.map(([name])=>name)].map(name=>[name,get(name).value])));
   row.dataset.shownId=String(found.id);
   for(const [name,blank] of SCAN_FILLABLE){
    if(name==='note'||!found[name]||found[name]===blank)continue;
@@ -9628,6 +9634,24 @@ function paintScanMatch(row){
  const apart=note.querySelector('[data-namesake="apart"]');
  if(apart)apart.onclick=()=>{row.dataset.fillId='';saveScanRow(row);};
 }
+// [기존 인물도 신규 등록]: 켜고 끈 것을 기억하고, 줄마다 다시 맞춰 봅니다. 기존 인물의 값으로 채워졌던 줄은
+// 판독한 그대로 되돌려 새 인물로 등록되게 합니다.
+$('#scanAllNew').checked=localStorage.getItem('jocbo.scanAllNew')==='1';
+$('#scanAllNew').onchange=()=>{
+ const on=$('#scanAllNew').checked;
+ localStorage.setItem('jocbo.scanAllNew',on?'1':'');
+ for(const row of document.querySelectorAll('.scan-row')){
+  if(row.classList.contains('saved'))continue;
+  if(on&&row.dataset.shownId&&row.dataset.reading){
+   const get=scanRowFields(row);
+   for(const [name,value] of Object.entries(JSON.parse(row.dataset.reading)))get(name).value=value;
+   paintDateBoxes(row);
+   row.dataset.shownId='';row.dataset.replace='';row.dataset.reading='';
+  }
+  row.dataset.namesake='';
+  paintScanMatch(row);
+ }
+};
 function scanLines(){
  return [...document.querySelectorAll('.scan-row')].map(row=>{
   const get=scanRowFields(row);
@@ -9812,7 +9836,7 @@ function scanLineRecord(line,label){
  return {
   korean_name:line.korean,hanja_name:line.hanja,
   bon_gwan:scanStored(get('bon_gwan')).trim(),generation,
-  gender:get('gender').value,birth_date:get('birth_date').value,
+  gender:get('gender').value==='壻'?'남':get('gender').value,birth_date:get('birth_date').value,
   death_date:get('death_date').value,birth_cal:get('birth_date').value?get('birth_cal').value:'',
   death_cal:get('death_date').value?get('death_cal').value:'',note:scanStored(get('note')).trim(),
   ...(fillId?{id:fillId}:{}),
@@ -9852,10 +9876,23 @@ async function saveScanRow(row){
   scanNotice(`${record.korean_name} — ${said}`);
  }catch(err){scanError(err.message);}
 }
+// 壻 줄은 아직 짝이 없으면 바로 위의 같은 세대 딸(여) 줄과 부부로 잇습니다. 손으로 넣은 줄에도 짝 표시를 붙입니다.
+function scanPairSons(lines){
+ for(const [index,line] of lines.entries()){
+  if(line.get('gender').value!=='壻'||line.row.dataset.spouse)continue;
+  const generation=line.get('generation').value;
+  const wife=lines.slice(0,index).reverse().find(one=>one.get('gender').value==='여'&&one.get('generation').value===generation);
+  if(!wife)continue;
+  if(!wife.row.dataset.key)wife.row.dataset.key='r'+wife.row.dataset.row;
+  if(!line.row.dataset.key)line.row.dataset.key='r'+line.row.dataset.row;
+  line.row.dataset.spouse=wife.row.dataset.key;
+ }
+}
 $('#scanSave').onclick=async()=>{
  scanError();
  const written=scanLines().filter(line=>line.korean||line.hanja);
  if(!written.length){scanError('입력된 인물 없음');return;}
+ scanPairSons(written);
  const people=[];
  for(const [index,line] of written.entries()){
   const record=scanLineRecord(line,`${index+1}번째 줄`);
@@ -9990,7 +10027,8 @@ function scanFillRow(row,person,generation){
  // Someone who married in (a 配 wife, a daughter's 夫) is of another family:
  // the book's own 본관 is not theirs, so only what the page gives stands.
  get('bon_gwan').value=person.bon_gwan||(person.married_in?'':(book?book.bon_gwan||'':''));
- get('gender').value=person.gender||'미상';
+ // 혼인으로 들어온 남자(딸의 夫)는 壻로 보입니다.
+ get('gender').value=person.married_in&&person.gender==='남'?'壻':person.gender||'미상';
  get('birth_date').value=person.birth_date||'';
  get('death_date').value=person.death_date||'';
  paintDateBoxes(row);
