@@ -9929,7 +9929,7 @@ async function scanJoinSaved(row){
   const old=other.dataset.existing==='1'?other:row.dataset.existing==='1'?row:null;
   if(old){
    const mate=old===row?other:row;
-   if(!await scanAskLink(`s${source}-${target}`,`${scanPersonName(old.dataset.savedId)}에 배우자 ${scanPersonName(mate.dataset.savedId)} 추가할까요?\n\n기존 인물: ${scanPersonName(old.dataset.savedId)}\n아니요 선택 시 부부 관계 연결 없이 인물만 등록`))continue;
+   if(!await scanAskLink(`s${source}-${target}`,`${scanPersonName(old.dataset.savedId)}에 배우자 ${scanPersonName(mate.dataset.savedId)} 추가할까요?\n\n기존 인물: ${scanPersonName(old.dataset.savedId)}\n[아니요] 클릭 시 부부 관계 연결 없이 인물만 생성합니다.`))continue;
   }
   try{await api('/relations','POST',{source_id:Number(source),target_id:Number(target),kind:'spouse'});joined++;}catch{}
  }
@@ -9961,7 +9961,7 @@ async function scanJoinChildren(lines){
   const old=[father,child,...wives].find(one=>one.row.dataset.existing==='1'&&(one!==wives[0]||needMother));
   if(old){
    const parentId=hasFather?motherId:fatherId;
-   if(!await scanAskLink(`p${parentId}-${childId}`,`${scanPersonName(parentId)}에 자녀 ${scanPersonName(childId)} 추가할까요?\n\n기존 인물: ${scanPersonName(old.row.dataset.savedId)}\n아니요 선택 시 부모·자녀 관계 연결 없이 인물만 등록`))continue;
+   if(!await scanAskLink(`p${parentId}-${childId}`,`${scanPersonName(parentId)}에 자녀 ${scanPersonName(childId)} 추가할까요?\n\n기존 인물: ${scanPersonName(old.row.dataset.savedId)}\n[아니요] 클릭 시 부모·자녀 관계 연결 없이 인물만 생성합니다.`))continue;
   }
   try{
    if(!hasFather)await api('/relations','POST',{source_id:fatherId,target_id:childId,kind:'parent'});
