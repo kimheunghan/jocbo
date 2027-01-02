@@ -9864,15 +9864,36 @@ async function saveScanRow(row){
   const fields=(done.filled||[])[0]?.fields||[];
   const labels={korean_name:'한글명',generation:'세대',...Object.fromEntries(SCAN_FILLABLE.map(([name,,label])=>[name,label]))};
   row.classList.add('saved');
+  row.dataset.savedId=String(updating?record.id:(done.added||[])[0]||'');
+  // 줄 단추로 등록해도 짝(配·夫·壻) 줄이 이미 등록되어 있으면 부부로 잇습니다([모두 등록]과 같게, 2027-01-03 사장님).
+  const joined=await scanJoinSaved(row);
   paintScanMatch(row);
-  const said=updating
+  const said=(updating
    ?(fields.length?`업데이트 완료 · ${fields.map(name=>labels[name]||name).join('·')} 반영`:'업데이트 완료 · 새로 채울 내용 없음(기존과 같음)')
-   :'신규 등록 완료';
+   :'신규 등록 완료')+(joined?` · 배우자 ${joined}명 연결`:'');
   // Said on the line itself, where the button was pressed, and above.
   const status=row.querySelector('.scan-match span');
   if(status)status.innerHTML=`<strong class="scan-done">✓ ${esc(said)}</strong>`;
   scanNotice(`${record.korean_name} — ${said}`);
  }catch(err){scanError(err.message);}
+}
+// 방금 등록한 줄과, 이미 등록된 짝 줄을 부부로 잇습니다. 혼인으로 들어온 쪽(짝 표시가 있는 줄)이 target입니다.
+async function scanJoinSaved(row){
+ const lines=scanLines().filter(line=>line.korean||line.hanja);
+ scanPairSons(lines);
+ const mine=row.dataset.key,partnerKey=row.dataset.spouse;
+ let joined=0;
+ for(const {row:other} of lines){
+  if(other===row||!other.dataset.savedId||other.dataset.family!==row.dataset.family)continue;
+  let source,target;
+  if(partnerKey!==''&&partnerKey!==undefined&&other.dataset.key===partnerKey){source=other.dataset.savedId;target=row.dataset.savedId;}
+  else if(mine!==''&&mine!==undefined&&other.dataset.spouse===mine){source=row.dataset.savedId;target=other.dataset.savedId;}
+  else continue;
+  if(!source||!target||spousesOf(Number(source)).some(person=>person.id===Number(target)))continue;
+  try{await api('/relations','POST',{source_id:Number(source),target_id:Number(target),kind:'spouse'});joined++;}catch{}
+ }
+ if(joined)await refresh();
+ return joined;
 }
 // 壻 줄은 아직 짝이 없으면 바로 위의 같은 세대 딸(여) 줄과 부부로 잇습니다. 손으로 넣은 줄에도 짝 표시를 붙입니다.
 function scanPairSons(lines){
