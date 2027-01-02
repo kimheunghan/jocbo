@@ -9659,7 +9659,6 @@ function scanLines(){
 function paintScanCount(){
  const written=scanLines().filter(line=>line.korean||line.hanja).length;
  $('#scanCount').textContent=written?`입력 ${written}명`:'입력된 인물 없음';
- $('#scanSave').disabled=!written;
 }
 // ── 스캔 보기 ──────────────────────────────
 // The width is a share of the frame, so 100% is the page fitted to it and
@@ -9716,6 +9715,8 @@ async function openScanDialog(){
 $('#openScan').onclick=openScanDialog;
 $('#closeScan').onclick=()=>$('#scanDialog').close();
 $('#scanCancel').onclick=()=>$('#scanDialog').close();
+// 다른 가족을 새 족보로 등록했으면 닫을 때 족보 목록을 다시 읽어 그 족보가 보이게 합니다.
+$('#scanDialog').addEventListener('close',()=>{if($('#scanFamily')?.dataset.bookId&&book)loadBooks(book.id);});
 $('#scanAddRow').onclick=()=>{
  const row=scanAddRow();
  scanRowFields(row)('korean_name').focus();
@@ -9843,12 +9844,30 @@ function scanLineRecord(line,label){
   key:line.row.dataset.key,spouse:line.row.dataset.spouse
  };
 }
-// 업데이트 and 신규 등록 file their own line at once, into this book. A line of
-// another family waits for 모두 등록, which knows where that family goes.
+// 업데이트·별도 등록·신규 등록은 그 줄을 바로 등록합니다. 다른 가족의 줄은 [등록할 곳]에서 고른 족보로 갑니다
+// ([모두 등록]은 2027-01-03 사장님 지시로 없앰 — 줄 단추로 다 됨).
+async function scanFamilyBook(){
+ const target=scanFamilyTarget(),box=$('#scanFamily');
+ if(target.startsWith('book:'))return Number(target.slice(5));
+ if(box.dataset.bookId)return Number(box.dataset.bookId);
+ // The new book keeps this one's clan, 본관, 파, 권, 쪽 and 시조, and is
+ // named for the eldest of the family it holds.
+ const family=scanLines().filter(line=>line.row.dataset.family==='1'&&(line.korean||line.hanja))
+  .map(line=>({korean_name:line.korean,hanja_name:line.hanja,generation:Number(line.get('generation').value)||999}));
+ const lineage=scanFamilyLineage(family);
+ const keep=['clan_name','bon_gwan','branch_name','volume','page','founder'];
+ const values=Object.fromEntries(keep.map(name=>[name,book[name]||'']));
+ const made=await api('/books','POST',{...values,title:`${book.title} (${lineage} 계통)`,
+  description:`「${book.title}」${book.page?` ${book.page}쪽`:''} 판독에서 나뉜 가족 — ${lineage} 계통`});
+ box.dataset.bookId=String(made.id);
+ box.dataset.bookTitle=made.title||`${book.title} (${lineage} 계통)`;
+ return made.id;
+}
 async function saveScanRow(row){
  scanError();
- if(row.dataset.family==='1'&&scanFamilyTarget()!=='same'){
-  scanError('다른 가족의 줄 — [모두 등록]에서 정한 곳으로 등록');
+ const apart=row.dataset.family==='1'&&scanFamilyTarget()!=='same';
+ if(apart&&scanFamilyTarget()==='skip'){
+  scanError('다른 가족의 줄 — 등록할 곳: 등록하지 않음');
   return;
  }
  const get=scanRowFields(row);
@@ -9859,18 +9878,21 @@ async function saveScanRow(row){
  delete record.family;delete record.key;delete record.spouse;
  const button=row.querySelector(updating?'[data-save-row],[data-namesake="update"]':'[data-namesake="apart"],[data-save-row]');
  try{
-  const done=await busy(button,'반영 중…',()=>api('/books/'+book.id+'/persons/bulk','POST',{people:[record]}));
+  const where=apart?await busy(button,'반영 중…',scanFamilyBook):book.id;
+  const done=await busy(button,'반영 중…',()=>api('/books/'+where+'/persons/bulk','POST',{people:[record]}));
   await refresh();
   const fields=(done.filled||[])[0]?.fields||[];
   const labels={korean_name:'한글명',generation:'세대',...Object.fromEntries(SCAN_FILLABLE.map(([name,,label])=>[name,label]))};
   row.classList.add('saved');
   row.dataset.savedId=String(updating?record.id:(done.added||[])[0]||'');
+  row.dataset.existing=updating?'1':'';
   // 줄 단추로 등록해도 짝(配·夫·壻) 줄이 이미 등록되어 있으면 부부로 잇습니다([모두 등록]과 같게, 2027-01-03 사장님).
   const joined=await scanJoinSaved(row);
+  const kids=await scanJoinChildren(scanLines().filter(line=>line.korean||line.hanja));
   paintScanMatch(row);
   const said=(updating
    ?(fields.length?`업데이트 완료 · ${fields.map(name=>labels[name]||name).join('·')} 반영`:'업데이트 완료 · 새로 채울 내용 없음(기존과 같음)')
-   :'신규 등록 완료')+(joined?` · 배우자 ${joined}명 연결`:'');
+   :'신규 등록 완료')+(apart?` · ${scanFamilyTarget().startsWith('book:')?$('#scanFamilyTarget').selectedOptions[0].textContent.replace(/에 등록$/,''):'새 족보 「'+$('#scanFamily').dataset.bookTitle+'」'}`:'')+(joined?` · 배우자 ${joined}명 연결`:'')+(kids?` · 자녀 ${kids}명 부모 연결`:'');
   // Said on the line itself, where the button was pressed, and above.
   const status=row.querySelector('.scan-match span');
   if(status)status.innerHTML=`<strong class="scan-done">✓ ${esc(said)}</strong>`;
@@ -9878,6 +9900,20 @@ async function saveScanRow(row){
  }catch(err){scanError(err.message);}
 }
 // 방금 등록한 줄과, 이미 등록된 짝 줄을 부부로 잇습니다. 혼인으로 들어온 쪽(짝 표시가 있는 줄)이 target입니다.
+// 이미 족보에 있던 사람(업데이트한 줄)에게 관계를 새로 붙일 때는 먼저 묻습니다. 아니요면 관계선 없이 둡니다(2027-01-03 사장님).
+function scanPersonName(id){
+ const person=book.persons.find(one=>one.id===Number(id));
+ return person?`${person.hanja_name||person.korean_name}(${person.generation}세대)`:'';
+}
+const scanDeclined=new Set();
+async function scanAskLink(pair,question){
+ if(scanDeclined.has(pair))return false;
+ $('#confirmCancel').textContent='아니요';
+ const yes=await ask(question,'예',true);
+ $('#confirmCancel').textContent='취소';
+ if(!yes)scanDeclined.add(pair);
+ return yes;
+}
 async function scanJoinSaved(row){
  const lines=scanLines().filter(line=>line.korean||line.hanja);
  scanPairSons(lines);
@@ -9890,10 +9926,51 @@ async function scanJoinSaved(row){
   else if(mine!==''&&mine!==undefined&&other.dataset.spouse===mine){source=row.dataset.savedId;target=other.dataset.savedId;}
   else continue;
   if(!source||!target||spousesOf(Number(source)).some(person=>person.id===Number(target)))continue;
+  const old=other.dataset.existing==='1'?other:row.dataset.existing==='1'?row:null;
+  if(old){
+   const mate=old===row?other:row;
+   if(!await scanAskLink(`s${source}-${target}`,`${scanPersonName(old.dataset.savedId)}에 배우자 ${scanPersonName(mate.dataset.savedId)} 추가할까요?\n\n기존 인물: ${scanPersonName(old.dataset.savedId)}\n아니요: 부부 관계선 없이 따로 둠`))continue;
+  }
   try{await api('/relations','POST',{source_id:Number(source),target_id:Number(target),kind:'spouse'});joined++;}catch{}
  }
  if(joined)await refresh();
  return joined;
+}
+// 자녀 잇기 1단계(2027-01-03 사장님: 단순한 것부터). 판독한 면에서 바로 윗세대의 집안 남자가 한 명뿐이면
+// 아랫세대의 子·女를 그 사람의 자녀로 잇고, 그 사람의 配가 면에 한 명이면 어머니로도 잇습니다.
+// 윗세대 남자가 둘 이상이면 잇지 않습니다(다음 단계). 이미 아버지가 있는 사람은 건드리지 않습니다.
+async function scanJoinChildren(lines){
+ const marriedIn=line=>Boolean(line.row.dataset.spouse)||line.get('gender').value==='壻';
+ const gen=line=>Number(line.get('generation').value);
+ let linked=0;
+ for(const child of lines){
+  const childId=Number(child.row.dataset.savedId);
+  if(!childId||marriedIn(child))continue;
+  const fathers=lines.filter(one=>gen(one)===gen(child)-1&&one.get('gender').value==='남'&&!marriedIn(one)&&one.row.dataset.family===child.row.dataset.family);
+  if(fathers.length!==1)continue;
+  const father=fathers[0],fatherId=Number(father.row.dataset.savedId);
+  if(!fatherId)continue;
+  const parents=parentsOfPerson(childId);
+  // 다른 아버지가 이미 있으면 건드리지 않습니다. 같은 아버지면 어머니만 더 잇습니다(부인 줄을 나중에 등록한 경우).
+  const hasFather=parents.some(person=>person.id===fatherId);
+  if(!hasFather&&parents.some(person=>person.gender==='남'))continue;
+  const wives=father.row.dataset.key?lines.filter(one=>one.row.dataset.spouse===father.row.dataset.key&&one.get('gender').value==='여'):[];
+  const motherId=wives.length===1?Number(wives[0].row.dataset.savedId):0;
+  const needMother=motherId&&!parents.some(person=>person.id===motherId);
+  if(hasFather&&!needMother)continue;
+  const old=[father,child,...wives].find(one=>one.row.dataset.existing==='1'&&(one!==wives[0]||needMother));
+  if(old){
+   const parentId=hasFather?motherId:fatherId;
+   if(!await scanAskLink(`p${parentId}-${childId}`,`${scanPersonName(parentId)}에 자녀 ${scanPersonName(childId)} 추가할까요?\n\n기존 인물: ${scanPersonName(old.row.dataset.savedId)}\n아니요: 부모·자녀 관계선 없이 따로 둠`))continue;
+  }
+  try{
+   if(!hasFather)await api('/relations','POST',{source_id:fatherId,target_id:childId,kind:'parent'});
+   if(needMother)await api('/relations','POST',{source_id:motherId,target_id:childId,kind:'parent'}).catch(()=>{});
+   linked++;
+  }catch{}
+ }
+ if(linked)await refresh();
+ return linked;
 }
 // 壻 줄은 아직 짝이 없으면 바로 위의 같은 세대 딸(여) 줄과 부부로 잇습니다. 손으로 넣은 줄에도 짝 표시를 붙입니다.
 function scanPairSons(lines){
@@ -9907,92 +9984,6 @@ function scanPairSons(lines){
   line.row.dataset.spouse=wife.row.dataset.key;
  }
 }
-$('#scanSave').onclick=async()=>{
- scanError();
- const written=scanLines().filter(line=>line.korean||line.hanja);
- if(!written.length){scanError('입력된 인물 없음');return;}
- scanPairSons(written);
- const people=[];
- for(const [index,line] of written.entries()){
-  const record=scanLineRecord(line,`${index+1}번째 줄`);
-  if(!record)return;
-  people.push(record);
- }
- const target=scanFamilyTarget();
- const apart=target==='same'?[]:people.filter(person=>person.family===1);
- const here=people.filter(person=>target==='same'||person.family!==1);
- // The key and spouse ride along only as far as the save; the record has no
- // place for them.
- const pairing=new Map(people.map(person=>[person,{key:person.key,spouse:person.spouse}]));
- for(const person of people){delete person.family;delete person.key;delete person.spouse;}
- const fresh=here.filter(person=>!person.id),refined=here.filter(person=>person.id);
- const lineage=scanFamilyLineage(apart);
- const picked=target.startsWith('book:')?$('#bookSelect').querySelector(`option[value="${target.slice(5)}"]`):null;
- const elsewhere=target==='new'?`새 족보 「${book.title} (${lineage} 계통)」`:picked?`「${picked.textContent}」`:'';
- const lines=[];
- if(fresh.length)lines.push(`신규 등록 ${fresh.length}명 — ${fresh.map(person=>person.korean_name).join(', ')}`);
- if(refined.length)lines.push(`업데이트 ${refined.length}명 — ${refined.map(person=>person.korean_name).join(', ')}`);
- const question=`「${book.title}」에 ${here.length}줄 반영\n\n${lines.join('\n')}`
-  +(apart.length&&target!=='skip'?`\n\n다른 가족 ${apart.length}명 — ${elsewhere}에 등록\n${apart.map(person=>person.korean_name).join(', ')}`:'')
-  +(apart.length&&target==='skip'?`\n\n다른 가족 ${apart.length}명 — 등록하지 않음`:'')
-  +(refined.length?'\n\n업데이트 — 빈칸·미상만 채움 · 기재된 값과 세대는 유지':'')
-  +'\n\n배우자(配·夫)는 함께 연결 · 부모·자녀 관계는 반영 후 [가족 추가]에서 지정';
- if(!await ask(question,'반영'))return;
- try{
-  const done=here.length?await busy($('#scanSave'),'반영 중…',()=>api('/books/'+book.id+'/persons/bulk','POST',{people:here})):{added:[],filled:[]};
-  // Each line's record, by its key: a new one takes the next id the save
-  // handed back, a line that updated someone keeps theirs.
-  const filed=new Map();
-  const note=(lines,added,where)=>{
-   let next=0;
-   for(const person of lines){
-    const id=person.id||added[next++];
-    const {key}=pairing.get(person);
-    if(id&&key!=='')filed.set(key,{id,where});
-   }
-  };
-  note(here,done.added||[],book.id);
-  let apartDone=0;
-  if(apart.length&&target!=='skip'){
-   let other=Number(target.slice(5))||0;
-   if(target==='new'){
-    // The new book keeps this one's clan, 본관, 파, 권, 쪽 and 시조, and is
-    // named for the eldest of the family it holds.
-    const keep=['clan_name','bon_gwan','branch_name','volume','page','founder'];
-    const values=Object.fromEntries(keep.map(name=>[name,book[name]||'']));
-    other=(await api('/books','POST',{...values,title:`${book.title} (${lineage} 계통)`,
-     description:`「${book.title}」${book.page?` ${book.page}쪽`:''} 판독에서 나뉜 가족 — ${lineage} 계통`})).id;
-   }
-   const across=await busy($('#scanSave'),'반영 중…',()=>api('/books/'+other+'/persons/bulk','POST',{people:apart}));
-   note(apart,across.added||[],other);
-   apartDone=apart.length;
-  }
-  // Spouses the page names are joined now. A pair split across books, or one of
-  // whom was left out, is not; one already joined is left as it is.
-  let joined=0;
-  for(const [person,{key,spouse}] of pairing){
-   if(spouse===''||spouse===undefined||!filed.has(key)||!filed.has(spouse))continue;
-   const one=filed.get(key),other=filed.get(spouse);
-   if(one.where!==other.where)continue;
-   // Only the one who married in names a partner: the line member is the
-   // source, the spouse the target.
-   try{await api('/relations','POST',{source_id:other.id,target_id:one.id,kind:'spouse'});joined++;}
-   catch{}
-  }
-  $('#scanDialog').close();
-  $('#search').value='';
-  await loadBooks(book.id);
-  const touched=(done.filled||[]).filter(one=>one.fields.length).length;
-  const untouched=(done.filled||[]).length-touched;
-  message([`신규 등록 ${(done.added||[]).length}명`,
-   touched?`업데이트 ${touched}명`:'',
-   untouched?`변경 없음 ${untouched}명`:'',
-   apartDone?`다른 가족 ${apartDone}명 — ${elsewhere}`:'',
-   joined?`배우자 ${joined}쌍 연결`:'',
-   '부모·자녀 관계는 [가족 추가]에서 지정'].filter(Boolean).join(' · '));
- }catch(err){scanError(err.message);}
-};
-
 // ── 판독 ─────────────────────────────────
 // The reader proposes; it never files. Every line it offers lands in the same
 // boxes a hand would have typed into, so it is corrected before it counts — and
