@@ -9544,6 +9544,15 @@ function mergedNote(old,fresh){
    &&!(NOTE_ONE_OF.has(head(item))&&said.has(head(item))));
  return extra.length?old+extra.map(item=>'\n'+item).join(''):old;
 }
+// 판독 줄 아래에 고르는 법을 적습니다(2027-01-03 사장님: 무엇이 동명이인인지, 어느 단추를 누르는지 알 수 없음).
+const SCAN_CHOICE='같은 사람이면 [업데이트] · 다른 사람이면 [별도 등록]';
+// 족보에 있는 그 사람이 누구인지: 배우자, 없으면 아버지.
+function scanWho(found){
+ const mates=spousesOf(found.id).map(person=>esc(displayName(person,dialogScriptMode).primary));
+ if(mates.length)return ` · 배우자 ${mates.join('·')}`;
+ const father=parentsOfPerson(found.id).find(person=>person.gender==='남');
+ return father?` · 부 ${esc(displayName(father,dialogScriptMode).primary)}`:'';
+}
 function paintScanMatch(row){
  const found=scanMatch(row),note=row.querySelector('.scan-match');
  if(!found){
@@ -9555,7 +9564,7 @@ function paintScanMatch(row){
   const get=scanRowFields(row);
   const named=get('korean_name').value.trim()||get('hanja_name').value.trim();
   note.hidden=!named;
-  note.innerHTML=named?'<span>족보에 없는 인물</span><button type="button" class="scan-new" data-save-row title="이 줄만 지금 족보에 등록">신규 등록</button>':'';
+  note.innerHTML=named?'<span><b class="scan-tag scan-tag-new">신규 인물</b> 족보에 없는 인물이면 [신규 등록]</span><button type="button" class="scan-new" data-save-row title="이 줄만 지금 족보에 등록">신규 등록</button>':'';
   if(named)note.querySelector('[data-save-row]').onclick=()=>saveScanRow(row);
   return;
  }
@@ -9576,21 +9585,19 @@ function paintScanMatch(row){
  // [업데이트]·[별도 등록]을 묻고 [모두 등록]에서는 따로 등록합니다(2027-01-01 손님 메일: 여러 부인이 한 사람으로
  // 합쳐져 한 부인에게 남편이 여럿 붙음).
  const clan=clanOnly(row,found);
- // [기존 인물도 신규 등록]을 켜면 같은 사람이 있어도 새로 등록이 기본입니다. 줄마다 [업데이트]로 바꿀 수 있습니다
- // (2027-01-03 손님 메일: 앞 페이지 끝에 이름만 적힌 사람이 다음 페이지에 다시 나오면 업데이트보다 새로 등록 뒤 중복을 지움).
- const allNew=$('#scanAllNew').checked;
- if((isNamesake(row,found)&&!sameHanja)||other||clan||allNew){
+ if((isNamesake(row,found)&&!sameHanja)||other||clan){
   row.dataset.matchId=String(found.id);
   row.dataset.replace='';
   row.dataset.shownId='';
   // Filed with the page, a line with other characters is a new person; one
   // with the very characters of a record is that record.
   const same=scanRowFields(row)('hanja_name').value.trim()===found.hanja_name;
-  if(row.dataset.namesake!==String(found.id)){row.dataset.namesake=String(found.id);row.dataset.fillId=same&&!other&&!clan&&!allNew?String(found.id):'';}
+  if(row.dataset.namesake!==String(found.id)){row.dataset.namesake=String(found.id);row.dataset.fillId=same&&!other&&!clan?String(found.id):'';}
   row.classList.remove('filling');
   note.hidden=false;
   const bon=found.bon_gwan&&clanOnly(row,found)?` · ${esc(found.bon_gwan)}`:'';
-  note.innerHTML=`<span>${same&&!other&&!clan?'기존 인물':'동명이인'}: <strong>${esc(displayName(found,dialogScriptMode).primary)}</strong> · ${found.generation}세대${bon}</span>`
+  note.innerHTML=`<span><b class="scan-tag scan-tag-namesake">동명이인</b> <strong>${esc(displayName(found,dialogScriptMode).primary)}</strong> · ${found.generation}세대${bon}${scanWho(found)}`
+   +`<br>${SCAN_CHOICE}</span>`
    +'<button type="button" class="scan-new scan-update" data-namesake="update" title="기존 인물의 빈칸·미상만 채움">업데이트</button>'
    +'<button type="button" class="scan-new" data-namesake="apart" title="다른 사람으로 따로 등록">별도 등록</button>';
   note.querySelector('[data-namesake="update"]').onclick=()=>{row.dataset.fillId=String(found.id);saveScanRow(row);};
@@ -9610,7 +9617,7 @@ function paintScanMatch(row){
  // correct, and nothing puts back what was taken out.
  const get=scanRowFields(row);
  if(row.dataset.shownId!==String(found.id)){
-  // 판독한 그대로를 남겨 두어 [기존 인물도 신규 등록]을 켜면 되돌립니다.
+  // 판독한 그대로를 남겨 두어 [별도 등록]을 누르면 그 값으로 새 인물을 등록합니다.
   if(!row.dataset.reading)row.dataset.reading=JSON.stringify(Object.fromEntries(['generation','note',...SCAN_FILLABLE.map(([name])=>name)].map(name=>[name,get(name).value])));
   row.dataset.shownId=String(found.id);
   for(const [name,blank] of SCAN_FILLABLE){
@@ -9626,32 +9633,21 @@ function paintScanMatch(row){
  noteBox.rows=Math.min(6,Math.max(2,noteBox.value.split('\n').length));
  const blanks=SCAN_FILLABLE.filter(([name,blank])=>!name.endsWith('_cal')&&found[name]===blank).map(([,,label])=>label);
  note.hidden=false;
- note.innerHTML=`<span>기존 인물: <strong>${esc(displayName(found,dialogScriptMode).primary)}</strong> · ${found.generation}세대 · `
-  +(blanks.length?`빈칸 ${esc(blanks.join('·'))}`:'빈칸 없음')+'</span>'
+ note.innerHTML=`<span><b class="scan-tag scan-tag-same">기존 인물</b> <strong>${esc(displayName(found,dialogScriptMode).primary)}</strong> · ${found.generation}세대${scanWho(found)} · `
+  +(blanks.length?`빈칸 ${esc(blanks.join('·'))}`:'빈칸 없음')+`<br>${SCAN_CHOICE}</span>`
   +'<button type="button" class="scan-new scan-update" data-save-row title="이 줄만 지금 반영 · 줄에 보이는 그대로 기존 인물에 저장">업데이트</button>'
-  +(namesakes?'<button type="button" class="scan-new" data-namesake="apart" title="다른 사람으로 따로 등록">별도 등록</button>':'');
+  // 기존 인물 줄에도 [별도 등록]을 늘 둡니다(2027-01-03 사장님: 중복 체크 칸 대신 줄마다 고르게). 판독한 그대로 새 인물로 등록합니다.
+  +'<button type="button" class="scan-new" data-namesake="apart" title="다른 사람으로 따로 등록">별도 등록</button>';
  note.querySelector('[data-save-row]').onclick=()=>{row.dataset.fillId=String(found.id);saveScanRow(row);};
- const apart=note.querySelector('[data-namesake="apart"]');
- if(apart)apart.onclick=()=>{row.dataset.fillId='';saveScanRow(row);};
-}
-// [기존 인물도 신규 등록]: 켜고 끈 것을 기억하고, 줄마다 다시 맞춰 봅니다. 기존 인물의 값으로 채워졌던 줄은
-// 판독한 그대로 되돌려 새 인물로 등록되게 합니다.
-$('#scanAllNew').checked=localStorage.getItem('jocbo.scanAllNew')==='1';
-$('#scanAllNew').onchange=()=>{
- const on=$('#scanAllNew').checked;
- localStorage.setItem('jocbo.scanAllNew',on?'1':'');
- for(const row of document.querySelectorAll('.scan-row')){
-  if(row.classList.contains('saved'))continue;
-  if(on&&row.dataset.shownId&&row.dataset.reading){
-   const get=scanRowFields(row);
+ note.querySelector('[data-namesake="apart"]').onclick=()=>{
+  if(row.dataset.reading){
    for(const [name,value] of Object.entries(JSON.parse(row.dataset.reading)))get(name).value=value;
    paintDateBoxes(row);
-   row.dataset.shownId='';row.dataset.replace='';row.dataset.reading='';
   }
-  row.dataset.namesake='';
-  paintScanMatch(row);
- }
-};
+  row.dataset.fillId='';row.dataset.replace='';
+  saveScanRow(row);
+ };
+}
 function scanLines(){
  return [...document.querySelectorAll('.scan-row')].map(row=>{
   const get=scanRowFields(row);
