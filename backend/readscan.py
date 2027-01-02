@@ -657,6 +657,12 @@ GIVEN_NAME = 2
 DATE_START = re.compile(r'[%s]{2,4}\s*年|[%s]{1,3}\s*[月日生卒]|[0-9]' % (NUMBER, NUMBER))
 
 
+def _cycle_pair(text, index):
+    """Whether a stem and a branch (己亥, or the 已亥 the reader makes of it) start here."""
+    first, second = text[index:index + 1], text[index + 1:index + 2]
+    return (first in STEMS or first in STEM_LOOKALIKE) and (second in BRANCHES or second in BRANCH_LOOKALIKE)
+
+
 def _name(text):
     """The characters that follow a marker, before anything else starts."""
     out = []
@@ -680,7 +686,10 @@ def _name(text):
         # 三順 and 一男 are names, so a numeral ends one only where a date starts.
         if char in DIGITS and DATE_START.match(text, index):
             break
-        if char in STEMS or char in BRANCHES:
+        # 乙東·丙洙·寅燮처럼 이름에도 간지 글자가 들어가므로, 간지 한 쌍(己亥, 已亥)이
+        # 시작될 때만 이름이 끝납니다(2027-01-02: 子乙東 줄이 통째로 빠짐).
+        # 東乙己未처럼 한 글자 뒤에서도 간지가 시작되면 이 글자는 이름 끝입니다.
+        if _cycle_pair(text, index) and not _cycle_pair(text, index + 1):
             break
         if not NAME_CHAR.match(char):
             break
