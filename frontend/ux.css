@@ -2562,6 +2562,9 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 
 .scan-look-update { border-color: #a9bcd4; background: #e8eff8; color: #23456f; }
 .scan-look-new { border-color: var(--green); background: var(--green); color: #fff; }
+/* [신규 등록]은 [별도 등록]과 다른 초록(신규 인물 표시와 같은 색)으로 나눕니다(2027-01-03 사장님). */
+.scan-look-add { border-color: #2e7d4f; background: #2e7d4f; color: #fff; }
+.scan-match button.scan-new[data-save-row]:not(.scan-update) { border-color: #2e7d4f; background: #2e7d4f; color: #fff; }
 
 .scan-match button {
   padding: 4px 9px;
