@@ -1225,6 +1225,10 @@ def read(path, surname=''):
     people, lowest = [], {}
     for band in bands(boxes, lines=rules(page)):
         stream = ''.join(box['text'] for box in band)
+        heads, at = [], 0
+        for box in band:
+            heads.append((at, box))
+            at += len(box['text'])
         worst = min((box['score'] for box in band), default=0.0)
         found = _entries(stream, surname)
         # A strip above the first rule or below the last holds no one.
@@ -1232,6 +1236,8 @@ def read(path, surname=''):
             continue
         index = len(lowest)
         for person in found:
+            start = person.get('at', 0)
+            _place(person, max((one for one in heads if one[0] <= start), key=lambda one: one[0], default=(0, None))[1])
             person['band'] = index
             person['score'] = round(worst, 2)
             people.append(person)
@@ -1259,6 +1265,18 @@ def page_number(page):
         if found:
             return str(int(max(found)[2]))
     return ''
+
+
+def _place(person, box):
+    """Where the person's column stands across the page: its middle and width.
+
+    A 족보 sets a son's children in the band below, starting under his own
+    column and running on to the left, so the column tells whose child is whose
+    where a page holds more than one father.
+    """
+    if box:
+        person['x'] = round(box['x'] + box['w'] / 2)
+        person['w'] = round(box['w'])
 
 
 def _paired(people):
@@ -1476,6 +1494,7 @@ def _read_ruled(boxes, spread, surname, page=None):
               or person['death_date'] or person['note'] not in ('', '이름 판독 안 됨')]
     _families(people, len(spread) - 1)
     for person in people:
+        _place(person, person['_box'])
         del person['_box'], person['_side']
     return people, count
 

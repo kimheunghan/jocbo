@@ -9936,9 +9936,19 @@ async function scanJoinSaved(row){
  if(joined)await refresh();
  return joined;
 }
-// 자녀 잇기 1단계(2027-01-03 사장님: 단순한 것부터). 판독한 면에서 바로 윗세대의 집안 남자가 한 명뿐이면
-// 아랫세대의 子·女를 그 사람의 자녀로 잇고, 그 사람의 配가 면에 한 명이면 어머니로도 잇습니다.
-// 윗세대 남자가 둘 이상이면 잇지 않습니다(다음 단계). 이미 아버지가 있는 사람은 건드리지 않습니다.
+// 자녀 잇기(2027-01-03 사장님: 단순한 것부터 단계로).
+// 1단계: 판독한 면에서 바로 윗세대의 집안 남자가 한 명뿐이면 아랫세대의 子·女를 그 사람의 자녀로 잇습니다.
+// 2단계: 윗세대 남자가 여럿이면 칸 자리로 찾습니다. 족보는 자녀를 아버지 칸 바로 아래부터 왼쪽으로 적으므로,
+//        자녀 칸의 오른쪽(같은 자리 포함)에 있는 윗세대 남자 가운데 가장 가까운 사람이 아버지입니다.
+//        칸 자리를 모르는 줄(손으로 넣은 줄)이면 잇지 않습니다.
+// 아버지의 配가 면에 한 명이면 어머니로도 잇습니다. 이미 다른 아버지가 있는 사람은 건드리지 않습니다.
+function scanFatherOf(child,fathers){
+ if(fathers.length===1)return fathers[0];
+ const x=Number(child.row.dataset.x);
+ if(!child.row.dataset.x||!fathers.every(one=>one.row.dataset.x))return null;
+ const right=fathers.filter(one=>Number(one.row.dataset.x)+Number(one.row.dataset.w||0)/2>=x);
+ return right.sort((a,b)=>Number(a.row.dataset.x)-Number(b.row.dataset.x))[0]||null;
+}
 async function scanJoinChildren(lines){
  const marriedIn=line=>Boolean(line.row.dataset.spouse)||line.get('gender').value==='壻';
  const gen=line=>Number(line.get('generation').value);
@@ -9947,8 +9957,9 @@ async function scanJoinChildren(lines){
   const childId=Number(child.row.dataset.savedId);
   if(!childId||marriedIn(child))continue;
   const fathers=lines.filter(one=>gen(one)===gen(child)-1&&one.get('gender').value==='남'&&!marriedIn(one)&&one.row.dataset.family===child.row.dataset.family);
-  if(fathers.length!==1)continue;
-  const father=fathers[0],fatherId=Number(father.row.dataset.savedId);
+  const father=scanFatherOf(child,fathers);
+  if(!father)continue;
+  const fatherId=Number(father.row.dataset.savedId);
   if(!fatherId)continue;
   const parents=parentsOfPerson(childId);
   // 다른 아버지가 이미 있으면 건드리지 않습니다. 같은 아버지면 어머니만 더 잇습니다(부인 줄을 나중에 등록한 경우).
@@ -10041,6 +10052,9 @@ function scanFillRow(row,person,generation){
  get('gender').value=person.married_in&&person.gender==='남'?'壻':person.gender||'미상';
  get('birth_date').value=person.birth_date||'';
  get('death_date').value=person.death_date||'';
+ // 면에서 그 사람 칸이 선 자리(가운데·너비). 윗세대 남자가 여럿일 때 자녀의 아버지를 찾는 데 씁니다.
+ row.dataset.x=person.x!=null?String(person.x):'';
+ row.dataset.w=person.w!=null?String(person.w):'';
  paintDateBoxes(row);
  get('birth_cal').value=person.birth_cal||'';
  get('death_cal').value=person.death_cal||'';
