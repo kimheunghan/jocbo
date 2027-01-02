@@ -9545,7 +9545,9 @@ function mergedNote(old,fresh){
  return extra.length?old+extra.map(item=>'\n'+item).join(''):old;
 }
 // 판독 줄 아래에 고르는 법을 적습니다(2027-01-03 사장님: 무엇이 동명이인인지, 어느 단추를 누르는지 알 수 없음).
-const SCAN_CHOICE='같은 사람이면 [업데이트] · 다른 사람이면 [별도 등록]';
+// 안내 속 단추 이름은 옆 단추와 같은 모양으로 그립니다(2027-01-03 사장님: 글 대신 단추 모양이라야 바로 알아봄).
+const SCAN_LOOK={update:'<i class="scan-look scan-look-update">업데이트</i>',apart:'<i class="scan-look scan-look-new">별도 등록</i>',add:'<i class="scan-look scan-look-new">신규 등록</i>'};
+const SCAN_CHOICE=`같은 사람이면 ${SCAN_LOOK.update} · 다른 사람이면 ${SCAN_LOOK.apart}`;
 // 족보에 있는 그 사람이 누구인지: 배우자, 없으면 아버지.
 function scanWho(found){
  const mates=spousesOf(found.id).map(person=>esc(displayName(person,dialogScriptMode).primary));
@@ -9564,7 +9566,7 @@ function paintScanMatch(row){
   const get=scanRowFields(row);
   const named=get('korean_name').value.trim()||get('hanja_name').value.trim();
   note.hidden=!named;
-  note.innerHTML=named?'<span><b class="scan-tag scan-tag-new">신규 인물</b> 족보에 없는 인물이면 [신규 등록]</span><button type="button" class="scan-new" data-save-row title="이 줄만 지금 족보에 등록">신규 등록</button>':'';
+  note.innerHTML=named?'<span><b class="scan-tag scan-tag-new">신규 인물</b> 족보에 없는 인물이면 '+SCAN_LOOK.add+'</span><button type="button" class="scan-new" data-save-row title="이 줄만 지금 족보에 등록">신규 등록</button>':'';
   if(named)note.querySelector('[data-save-row]').onclick=()=>saveScanRow(row);
   return;
  }

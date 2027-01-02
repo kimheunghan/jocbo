@@ -2547,6 +2547,22 @@ html.book-duplex .traditional-book.margin-left.even-sheet .genealogy-margin {
 .scan-tag-namesake { background: #c0621a; }
 .scan-tag-new { background: #2e7d4f; }
 
+/* 안내 글 속 단추 모양: 옆 [업데이트]·[별도 등록]·[신규 등록] 단추와 같은 색. 누르는 곳은 아님. */
+.scan-look {
+  display: inline-block;
+  margin: 0 2px;
+  padding: 0 8px;
+  border: 1px solid;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-style: normal;
+  font-weight: 700;
+  line-height: 1.6;
+}
+
+.scan-look-update { border-color: #a9bcd4; background: #e8eff8; color: #23456f; }
+.scan-look-new { border-color: var(--green); background: var(--green); color: #fff; }
+
 .scan-match button {
   padding: 4px 9px;
   font-size: 11.5px;
