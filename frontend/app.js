@@ -5067,7 +5067,7 @@ function treeAfterDrawn({lines,pos,placedCards,cardOf,nodeW,nodeH,whole,part=nul
   const add=event.target.closest('[data-add]');
   if(add&&add.dataset.add==='sibling'&&!parentsOfPerson(Number(add.dataset.person)).length)return;
   if(add&&looseSpouseAdd(add))return;
-  if(add&&add.dataset.add==='child'&&add.classList.contains('off')){const p=book.persons.find(x=>x.id===Number(add.dataset.person));siblingNote(`${pickName(p)} — 자녀는 아버지 쪽에만 연결 가능`,[],4000);return;}
+  if(add&&add.dataset.add==='child'&&add.classList.contains('off')){const p=book.persons.find(x=>x.id===Number(add.dataset.person));siblingNote(`${pickName(p)} — ${childBlockNote(p)}`,[],4000);return;}
   if(add){addRelative(add.dataset.add,Number(add.dataset.person));return;}
   const node=event.target.closest('[data-tree-person]');
   if(!node)return;
@@ -5392,9 +5392,9 @@ function pickParentCard(id){
  // 족보는 자녀를 아버지 쪽에 올립니다: 여자 카드를 고르면 남편에게 잇고, 남편이 없으면 받지 않습니다(2026-12-24 사장님).
  if(parent.gender==='여'){
   const husband=childFather(parent);
-  if(!husband)return siblingNote(`${pickName(parent)} — 자녀는 아버지 쪽에만 연결 가능`,[['취소',()=>endSiblingPick()]]);
+  if(!husband)return siblingNote(`${pickName(parent)} — ${childBlockNote(parent)}`,[['취소',()=>endSiblingPick()]]);
   pick.mother=parent;parent=husband;
- }else if(!lineFather(parent))return siblingNote(`${pickName(parent)} — 자녀는 아버지 쪽에만 연결 가능`,[['취소',()=>endSiblingPick()]]);
+ }else if(!lineFather(parent))return siblingNote(`${pickName(parent)} — ${childBlockNote(parent)}`,[['취소',()=>endSiblingPick()]]);
  if(parent.id===me.id)return;
  // 부인이 둘 이상인 남편 카드를 누르면 어느 부인의 자녀인지 먼저 묻습니다. 고른 부인의 자녀들 사이에 자리가 나옵니다(2026-12-24 사장님).
  const mates=spousesOf(parent.id),wives=inMarriageOrder(book.relations.filter(r=>r.kind==='spouse'&&(r.source_id===parent.id||r.target_id===parent.id))).map(r=>mates.find(m=>m.id===(r.source_id===parent.id?r.target_id:r.source_id))).filter(Boolean);
@@ -5931,6 +5931,14 @@ function clanChild(p){
 // 며느리(혼인으로 들어온 여자)는 남편이 집안 남자이면 자녀를 둡니다. 딸·사위·남편 없는 여자는 두지 않습니다.
 function childFather(p){if(!p)return null;if(lineFather(p))return p;if(p.gender==='여'&&!clanChild(p))return spousesOf(p.id).find(lineFather)||null;return null;}
 function noChildSide(p){return !childFather(p);}
+// 자녀를 잇지 못하는 까닭(2027-01-01 손님 문의: 딸·사위 칸에서 "아버지 쪽"이 누구인지 알 수 없음).
+// 딸·사위 칸이면 외손을 잇지 않는다는 까닭을, 그 밖에는 전처럼 아버지 쪽을 말합니다. short는 흐린 칸 밑의 짧은 글.
+function childBlockNote(p,short){
+ const daughter=p&&p.gender==='여'&&clanChild(p);
+ const sonInLaw=p&&p.gender!=='여'&&!lineFather(p)&&spousesOf(p.id).some(clanChild);
+ if(daughter||sonInLaw)return short?'외손 연결 불가':`${daughter?'딸':'사위'}의 자녀(외손)는 연결 불가 · 자녀는 집안 남자 쪽에만 연결`;
+ return short?'아버지 쪽에만 연결':'자녀는 아버지 쪽에만 연결 가능';
+}
 // 혼인으로 들어온 사람: 부모 기록 없이 이 집안 사람과 혼인한 며느리·사위.
 // 가계도 그리는 함수 안에는 같은 이름의 목록(marriedIn)이 있어, 거기서는 이 이름으로 부릅니다.
 const isMarriedIn=p=>marriedIn(p);
@@ -5947,7 +5955,7 @@ function relativeBlock(p,kind){
  if(!p)return '';
  if((kind==='parent'||kind==='spouse')&&marriedIn(p))return '혼인으로 들어온 인물';
  if(kind==='parent'){const ups=parentsOfPerson(p.id);if(ups.some(u=>u.gender!=='여')&&ups.some(u=>u.gender==='여'))return '부모 모두 있음';}
- if(kind==='child'&&noChildSide(p))return '아버지 쪽에만 연결';
+ if(kind==='child'&&noChildSide(p))return childBlockNote(p,true);
  return '';
 }
 // 혼인 순서를 묻는 칸: 기준 인물에게 배우자가 있으면 그 사람의 순서, 없고 고른 사람에게 배우자가 있으면
@@ -6302,7 +6310,7 @@ function relativePlan(kind,me,other,mateId){
  if(kind==='child'||kind==='sibling'){
   let father,mother=null;
   if(kind==='child'){
-   father=childFather(me)||no(`${name(me)} — 자녀는 아버지 쪽에만 연결 가능`);
+   father=childFather(me)||no(`${name(me)} — ${childBlockNote(me)}`);
    mother=me.gender==='여'?me:(mateId?book.persons.find(p=>p.id===mateId)||null:null);
   }else{
    const ps=parentsOf(me);father=ps.find(lineFather)||no(`${name(me)} — 아버지가 없어 형제자매를 이을 수 없음`);mother=ps.find(p=>p.id!==father.id)||null;
@@ -6316,10 +6324,10 @@ function relativePlan(kind,me,other,mateId){
   if(other.gender==='여'){
    if(other.id>0&&childFather(other)){father=childFather(other);mother=other;}
    else if(!parentsOf(other).length&&oldFather){father=oldFather;mother=other;if(other.id<0||!has(other,spousesOf(father.id)))spouse.push([father,other]);}
-   else if(other.id>0&&parentsOf(other).length)no(`${name(other)} — 자녀는 아버지 쪽에만 연결 가능`);
+   else if(other.id>0&&parentsOf(other).length)no(`${name(other)} — ${childBlockNote(other)}`);
    else no(`${name(other)} — 아버지를 먼저 등록해야 이을 수 있음`);
   }else{
-   if(other.id>0&&!lineFather(other))no(`${name(other)} — 자녀는 아버지 쪽에만 연결 가능`);
+   if(other.id>0&&!lineFather(other))no(`${name(other)} — ${childBlockNote(other)}`);
    father=other;
    // 아버지만 고르면 어머니도 함께: 부인이 한 사람이면 그 사람, 여럿이면 가계도에서 어머니를 고르게 합니다.
    const wives=other.id>0?spousesOf(other.id):[];
