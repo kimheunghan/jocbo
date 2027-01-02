@@ -9576,7 +9576,7 @@ function paintScanMatch(row){
  // [업데이트]·[별도 등록]을 묻고 [모두 등록]에서는 따로 등록합니다(2027-01-01 손님 메일: 여러 부인이 한 사람으로
  // 합쳐져 한 부인에게 남편이 여럿 붙음).
  const clan=clanOnly(row,found);
- // [기존 인물도 신규 등록]을 켜면 같은 사람이 있어도 새로 등록이 기본입니다. 줄마다 [업데이트]로 바꿀 수 있습니다
+ // [족보에 같은 사람이 있어도 새로 등록]을 켜면 같은 사람이 있어도 새로 등록이 기본입니다. 줄마다 [업데이트]로 바꿀 수 있습니다
  // (2027-01-03 손님 메일: 앞 페이지 끝에 이름만 적힌 사람이 다음 페이지에 다시 나오면 업데이트보다 새로 등록 뒤 중복을 지움).
  const allNew=$('#scanAllNew').checked;
  if((isNamesake(row,found)&&!sameHanja)||other||clan||allNew){
@@ -9610,7 +9610,7 @@ function paintScanMatch(row){
  // correct, and nothing puts back what was taken out.
  const get=scanRowFields(row);
  if(row.dataset.shownId!==String(found.id)){
-  // 판독한 그대로를 남겨 두어 [기존 인물도 신규 등록]을 켜면 되돌립니다.
+  // 판독한 그대로를 남겨 두어 [족보에 같은 사람이 있어도 새로 등록]을 켜면 되돌립니다.
   if(!row.dataset.reading)row.dataset.reading=JSON.stringify(Object.fromEntries(['generation','note',...SCAN_FILLABLE.map(([name])=>name)].map(name=>[name,get(name).value])));
   row.dataset.shownId=String(found.id);
   for(const [name,blank] of SCAN_FILLABLE){
@@ -9634,7 +9634,7 @@ function paintScanMatch(row){
  const apart=note.querySelector('[data-namesake="apart"]');
  if(apart)apart.onclick=()=>{row.dataset.fillId='';saveScanRow(row);};
 }
-// [기존 인물도 신규 등록]: 켜고 끈 것을 기억하고, 줄마다 다시 맞춰 봅니다. 기존 인물의 값으로 채워졌던 줄은
+// [족보에 같은 사람이 있어도 새로 등록]: 켜고 끈 것을 기억하고, 줄마다 다시 맞춰 봅니다. 기존 인물의 값으로 채워졌던 줄은
 // 판독한 그대로 되돌려 새 인물로 등록되게 합니다.
 $('#scanAllNew').checked=localStorage.getItem('jocbo.scanAllNew')==='1';
 $('#scanAllNew').onchange=()=>{
